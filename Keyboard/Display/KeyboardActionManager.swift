@@ -44,6 +44,11 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         self.inputManager.importDynamicUserDictionary(userDictionary)
     }
 
+    /// HaniWord: AI の変換がオンなら zenz の重みを裏で読み始める (キーボードを出したとき)
+    @MainActor func preloadZenzIfEnabled() {
+        self.inputManager.preloadZenzIfEnabled()
+    }
+
     /// HaniWord: 文字入力の言語を今の面に合わせる (違うときだけ)
     @MainActor func syncKeyboardLanguage(_ language: KeyboardLanguage) {
         self.inputManager.syncKeyboardLanguage(language)

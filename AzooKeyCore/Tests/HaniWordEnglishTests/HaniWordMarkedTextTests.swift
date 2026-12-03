@@ -138,6 +138,31 @@ import XCTest
 
     /// ライブ変換の段取り (Windows 版と同じ): 打つあいだは辞書だけの仮表示、手が止まったら AI が清書、清書した前のほうは戻さない、
     /// 6 字までの短い入力は清書しない (次候補で辞書を 1 番目・AI を 2 番目)。InputManager.setResult (stage) と同じ順で回す。記録は HANIWORD_STAGE の行
+    /// zenz の重みの先読み (キーボードを出したとき、裏のスレッドで)。名前の頭を A にして、ほかの試験が重みを読む前に流す。
+    /// 読めない重みは理由を返す。読めた重みは、主のスレッドの最初の AI の変換がそれを使う (読み直さない)
+    func testAZenzPreloadOffMainThread() async throws {
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("no_such_zenz_for_test.gguf")
+        let missingError = await Task.detached { KanaKanjiConverter.preloadZenz(modelURL: missing) }.value
+        XCTAssertNotNil(missingError)
+        guard let zenz = Self.zenzWeight else {
+            throw XCTSkip("Zenzai の重みが無い")
+        }
+        let started = Date()
+        let error = await Task.detached { KanaKanjiConverter.preloadZenz(modelURL: zenz) }.value
+        let preloadMilliseconds = Int(Date().timeIntervalSince(started) * 1000)
+        XCTAssertNil(error)
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        var composing = ComposingText()
+        composing.insertAtCursorPosition("kyouhaiitenki", inputStyle: .roman2kana)
+        let conversionStarted = Date()
+        let results = converter.requestCandidates(composing, options: Self.options(zenz: zenz)).mainResults
+        let conversionMilliseconds = Int(Date().timeIntervalSince(conversionStarted) * 1000)
+        XCTAssertFalse(results.isEmpty)
+        XCTAssertTrue(converter.zenzStatus.hasPrefix("load "), converter.zenzStatus)
+        XCTAssertFalse(converter.zenzStatus.contains("    "), converter.zenzStatus)
+        print("HANIWORD_PRELOAD preload=\(preloadMilliseconds)ms first_ai_conversion=\(conversionMilliseconds)ms first=\(results.first?.text ?? "")")
+    }
+
     func testStagedLiveConversion() throws {
         guard let zenz = Self.zenzWeight else {
             throw XCTSkip("Zenzai の重みが無い")

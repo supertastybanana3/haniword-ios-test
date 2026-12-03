@@ -1,16 +1,23 @@
 //
 //  HaniWordFirstKeyLog.swift
-//  HaniWord: キーボードを出した直後の数打鍵だけ、出来事の順を NSLog (HANIWORD_FIRSTKEY) に出す (打ち始めの 1 字が入力中の字にならずに入る件の切り分け)。
+//  HaniWord: キーボードを出した直後の数打鍵だけ、出来事の順を os.Logger (subsystem haniword、category firstkey、メッセージの頭 HANIWORD_FIRSTKEY) に出す
+//  (打ち始めの 1 字が入力中の字にならずに入る件の切り分け)。拡張の NSLog は実機の syslog で中身が伏せられるので、公開 (privacy: .public) で出す。
 //  打った字や文書の中身は出さない (字数と種類だけ)
 //
 
 import Foundation
+#if canImport(os)
+import os
+#endif
 
 public enum HaniWordFirstKeyLog {
     /// あと何行出すか (キーボードを出すたびに戻す)。どのスレッドから呼ばれてもよいよう、鍵で守る
     nonisolated(unsafe) private static var remaining = 0
     nonisolated(unsafe) private static var appearedAt = Date()
     private static let lock = NSLock()
+    #if canImport(os)
+    private static let logger = Logger(subsystem: "haniword", category: "firstkey")
+    #endif
 
     /// キーボードを出した (viewWillAppear)
     public static func start() {
@@ -31,7 +38,12 @@ public enum HaniWordFirstKeyLog {
         self.remaining -= 1
         let milliseconds = Int(Date().timeIntervalSince(self.appearedAt) * 1000)
         self.lock.unlock()
-        NSLog("HANIWORD_FIRSTKEY +%dms %@", milliseconds, message())
+        let text = "HANIWORD_FIRSTKEY +\(milliseconds)ms \(message())"
+        #if canImport(os)
+        self.logger.notice("\(text, privacy: .public)")
+        #else
+        print(text)
+        #endif
     }
 
     /// 文書の様子を中身なしで (字数だけ)

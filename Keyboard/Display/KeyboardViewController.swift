@@ -307,6 +307,8 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         HaniWordFirstKeyLog.note("viewDidAppear")
+        // HaniWord: AI の変換がオンなら、zenz の重みを裏で読み始める (読めたら候補欄の「AI」の印)
+        Self.action.preloadZenzIfEnabled()
         self.updateStates()
 
         // iOS 26より前は、元のFloating Keyboardの処理を使っています。

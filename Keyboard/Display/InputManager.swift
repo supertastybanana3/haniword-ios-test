@@ -158,6 +158,29 @@ final class InputManager {
     private static let zenzSmallWeightURL = Bundle.main.bundleURL.appendingPathComponent("zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
     private static let zenzXsmallWeightURL = Bundle.main.bundleURL.appendingPathComponent("zenz-v3.2-xsmall-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
 
+    /// HaniWord: キーボードを出したときに、AI の変換がオンなら zenz の重みを裏のスレッドで読み始める (Windows 版の zenz_preload と同じ考え)。
+    /// 前は最初の AI の変換 (手が止まって読みが 7 字以上・次候補) で初めて読んでいたので、短い文をすぐ確定する打ち方では一度も読まれず、「AI」の印も出なかった
+    @MainActor func preloadZenzIfEnabled() {
+        @KeyboardSetting(.zenzaiEnable) var zenzaiOn
+        HaniWordAIStatus.shared.preload(
+            zenzaiEnabled: zenzaiOn,
+            weight: Self.currentZenzWeightURL(),
+            load: { url in KanaKanjiConverter.preloadZenz(modelURL: url) }
+        )
+    }
+
+    /// HaniWord: 設定の重み (AI の精度の設定で small か xsmall)
+    @MainActor private static func currentZenzWeightURL() -> URL {
+        @KeyboardSetting(.zenzaiEffort) var effort
+        return effort == .low ? Self.zenzXsmallWeightURL : Self.zenzSmallWeightURL
+    }
+
+    /// HaniWord: AI の変換を今使えるか (設定がオンで、重みを裏で読んでいる最中でも、読めなかったあとでもない)
+    @MainActor private func zenzaiUsable() -> Bool {
+        @KeyboardSetting(.zenzaiEnable) var zenzaiOn
+        return zenzaiOn && HaniWordAIStatus.shared.aiUsable(weight: Self.currentZenzWeightURL())
+    }
+
     @MainActor private func getConvertRequestOptions(inputStylePreference: InputStyle? = nil, useZenzai: Bool = true) -> ConvertRequestOptions {
         let requireJapanesePrediction: Bool
         let requireEnglishPrediction: Bool
@@ -185,8 +208,8 @@ final class InputManager {
         }
 
         let zenzaiMode: ConvertRequestOptions.ZenzaiMode
-        @KeyboardSetting(.zenzaiEnable) var zenzaiToggle
-        if zenzaiToggle && useZenzai {
+        // HaniWord: 重みを裏で読んでいる間・読めなかったあとは AI を使わない (zenzaiUsable)
+        if self.zenzaiUsable() && useZenzai {
             @KeyboardSetting(.zenzaiEffort) var effort
             let (inferenceLimit, weightURL): (Int, URL) = switch effort {
             case .high: (3, Self.zenzSmallWeightURL)
@@ -1169,7 +1192,7 @@ final class InputManager {
     /// 6 字までの短い入力は見えている辞書の変換を 1 番目に残して AI の変換を 2 番目に混ぜる (Windows 版の live_short_dictionary)
     @MainActor func prepareCandidatesForSelection() {
         @KeyboardSetting(.zenzaiEnable) var zenzaiOn
-        guard Self.stagesLiveConversion, zenzaiOn, !self.isSelected, !self.composingText.isEmpty else {
+        guard Self.stagesLiveConversion, zenzaiOn, self.zenzaiUsable(), !self.isSelected, !self.composingText.isEmpty else {
             return
         }
         let inputData = self.composingText.prefixToCursorPosition()
@@ -1233,7 +1256,7 @@ final class InputManager {
         // HaniWord: 段取りがオンで AI の変換を使う設定なら、打つあいだは辞書だけ (AI は手が止まったときと次候補のとき)
         @KeyboardSetting(.zenzaiEnable) var zenzaiOn
         let staged = Self.stagesLiveConversion && zenzaiOn
-        let useAI = zenzaiOn && (!staged || stage == .refine)
+        let useAI = zenzaiOn && (!staged || stage == .refine) && self.zenzaiUsable()
         let options = self.getConvertRequestOptions(inputStylePreference: inputData.input.last?.inputStyle, useZenzai: useAI)
         debug("InputManager.setResult: options", options)
         // HaniWord: 学習の守りの表を読み終えた直後は、読み終える前に作った格子 (学習の要素を入れていない) を 1 回捨てる (Windows 版と同じ)
