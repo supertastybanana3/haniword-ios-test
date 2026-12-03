@@ -681,6 +681,11 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         Design.usesNativePadMetrics(context: variableStates.layoutContext)
     }
 
+    /// 向きに合った、純正の並びの字の置き方の寸法
+    private var nativePadLabelMetrics: NativePadKeyLabelMetrics {
+        NativePadKeyLabelMetrics.forOrientation(variableStates.layoutContext.orientation)
+    }
+
     private var keyBackgroundStyle: UnifiedKeyBackgroundStyleValue {
         let isActive: Bool = lifecycle.state.isActive
         if isActive,
@@ -705,39 +710,39 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                 if let flickedText = self.nativePadFlickedText {
                     // 純正のキーフリック: 下へずらすと小さな字が大きく黒くなってキーの中央へ来る
                     Text(flickedText)
-                        .font(.system(size: NativePadKeyLabelMetrics.mainFontSize))
+                        .font(.system(size: nativePadLabelMetrics.mainFontSize))
                         .foregroundStyle(theme.textColor.color)
                         .allowsHitTesting(false)
                 } else {
-                    NativePadLetterLabel(main: main, hint: hint, textColor: theme.textColor.color)
+                    NativePadLetterLabel(main: main, hint: hint, textColor: theme.textColor.color, metrics: nativePadLabelMetrics)
                 }
             case let .stacked(top, bottom):
                 if let flickedText = self.nativePadFlickedText {
                     Text(flickedText)
-                        .font(.system(size: NativePadKeyLabelMetrics.mainFontSize))
+                        .font(.system(size: nativePadLabelMetrics.mainFontSize))
                         .foregroundStyle(theme.textColor.color)
                         .allowsHitTesting(false)
                 } else {
-                    NativePadStackedLabel(top: top, bottom: bottom, textColor: theme.textColor.color)
+                    NativePadStackedLabel(top: top, bottom: bottom, textColor: theme.textColor.color, metrics: nativePadLabelMetrics)
                 }
             case .corner:
                 self.cornerLabel
                     .textSize(.small)
-                    .padding(.horizontal, NativePadKeyLabelMetrics.cornerHorizontalPadding)
-                    .padding(.bottom, NativePadKeyLabelMetrics.cornerBottomPadding)
+                    .padding(.horizontal, nativePadLabelMetrics.cornerHorizontalPadding)
+                    .padding(.bottom, nativePadLabelMetrics.cornerBottomPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTrailingHalf ? .bottomTrailing : .bottomLeading)
             case .cornerText:
                 self.model.label(width: size.width, theme: theme, states: variableStates, color: nil)
-                    .textSize(.small)
-                    .padding(.horizontal, NativePadKeyLabelMetrics.cornerTextHorizontalPadding)
-                    .padding(.bottom, NativePadKeyLabelMetrics.cornerTextBottomPadding)
+                    .textSize(nativePadLabelMetrics.cornerTextSize)
+                    .padding(.horizontal, nativePadLabelMetrics.cornerTextHorizontalPadding)
+                    .padding(.bottom, nativePadLabelMetrics.cornerTextBottomPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isTrailingHalf ? .bottomTrailing : .bottomLeading)
             case let .space(text):
-                NativePadSpaceLabel(text: text)
+                NativePadSpaceLabel(text: text, metrics: nativePadLabelMetrics)
             case .center:
                 if let flickedText = self.nativePadFlickedText {
                     Text(flickedText)
-                        .font(.system(size: NativePadKeyLabelMetrics.mainFontSize))
+                        .font(.system(size: nativePadLabelMetrics.mainFontSize))
                         .foregroundStyle(theme.textColor.color)
                         .allowsHitTesting(false)
                 } else {
@@ -786,7 +791,7 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                 y: theme.keyShadow?.y ?? 0
             ),
             blendMode: keyBackgroundStyle.blendMode,
-            cornerRadius: usesNativePadMetrics ? Design.NativePadMetrics.keyCornerRadius : 6
+            cornerRadius: usesNativePadMetrics ? Design.NativePadMetrics.forOrientation(variableStates.layoutContext.orientation).keyCornerRadius : 6
         )
         .modifier(KeyPressGestureModifier(
             hitSize: hitRect.size,

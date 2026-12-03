@@ -4,13 +4,15 @@ import SwiftUI
 import UIKit
 import XCTest
 
-/// iPad（縦）の純正に寄せたキーボードを描いて PNG に残す。
+/// iPad（縦・横）の純正に寄せたキーボードを描いて PNG に残す。
 /// 実機に入れる前に、純正の画面の取り込みと並べて寸法と色を確かめるためのもの（成否は判定しない）。
 /// 環境変数 SNAPSHOT_DIR があれば、そこに PNG を書く（xcodebuild では TEST_RUNNER_SNAPSHOT_DIR で渡す）。
 @MainActor
 final class NativePadSnapshotTests: XCTestCase {
     /// 11 インチ iPad Pro の縦の幅（pt）
-    private let width: CGFloat = 834
+    private let portraitWidth: CGFloat = 834
+    /// 11 インチ iPad Pro の横の幅（pt）
+    private let landscapeWidth: CGFloat = 1210
     /// キーボードの上に残す本文の代わりの白い余白（pt）
     private let topMargin: CGFloat = 40
 
@@ -18,11 +20,13 @@ final class NativePadSnapshotTests: XCTestCase {
         tab: KeyboardTab.ExistentialTab,
         style: UIUserInterfaceStyle,
         name: String,
+        orientation: KeyboardOrientation = .vertical,
         configure: (VariableStates) -> Void = { _ in }
     ) async throws {
+        let width = orientation == .vertical ? portraitWidth : landscapeWidth
         let states = VariableStates(
             interfaceWidth: width,
-            orientation: .vertical,
+            orientation: orientation,
             clipboardHistoryManagerConfig: ClipboardHistoryManagerConfig(),
             tabManagerConfig: TabManagerConfig(),
             userDefaults: UserDefaults(suiteName: "NativePadSnapshotTests.\(UUID().uuidString)")!,
@@ -96,5 +100,13 @@ final class NativePadSnapshotTests: XCTestCase {
         try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_trackpad") { states in
             states.boolStates.isNativePadTrackpadActive = true
         }
+    }
+
+    func testRenderNativePadKeyboardsLandscape() async throws {
+        try await render(tab: .qwerty_hira, style: .light, name: "padL_hira_light", orientation: .horizontal)
+        try await render(tab: .qwerty_hira, style: .dark, name: "padL_hira_dark", orientation: .horizontal)
+        try await render(tab: .qwerty_abc, style: .light, name: "padL_abc_light", orientation: .horizontal)
+        try await render(tab: .qwerty_numbers, style: .light, name: "padL_numbers_light", orientation: .horizontal)
+        try await render(tab: .qwerty_symbols, style: .light, name: "padL_symbols_light", orientation: .horizontal)
     }
 }

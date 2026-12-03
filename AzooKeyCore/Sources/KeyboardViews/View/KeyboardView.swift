@@ -215,6 +215,11 @@ public struct KeyboardView<Extension: ApplicationSpecificKeyboardViewExtension>:
         }
     }
 
+    /// iPad の横（純正の寸法の並びは、4 段目の幅だけ縦と違う）
+    @MainActor private var isPadLandscape: Bool {
+        variableStates.layoutContext.orientation == .horizontal
+    }
+
     @MainActor @ViewBuilder
     func keyboardView(tab: KeyboardTab.ExistentialTab) -> some View {
         switch tab {
@@ -226,13 +231,13 @@ public struct KeyboardView<Extension: ApplicationSpecificKeyboardViewExtension>:
             CustomKeyboardView<Extension>(custard: settingAppliedFlickCustard(.flickNumberSymbols))
         case .qwerty_hira:
             if Design.usesNativePadMetrics(context: variableStates.layoutContext) {
-                CustomKeyboardView<Extension>(custard: .qwertyJapanesePad)
+                CustomKeyboardView<Extension>(custard: isPadLandscape ? .qwertyJapanesePadLandscape : .qwertyJapanesePad)
             } else {
                 CustomKeyboardView<Extension>(custard: .qwertyJapanese)
             }
         case .qwerty_abc:
             if Design.usesNativePadMetrics(context: variableStates.layoutContext) {
-                CustomKeyboardView<Extension>(custard: .qwertyEnglishPad)
+                CustomKeyboardView<Extension>(custard: isPadLandscape ? .qwertyEnglishPadLandscape : .qwertyEnglishPad)
             } else {
                 CustomKeyboardView<Extension>(
                     custard: standardEnglishQwertyCustard
@@ -240,7 +245,7 @@ public struct KeyboardView<Extension: ApplicationSpecificKeyboardViewExtension>:
             }
         case .qwerty_numbers:
             if Design.usesNativePadMetrics(context: variableStates.layoutContext) {
-                CustomKeyboardView<Extension>(custard: .qwertyNumbersPad)
+                CustomKeyboardView<Extension>(custard: isPadLandscape ? .qwertyNumbersPadLandscape : .qwertyNumbersPad)
             } else {
                 CustomKeyboardView<Extension>(
                     custard: .qwertyNumbers(
@@ -250,7 +255,7 @@ public struct KeyboardView<Extension: ApplicationSpecificKeyboardViewExtension>:
             }
         case .qwerty_symbols:
             if Design.usesNativePadMetrics(context: variableStates.layoutContext) {
-                CustomKeyboardView<Extension>(custard: .qwertySymbolsPad)
+                CustomKeyboardView<Extension>(custard: isPadLandscape ? .qwertySymbolsPadLandscape : .qwertySymbolsPad)
             } else {
                 CustomKeyboardView<Extension>(custard: .qwertySymbols)
             }

@@ -10,6 +10,11 @@ public extension Custard {
     static let qwertyNumbersPad = DefaultQwertyCustards.numbersPad
     /// iPad の縦で使う、純正の iPad の記号の面に近い並び
     static let qwertySymbolsPad = DefaultQwertyCustards.symbolsPad
+    /// iPad の横で使う並び（4 段目の幅だけが縦と違う）
+    static let qwertyJapanesePadLandscape = DefaultQwertyCustards.japanesePadLandscape
+    static let qwertyEnglishPadLandscape = DefaultQwertyCustards.englishPadLandscape
+    static let qwertyNumbersPadLandscape = DefaultQwertyCustards.numbersPadLandscape
+    static let qwertySymbolsPadLandscape = DefaultQwertyCustards.symbolsPadLandscape
     static let qwertyEnglish = DefaultQwertyCustards.english(
         shiftKeyPlacement: .none
     )
@@ -85,19 +90,50 @@ private enum DefaultQwertyCustards {
     /// 1 段目 tab 1.25・q〜p・削除 1.25、2 段目 abc 1.6・a〜l・改行 1.9、
     /// 3 段目 shift 2.05・z〜m・「!、」「?。」「ー」・空き、4 段目 地球儀・.?123・マイク 各 1.05・空白 6.35・.?123 1.5・隠す 1.5。
     /// マイクはキーボードの拡張から使えないので、絵文字のタブを置く。
+    /// 横（2026-12-04 実測）も 1〜3 段目は同じで、4 段目だけ 地球儀・.?123・マイク 各 1・空白 6.65・.?123 1.425・隠す 1.425。
     static var japanesePad: Custard {
-        pad(isJapanese: true)
+        pad(isJapanese: true, landscape: false)
+    }
+
+    static var japanesePadLandscape: Custard {
+        pad(isJapanese: true, landscape: true)
+    }
+
+    static var englishPadLandscape: Custard {
+        pad(isJapanese: false, landscape: true)
+    }
+
+    static var numbersPadLandscape: Custard {
+        numbersPad(landscape: true)
+    }
+
+    static var symbolsPadLandscape: Custard {
+        symbolsPad(landscape: true)
+    }
+
+    /// 4 段目の 6 つのキー（地球儀・.?123 か あいう・絵文字・空白・.?123 か あいう・隠す）の、25 列の格子での始まりと幅
+    private static func padBottomRow(landscape: Bool) -> [(x: Double, width: Double)] {
+        if landscape {
+            // 横の純正: 地球儀 163px・.?123 163px・マイク 164px・空白 1243px・.?123 243px・隠す 244px（間 29px、単位 95.56px）
+            [(0, 2), (2, 2), (4, 2), (6, 13.3), (19.3, 2.85), (22.15, 2.85)]
+        } else {
+            [(0, 2.1), (2.1, 2.1), (4.2, 2.1), (6.3, 12.7), (19, 3), (22, 3)]
+        }
     }
 
     /// 英語は 2 段目の左が「あいう」、3 段目の右が「!,」「?.」と、純正の「全角」の場所に右の shift。
     /// キーフリックの字も英語の並び（a〜l は @ # ¥ & * ( ) ' "、z〜m は % - + = / ; :）。
     static var englishPad: Custard {
-        pad(isJapanese: false)
+        pad(isJapanese: false, landscape: false)
     }
 
     /// 純正の iPad の数字の面（kb_v01_num.png）。キーの上の小さな字は記号の面の同じ場所の字で、キーフリックで入る。
     /// 2 段目の左の「取り消し」は他社のキーボードからホストの取り消しを呼べないので置かない。
     static var numbersPad: Custard {
+        numbersPad(landscape: false)
+    }
+
+    private static func numbersPad(landscape: Bool) -> Custard {
         padSymbols(
             rows: [
                 ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
@@ -112,13 +148,18 @@ private enum DefaultQwertyCustards {
             switchLabel: "#+=",
             switchDestination: .qwerty_symbols,
             usesPlainPunctuation: false,
-            identifier: "numbers_qwerty_pad",
-            displayName: "数字QWERTY（iPad）"
+            identifier: landscape ? "numbers_qwerty_pad_landscape" : "numbers_qwerty_pad",
+            displayName: "数字QWERTY（iPad）",
+            landscape: landscape
         )
     }
 
     /// 純正の iPad の記号の面（kb_v02_sym.png）。2 段目の左の「やり直し」は置かない。
     static var symbolsPad: Custard {
+        symbolsPad(landscape: false)
+    }
+
+    private static func symbolsPad(landscape: Bool) -> Custard {
         padSymbols(
             rows: [
                 ["〒", "々", "〆", "※", "{", "}", "'", "\"", ",", "."],
@@ -129,8 +170,9 @@ private enum DefaultQwertyCustards {
             switchLabel: "123",
             switchDestination: .qwerty_numbers,
             usesPlainPunctuation: true,
-            identifier: "symbols_qwerty_pad",
-            displayName: "記号QWERTY（iPad）"
+            identifier: landscape ? "symbols_qwerty_pad_landscape" : "symbols_qwerty_pad",
+            displayName: "記号QWERTY（iPad）",
+            landscape: landscape
         )
     }
 
@@ -141,7 +183,8 @@ private enum DefaultQwertyCustards {
         switchDestination: TabData.SystemTab,
         usesPlainPunctuation: Bool,
         identifier: String,
-        displayName: String
+        displayName: String,
+        landscape: Bool
     ) -> Custard {
         var keys: [CustardKeyPositionSpecifier: CustardInterfaceKey] = [:]
         let rowStarts: [Double] = [2.5, 3.2, 4.1]
@@ -176,15 +219,16 @@ private enum DefaultQwertyCustards {
         }
         keys[padPosition(22.1, 2, width: 2.9)] = tabKey(label: .text(switchLabel), destination: switchDestination)
         // 4 段目（「あいう」は元の言語へ戻る）
-        keys[padPosition(0, 3, width: 2.1)] = .system(.changeKeyboard)
-        keys[padPosition(2.1, 3, width: 2.1)] = .system(.qwertyLanguageSwitch)
-        keys[padPosition(4.2, 3, width: 2.1)] = padSpecialKey(
+        let bottom = padBottomRow(landscape: landscape)
+        keys[padPosition(bottom[0].x, 3, width: bottom[0].width)] = .system(.changeKeyboard)
+        keys[padPosition(bottom[1].x, 3, width: bottom[1].width)] = .system(.qwertyLanguageSwitch)
+        keys[padPosition(bottom[2].x, 3, width: bottom[2].width)] = padSpecialKey(
             label: .systemImage("face.smiling"),
             actions: [.moveTab(.system(.emoji_tab))]
         )
-        keys[padPosition(6.3, 3, width: 12.7)] = .system(.qwertySpace)
-        keys[padPosition(19, 3, width: 3)] = .system(.qwertyLanguageSwitch)
-        keys[padPosition(22, 3, width: 3)] = padSpecialKey(
+        keys[padPosition(bottom[3].x, 3, width: bottom[3].width)] = .system(.qwertySpace)
+        keys[padPosition(bottom[4].x, 3, width: bottom[4].width)] = .system(.qwertyLanguageSwitch)
+        keys[padPosition(bottom[5].x, 3, width: bottom[5].width)] = padSpecialKey(
             label: .systemImage("keyboard.chevron.compact.down"),
             actions: [.dismissKeyboard]
         )
@@ -206,7 +250,7 @@ private enum DefaultQwertyCustards {
         )
     }
 
-    private static func pad(isJapanese: Bool) -> Custard {
+    private static func pad(isJapanese: Bool, landscape: Bool) -> Custard {
         let flickCharacters = isJapanese ? padKeyFlickCharacters : padEnglishKeyFlickCharacters
         var keys: [CustardKeyPositionSpecifier: CustardInterfaceKey] = [:]
         // 1 段目
@@ -243,26 +287,27 @@ private enum DefaultQwertyCustards {
             keys[padPosition(22.1, 2, width: 2.9)] = .system(.qwertyShift)
         }
         // 4 段目
-        keys[padPosition(0, 3, width: 2.1)] = .system(.changeKeyboard)
-        keys[padPosition(2.1, 3, width: 2.1)] = padSpecialKey(
+        let bottom = padBottomRow(landscape: landscape)
+        keys[padPosition(bottom[0].x, 3, width: bottom[0].width)] = .system(.changeKeyboard)
+        keys[padPosition(bottom[1].x, 3, width: bottom[1].width)] = padSpecialKey(
             label: .text(".?123"),
             actions: [.moveTab(.system(.qwerty_numbers))]
         )
-        keys[padPosition(4.2, 3, width: 2.1)] = padSpecialKey(
+        keys[padPosition(bottom[2].x, 3, width: bottom[2].width)] = padSpecialKey(
             label: .systemImage("face.smiling"),
             actions: [.moveTab(.system(.emoji_tab))]
         )
-        keys[padPosition(6.3, 3, width: 12.7)] = .system(.qwertySpace)
-        keys[padPosition(19, 3, width: 3)] = padSpecialKey(
+        keys[padPosition(bottom[3].x, 3, width: bottom[3].width)] = .system(.qwertySpace)
+        keys[padPosition(bottom[4].x, 3, width: bottom[4].width)] = padSpecialKey(
             label: .text(".?123"),
             actions: [.moveTab(.system(.qwerty_numbers))]
         )
-        keys[padPosition(22, 3, width: 3)] = padSpecialKey(
+        keys[padPosition(bottom[5].x, 3, width: bottom[5].width)] = padSpecialKey(
             label: .systemImage("keyboard.chevron.compact.down"),
             actions: [.dismissKeyboard]
         )
         return Custard(
-            identifier: isJapanese ? "japanese_qwerty_pad" : "english_qwerty_pad",
+            identifier: (isJapanese ? "japanese_qwerty_pad" : "english_qwerty_pad") + (landscape ? "_landscape" : ""),
             language: isJapanese ? .ja_JP : .en_US,
             input_style: isJapanese ? .roman2kana : .direct,
             metadata: .init(

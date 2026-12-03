@@ -1,8 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// iPad の純正の並び（縦）で、キーの字をどう置くか。
-/// 寸法は iPadOS 27 の純正キーボード（11 インチ縦）の画面の取り込みから（pt）。
+/// iPad の純正の並び（縦・横）で、キーの字をどう置くか。
+/// 寸法は iPadOS 27 の純正キーボード（11 インチの縦・横）の画面の取り込みから（pt）。
 public enum NativePadLabelPlacement: Sendable, Equatable {
     /// 字のキー: 主の字を下寄りに、上の中央に小さな灰のフリックの字
     case letter(main: String, hint: String?)
@@ -18,41 +18,95 @@ public enum NativePadLabelPlacement: Sendable, Equatable {
     case center
 }
 
-enum NativePadKeyLabelMetrics {
-    /// 主の字の大きさ（小文字の x の高さ 11.5pt から）
-    static let mainFontSize: CGFloat = 22
-    /// 主の字の箱の下端から、キーの下端まで（ベースラインがキーの上端から約 45.5pt になる）。
-    /// シミュレーターの絵と純正の画面の取り込みを画素で比べて、5 から 4 に直した（字が 2px 高かった）
-    static let mainBottomPadding: CGFloat = 4
-    /// フリックの字の大きさ（数字の高さ約 8.75pt から）
-    static let hintFontSize: CGFloat = 12.5
-    /// フリックの字の箱の上端から、キーの上端まで（字の上端がキーの上端から約 10pt になる）
-    static let hintTopPadding: CGFloat = 7
-    /// 特殊キーの印の箱の、キーの左右の端からの距離（印の絵そのものは端から約 7pt になる）
-    static let cornerHorizontalPadding: CGFloat = 4.5
-    /// 特殊キーの印の箱の、キーの下端からの距離（印の絵の下端はキーの下端から約 5pt、「abc」などの字は約 7pt）
-    static let cornerBottomPadding: CGFloat = 3.5
-    /// 字の特殊キーの字の、キーの左右の端からの距離（純正は端から 8pt ほど）
-    static let cornerTextHorizontalPadding: CGFloat = 7
-    /// 字の特殊キーの字の箱の、キーの下端からの距離（純正の字の下端はキーの下端から約 8pt）
-    static let cornerTextBottomPadding: CGFloat = 4.5
-    /// 特殊キーの印の大きさ。純正の印は tab 45×34px・削除 49×41px・改行 47×41px・隠す 56×47px で、
-    /// azooKey の 20pt の印より約 1.15 倍大きい
-    static let cornerIconFontSize: CGFloat = 23
-    /// 「!、」「?。」の上の字（! ?）の大きさ（純正の字の高さ 26px から）
-    static let stackedTopFontSize: CGFloat = 19
-    /// 「!、」「?。」の下の字（、 。）の大きさ（純正の「。」の 10px 四方から）
-    static let stackedBottomFontSize: CGFloat = 21
+struct NativePadKeyLabelMetrics: Sendable {
+    /// 主の字の大きさ（縦は小文字の x の高さ 11.5pt、横は 14pt から）
+    let mainFontSize: CGFloat
+    /// 主の字の箱の下端から、キーの下端まで（ベースラインがキーの下端から 縦 約 9.5pt・横 約 15pt になる）。
+    /// 縦はシミュレーターの絵と純正の画面の取り込みを画素で比べて、5 から 4 に直した（字が 2px 高かった）
+    let mainBottomPadding: CGFloat
+    /// フリックの字の大きさ（数字の高さ 縦 約 8.75pt・横 10.5pt から）
+    let hintFontSize: CGFloat
+    /// フリックの字の箱の上端から、キーの上端まで（字の上端がキーの上端から 縦 約 10pt・横 14.5pt になる）
+    let hintTopPadding: CGFloat
+    /// 特殊キーの印の箱の、キーの左右の端からの距離（印の絵そのものは端から 縦 約 7pt・横 10pt になる）
+    let cornerHorizontalPadding: CGFloat
+    /// 特殊キーの印の箱の、キーの下端からの距離（印の絵の下端はキーの下端から 縦 約 5pt・横 約 9.25pt）
+    let cornerBottomPadding: CGFloat
+    /// 字の特殊キーの字の、キーの左右の端からの距離（純正は端から 縦 8pt・横 11pt ほど）
+    let cornerTextHorizontalPadding: CGFloat
+    /// 字の特殊キーの字の箱の、キーの下端からの距離（純正の字の下端はキーの下端から 縦 約 8pt・横 13.5pt）
+    let cornerTextBottomPadding: CGFloat
+    /// 字の特殊キー（abc・.?123 など）の字の大きさの決め方（縦は .small で 15pt、横は 19pt）
+    let cornerTextSize: Design.Fonts.LabelFontSizeStrategy
+    /// 特殊キーの印の大きさ。純正の印は縦で tab 45×34px・削除 49×41px・改行 47×41px・隠す 56×47px で、
+    /// azooKey の 20pt の印より約 1.15 倍大きい。横はさらに約 1.04 倍
+    let cornerIconFontSize: CGFloat
+    /// 「!、」「?。」の上の字（! ?）の大きさ（純正の字の高さ 縦 28px・横 43px から）
+    let stackedTopFontSize: CGFloat
+    /// 「!、」「?。」の下の字（、 。）の大きさ（純正の「。」の 縦 11×12px・横 16px 四方から）
+    let stackedBottomFontSize: CGFloat
     /// 「!、」「?。」の上の字の箱の上端から、キーの上端まで
-    static let stackedTopPadding: CGFloat = 8
+    let stackedTopPadding: CGFloat
     /// 「!、」「?。」の下の字の箱の下端から、キーの下端まで
-    static let stackedBottomPadding: CGFloat = 6.5
+    let stackedBottomPadding: CGFloat
     /// 全角の句読点（、。）は字の枠の左下に字があるので、純正のようにキーの中央に見えるよう右へずらす
-    static let fullWidthPunctuationOffset: CGFloat = 4.5
-    /// 空白キーの右下の字の大きさ（16pt 四方ほど）
-    static let spaceFontSize: CGFloat = 13
+    let fullWidthPunctuationOffset: CGFloat
+    /// 空白キーの右下の字の大きさ（16pt 四方ほど。縦も横も同じ大きさ）
+    let spaceFontSize: CGFloat
     /// 空白キーの右下の字の、右端・下端からの距離
-    static let spacePadding: CGFloat = 3
+    let spacePadding: CGFloat
+
+    /// 縦（2026-12-03 実測）
+    static let portrait = NativePadKeyLabelMetrics(
+        mainFontSize: 22,
+        mainBottomPadding: 4,
+        hintFontSize: 12.5,
+        hintTopPadding: 7,
+        cornerHorizontalPadding: 4.5,
+        cornerBottomPadding: 3.5,
+        cornerTextHorizontalPadding: 7,
+        cornerTextBottomPadding: 4.5,
+        cornerTextSize: .small,
+        cornerIconFontSize: 23,
+        stackedTopFontSize: 19,
+        stackedBottomFontSize: 21,
+        stackedTopPadding: 8,
+        stackedBottomPadding: 6.5,
+        fullWidthPunctuationOffset: 4.5,
+        spaceFontSize: 13,
+        spacePadding: 3
+    )
+
+    /// 横（2026-12-04 実測、画面 1210pt）。字は縦の約 1.22 倍、フリックの字は約 1.24 倍、「!、」「?。」は約 1.5 倍、
+    /// 字の特殊キーの字は約 1.27 倍、印は約 1.04 倍。空白キーの「あ」は縦と同じ大きさ・位置
+    static let landscape = NativePadKeyLabelMetrics(
+        mainFontSize: 27,
+        mainBottomPadding: 8.25,
+        hintFontSize: 15.5,
+        hintTopPadding: 10,
+        cornerHorizontalPadding: 7.5,
+        cornerBottomPadding: 7.75,
+        cornerTextHorizontalPadding: 9.5,
+        cornerTextBottomPadding: 9,
+        cornerTextSize: .scaled(0.88),
+        cornerIconFontSize: 24,
+        stackedTopFontSize: 29,
+        stackedBottomFontSize: 30,
+        stackedTopPadding: 7,
+        stackedBottomPadding: 10.3,
+        fullWidthPunctuationOffset: 6.5,
+        spaceFontSize: 13,
+        spacePadding: 3
+    )
+
+    static func forOrientation(_ orientation: KeyboardOrientation) -> NativePadKeyLabelMetrics {
+        switch orientation {
+        case .vertical:
+            portrait
+        case .horizontal:
+            landscape
+        }
+    }
 
     /// フリックの字の灰。ライト P3 (192, 193, 195)、ダーク (126, 126, 126)
     static var hintColor: Color {
@@ -80,22 +134,23 @@ struct NativePadLetterLabel: View {
     let main: String
     let hint: String?
     let textColor: Color
+    let metrics: NativePadKeyLabelMetrics
 
     var body: some View {
         ZStack {
             if let hint {
                 Text(hint)
-                    .font(.system(size: NativePadKeyLabelMetrics.hintFontSize))
+                    .font(.system(size: metrics.hintFontSize))
                     .foregroundStyle(NativePadKeyLabelMetrics.hintColor)
                     .lineLimit(1)
-                    .padding(.top, NativePadKeyLabelMetrics.hintTopPadding)
+                    .padding(.top, metrics.hintTopPadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             Text(main)
-                .font(.system(size: NativePadKeyLabelMetrics.mainFontSize))
+                .font(.system(size: metrics.mainFontSize))
                 .foregroundStyle(textColor)
                 .lineLimit(1)
-                .padding(.bottom, NativePadKeyLabelMetrics.mainBottomPadding)
+                .padding(.bottom, metrics.mainBottomPadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .allowsHitTesting(false)
@@ -107,17 +162,18 @@ struct NativePadStackedLabel: View {
     let top: String
     let bottom: String
     let textColor: Color
+    let metrics: NativePadKeyLabelMetrics
 
     var body: some View {
         ZStack {
             Text(top)
-                .font(.system(size: NativePadKeyLabelMetrics.stackedTopFontSize))
-                .padding(.top, NativePadKeyLabelMetrics.stackedTopPadding)
+                .font(.system(size: metrics.stackedTopFontSize))
+                .padding(.top, metrics.stackedTopPadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             Text(bottom)
-                .font(.system(size: NativePadKeyLabelMetrics.stackedBottomFontSize))
-                .offset(x: Self.isFullWidthPunctuation(bottom) ? NativePadKeyLabelMetrics.fullWidthPunctuationOffset : 0)
-                .padding(.bottom, NativePadKeyLabelMetrics.stackedBottomPadding)
+                .font(.system(size: metrics.stackedBottomFontSize))
+                .offset(x: Self.isFullWidthPunctuation(bottom) ? metrics.fullWidthPunctuationOffset : 0)
+                .padding(.bottom, metrics.stackedBottomPadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .foregroundStyle(textColor)
@@ -137,13 +193,14 @@ struct NativePadStackedLabel: View {
 /// 空白キーの右下の小さな字
 struct NativePadSpaceLabel: View {
     let text: String
+    let metrics: NativePadKeyLabelMetrics
 
     var body: some View {
         Text(text)
-            .font(.system(size: NativePadKeyLabelMetrics.spaceFontSize))
+            .font(.system(size: metrics.spaceFontSize))
             .foregroundStyle(NativePadKeyLabelMetrics.spaceLabelColor)
-            .padding(.trailing, NativePadKeyLabelMetrics.spacePadding)
-            .padding(.bottom, NativePadKeyLabelMetrics.spacePadding)
+            .padding(.trailing, metrics.spacePadding)
+            .padding(.bottom, metrics.spacePadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .allowsHitTesting(false)
     }

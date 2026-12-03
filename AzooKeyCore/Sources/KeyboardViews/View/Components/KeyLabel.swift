@@ -163,9 +163,10 @@ public struct KeyLabel<Extension: ApplicationSpecificKeyboardViewExtension>: Vie
     }
 
     private var imageFont: Font {
-        // iPad の純正の寸法（縦）では、特殊キーの印を純正の大きさに合わせる（文字の大きさを設定で決めていればそれを使う）
+        // iPad の純正の寸法（縦・横）では、特殊キーの印を純正の大きさに合わせる（文字の大きさを設定で決めていればそれを使う）
         if keyViewFontSize == -1, Design.usesNativePadMetrics(context: variableStates.layoutContext) {
-            return Font.system(size: NativePadKeyLabelMetrics.cornerIconFontSize, weight: theme.textFont.weight)
+            let metrics = NativePadKeyLabelMetrics.forOrientation(variableStates.layoutContext.orientation)
+            return Font.system(size: metrics.cornerIconFontSize, weight: theme.textFont.weight)
         }
         return Design.fonts.iconImageFont(keyViewFontSizePreference: Extension.SettingProvider.keyViewFontSize, theme: theme)
     }

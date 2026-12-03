@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       snapshots:
-        description: "IPA を作らず、iPad（縦）のキーボードの絵をシミュレーターで撮る"
+        description: "IPA を作らず、iPad（縦・横）のキーボードの絵をシミュレーターで撮る（寸法の試験 KeyboardLayoutTests も流す）"
         type: boolean
         default: false
       english_tests:
@@ -328,6 +328,7 @@ jobs:
             -configuration Release ENABLE_TESTABILITY=YES \
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:AzooKeyUtilsTests/NativePadSnapshotTests \
+            -only-testing:KeyboardViewsTests/KeyboardLayoutTests \
             -resultBundlePath TestResults/snapshot.xcresult \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > TestResults/snapshot.log 2>&1 || echo "xcodebuild test failed"

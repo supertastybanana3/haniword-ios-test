@@ -55,21 +55,26 @@ public struct TabDependentDesign {
         self.interfaceHeight = interfaceSize.height
     }
 
-    /// iPad の縦で、純正キーボードの寸法に合わせるか
+    /// iPad（縦・横）で、純正キーボードの寸法に合わせるか
     private var usesNativePadMetrics: Bool {
         Design.usesNativePadMetrics(context: layoutContext)
     }
 
+    /// 向きに合った純正の寸法
+    private var nativePadMetrics: Design.NativePadMetrics {
+        Design.NativePadMetrics.forOrientation(orientation)
+    }
+
     /// 純正の寸法を、キーボードの高さの設定に合わせて伸び縮みさせる比
     private var nativePadVerticalScale: CGFloat {
-        max(0, interfaceHeight - 12) / Design.NativePadMetrics.baseHeight
+        max(0, interfaceHeight - 12) / nativePadMetrics.baseHeight
     }
 
     /// screenWidthとhorizontalKeyCountに依存
     var keyViewWidth: CGFloat {
         if usesNativePadMetrics {
             // 左右の余白と、キーの間の空きを純正の値に固定し、残りを列の数で割る
-            let metrics = Design.NativePadMetrics.self
+            let metrics = nativePadMetrics
             let pitch = (interfaceWidth - metrics.sideMargin * 2 + metrics.horizontalGap) / max(horizontalKeyCount, 1)
             return max(0, pitch - metrics.horizontalGap)
         }
@@ -88,7 +93,7 @@ public struct TabDependentDesign {
     @MainActor var keyViewHeight: CGFloat {
         if usesNativePadMetrics {
             // 下の余白を残して、段を上から詰める
-            let bottomMargin = Design.NativePadMetrics.keysBottomMargin * nativePadVerticalScale
+            let bottomMargin = nativePadMetrics.keysBottomMargin * nativePadVerticalScale
             return max(0, (keysHeight - bottomMargin - (verticalKeyCount - 1) * verticalSpacing) / verticalKeyCount)
         }
         let keyHeight = (keysHeight - (verticalKeyCount - 1) * verticalSpacing) / verticalKeyCount
@@ -111,7 +116,7 @@ public struct TabDependentDesign {
 
     var verticalSpacing: CGFloat {
         if usesNativePadMetrics {
-            return Design.NativePadMetrics.verticalGap * nativePadVerticalScale
+            return nativePadMetrics.verticalGap * nativePadVerticalScale
         }
         let spacing = switch orientation {
         case .vertical:
@@ -131,7 +136,7 @@ public struct TabDependentDesign {
             return 0
         }
         if usesNativePadMetrics {
-            return Design.NativePadMetrics.horizontalGap
+            return nativePadMetrics.horizontalGap
         }
         let horizontalKeyCountForSizing = self.horizontalKeyCountForSizing
         let coefficient: CGFloat
@@ -188,31 +193,73 @@ public enum Design {
         2
     }
 
-    /// iPad の縦（浮かせた形を除く）で、純正キーボードの寸法に合わせるか
+    /// iPad の縦・横（浮かせた形を除く）で、純正キーボードの寸法に合わせるか
     public static func usesNativePadMetrics(context: KeyboardLayoutContext) -> Bool {
-        layoutMode(context: context) == .padVertical
+        switch layoutMode(context: context) {
+        case .padVertical, .padHorizontal:
+            true
+        case .phoneVertical, .phoneHorizontal:
+            false
+        }
     }
 
-    /// iPad の純正キーボード（11 インチ iPad Pro、iPadOS 27、縦、日本語ローマ字）の実測の寸法（pt）。
-    /// 純正のパネルの高さ 340.5、上の帯 63.5、キー 56×55.5、キーの間 横 10・縦 9、左右の余白 9、下の余白 28。
-    /// 他社のキーボードでは、OS が上に取り消し・貼り付けの帯（約 55pt）を、下に約 23pt の帯を自分で描く（実機の画面の取り込み 12-03）。
-    /// そのぶん、こちらの候補欄は 52pt に縮め、下の余白は 4＋2 にして、全体の下の余白が純正の 28 に近くなるようにする。
-    public enum NativePadMetrics {
+    /// iPad の純正キーボード（11 インチ iPad Pro、iPadOS 27、日本語ローマ字）の実測の寸法（pt）。
+    /// 他社のキーボードでは、OS が上に取り消し・貼り付けの帯を、下にも帯を自分で描く（縦は上 約 55・下 約 23、横は上 約 53・下 22.5）。
+    /// そのぶん、こちらの候補欄は 52pt に縮め、下の余白は OS の帯と合わせて純正の下の余白に近くなるようにする。
+    public struct NativePadMetrics: Sendable {
         /// 左右の余白
-        public static let sideMargin: CGFloat = 9
+        public let sideMargin: CGFloat
         /// キーの間の横の空き
-        public static let horizontalGap: CGFloat = 10
+        public let horizontalGap: CGFloat
         /// 段の間の縦の空き
-        public static let verticalGap: CGFloat = 9
-        /// 4 段目の下端からキーの領域の下端まで（この下に keyboardScreenBottomPadding の 2 と、OS の帯 約 23 が付く）
-        public static let keysBottomMargin: CGFloat = 4
-        /// 上の帯の高さ（パネルの上端から 1 段目の上端まで 63.5 から、上下の 6 ずつを除いた値）
-        public static let barHeight: CGFloat = 40
-        /// keyboardHeight から 12 を除いた高さ（(40 + 12) + 55.5×4 + 9×3 + 4 = 305 から 12 を除く）
-        public static let baseHeight: CGFloat = 293
-        /// キーの角の丸み。画面の取り込みの角の画素に当てはめると、半径 19.5px（9.75pt）の円弧がいちばん合う
-        /// （連続的な角の形は合わなかった）
-        public static let keyCornerRadius: CGFloat = 10
+        public let verticalGap: CGFloat
+        /// キーの高さ
+        public let keyHeight: CGFloat
+        /// 4 段目の下端からキーの領域の下端まで（この下に keyboardScreenBottomPadding の 2 と、OS の帯が付く）
+        public let keysBottomMargin: CGFloat
+        /// 上の帯（候補欄）の高さ。上下の 6 ずつを除いた値
+        public let barHeight: CGFloat
+        /// キーの角の丸み（画面の取り込みの角の画素に円弧を当てはめた値。連続的な角の形は合わなかった）
+        public let keyCornerRadius: CGFloat
+
+        /// keyboardHeight から 12 を除いた高さ（(帯 + 12) + キー×4 + 段の間×3 + 下の余白 から 12 を除く）
+        public var baseHeight: CGFloat {
+            barHeight + keyHeight * 4 + verticalGap * 3 + keysBottomMargin
+        }
+
+        /// 縦。純正のパネルの高さ 340.5、上の帯 63.5、キー 56×55.5、キーの間 横 10・縦 9、左右の余白 9、下の余白 28。
+        /// 下の余白は 4＋2 に OS の帯 約 23 が付いて約 29。角は半径 19.5px の円弧がいちばん合う
+        public static let portrait = NativePadMetrics(
+            sideMargin: 9,
+            horizontalGap: 10,
+            verticalGap: 9,
+            keyHeight: 55.5,
+            keysBottomMargin: 4,
+            barHeight: 40,
+            keyCornerRadius: 10
+        )
+
+        /// 横（2026-12-04 実測、画面 1210pt）。純正のパネルの高さ 427.5、上の帯 65.5、キー 81.5×73.75、
+        /// キーの間 横 14.5・縦 12、左右の余白 15、下の余白 31。下の余白は 6.5＋2 に OS の帯 22.5 が付いて 31。
+        /// 角は半径 23px の円弧がいちばん合う（同じやり方で縦は 20〜20.5px）
+        public static let landscape = NativePadMetrics(
+            sideMargin: 15,
+            horizontalGap: 14.5,
+            verticalGap: 12,
+            keyHeight: 73.75,
+            keysBottomMargin: 6.5,
+            barHeight: 40,
+            keyCornerRadius: 11.5
+        )
+
+        public static func forOrientation(_ orientation: KeyboardOrientation) -> NativePadMetrics {
+            switch orientation {
+            case .vertical:
+                portrait
+            case .horizontal:
+                landscape
+            }
+        }
     }
 
     /// This property calculate suitable width for normal keyView.
@@ -246,11 +293,12 @@ public enum Design {
             return 51 / 74 * width * scale + 12
         case .padVertical:
             // 純正の実測のキーの寸法に合わせる（OS の上下の帯の分を除いて 305pt）。keyboardScreenBottomPadding の 2 は別に付く
-            return NativePadMetrics.baseHeight * scale + 12
+            return NativePadMetrics.portrait.baseHeight * scale + 12
         case .phoneHorizontal:
             return 17 / 56 * width * scale + 12
         case .padHorizontal:
-            return 5 / 18 * width * scale + 12
+            // 横も純正の実測のキーの寸法に合わせる（OS の上下の帯の分を除いて 389.5pt）
+            return NativePadMetrics.landscape.baseHeight * scale + 12
         }
     }
 
@@ -282,13 +330,13 @@ public enum Design {
             return (interfaceHeight - 12) * 37 / 204
         // return screenWidth / 8
         case .padVertical:
-            return (interfaceHeight - 12) * NativePadMetrics.barHeight / NativePadMetrics.baseHeight
+            return (interfaceHeight - 12) * NativePadMetrics.portrait.barHeight / NativePadMetrics.portrait.baseHeight
         // return screenWidth / 12
         case .phoneHorizontal:
             return (interfaceHeight - 12) * 28 / 153
         // return screenWidth / 18
         case .padHorizontal:
-            return (interfaceHeight - 12) * 9 / 55
+            return (interfaceHeight - 12) * NativePadMetrics.landscape.barHeight / NativePadMetrics.landscape.baseHeight
         // return screenWidth / 22
         }
     }
@@ -349,7 +397,7 @@ public enum Design {
             return attributedString
         }
 
-        enum LabelFontSizeStrategy {
+        enum LabelFontSizeStrategy: Sendable {
             case max
             case xlarge
             case large
@@ -357,9 +405,13 @@ public enum Design {
             case small
             case xsmall
             case xxsmall
+            /// 倍率を直に決める（iPad の横の純正の寸法の、字の特殊キーの字など）
+            case scaled(CGFloat)
 
             var scale: CGFloat {
                 switch self {
+                case let .scaled(value):
+                    return value
                 case .xlarge:
                     return 1.2
                 case .large, .max:

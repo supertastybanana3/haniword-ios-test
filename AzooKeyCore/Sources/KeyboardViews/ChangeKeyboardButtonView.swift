@@ -53,12 +53,18 @@ public struct ChangeKeyboardButtonView<Extension: ApplicationSpecificKeyboardVie
         return button
     }
 
-    /// 純正の iPad（縦）の地球儀はキーの左下にある。押せる広さはキー全体のまま、印だけを左下へ寄せる
+    /// 純正の iPad の地球儀はキーの左下にある。押せる広さはキー全体のまま、印だけを左下へ寄せる
+    /// （印の絵の左端・下端は、縦でキーの端から 7pt・5pt、横で 10pt・9.5pt）
     private func applyNativePadAlignment(_ button: UIButton) {
         if Design.usesNativePadMetrics(context: variableStates.layoutContext) {
             button.contentHorizontalAlignment = .left
             button.contentVerticalAlignment = .bottom
-            button.imageEdgeInsets = UIEdgeInsets(top: 0, left: 7, bottom: 8, right: 0)
+            button.imageEdgeInsets = switch variableStates.layoutContext.orientation {
+            case .vertical:
+                UIEdgeInsets(top: 0, left: 7, bottom: 8, right: 0)
+            case .horizontal:
+                UIEdgeInsets(top: 0, left: 10, bottom: 12.5, right: 0)
+            }
         } else {
             button.contentHorizontalAlignment = .center
             button.contentVerticalAlignment = .center
