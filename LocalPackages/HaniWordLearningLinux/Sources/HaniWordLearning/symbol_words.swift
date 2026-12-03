@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Sources/HaniWordLearning/FromWindows/symbol_words.swift

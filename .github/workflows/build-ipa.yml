@@ -76,6 +76,12 @@ jobs:
           n=$(find "$APPEX" -path "*HaniWordEnglish*" -name "english_words_scowl.txt" | wc -l)
           [ "$n" -ge 1 ] || { echo "ERROR: auto-English tables are not in Keyboard.appex"; exit 1; }
           nm -gU "$APPEX/Keyboard" 2>/dev/null | grep -c "hw_english_" || true
+          echo "--- HaniWord learning guard tables in appex ---"
+          find "$APPEX" -path "*HaniWordLearning*" -name "*.tsv" -exec ls -l {} \;
+          n=$(find "$APPEX" -path "*HaniWordLearning*" -name "homophone_words.tsv" | wc -l)
+          [ "$n" -ge 1 ] || { echo "ERROR: learning guard tables are not in Keyboard.appex"; exit 1; }
+          echo "--- HaniWord converter port in the keyboard binary (strings from the ported code) ---"
+          python3 -c 'import sys; b = open(sys.argv[1], "rb").read(); print({s: b.count(s.encode()) for s in ["単漢字…", "z「", "っch"]})' "$APPEX/Keyboard"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -122,6 +128,14 @@ jobs:
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
+      # HaniWord: 変換器は iPad 版と同じ写し (LocalPackages/AzooKeyKanaKanjiConverter)。既定の辞書はサブモジュール
+      - name: Fetch the dictionary submodules of the converter
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init --depth 1 \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_dictionary_storage \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_emoji_dictionary_storage
+
       - name: Build HaniWordEnglish (Rust, Linux)
         working-directory: HaniWordEnglish
         run: cargo build --release --locked --lib
@@ -141,6 +155,71 @@ jobs:
         with:
           name: swift_linux_tests_log
           path: swift_linux_tests.log
+          if-no-files-found: warn
+
+  # HaniWord: 変換器の写し (本家 5a9c4f6 に Windows 版の変換器の直しを写し替えたもの) の試験。本家の試験と、写した直しの試験 (Tests/*/HaniWord)
+  converter_tests:
+    if: ${{ !inputs.snapshots && !inputs.english_tests }}
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Fetch the dictionary submodules of the converter
+        run: |
+          apt-get update -qq && apt-get install -y -qq gobjc > /dev/null
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init --depth 1 \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_dictionary_storage \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_emoji_dictionary_storage
+
+      - name: swift test (LocalPackages/AzooKeyKanaKanjiConverter)
+        run: |
+          set +e
+          swift test -c release --package-path LocalPackages/AzooKeyKanaKanjiConverter > converter_tests.log 2>&1
+          status=$?
+          grep -E "error:|Test Case .*(failed|HaniWord|ZShortcut|LearningOrder)|Executed|failed" converter_tests.log | head -300
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: converter_tests_log
+          path: converter_tests.log
+          if-no-files-found: warn
+
+  # HaniWord: 学習の守り (AzooKeyCore/Sources/HaniWordLearning、Windows 版の learn_guard・learning_admission の写し) の試験を Linux で
+  learning_tests:
+    if: ${{ !inputs.snapshots && !inputs.english_tests }}
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      # 変換器のパッケージを読むのに、既定の辞書のサブモジュールの置き場が要る
+      - name: Fetch the dictionary submodules of the converter
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init --depth 1 \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_dictionary_storage \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_emoji_dictionary_storage
+
+      - name: swift test (LocalPackages/HaniWordLearningLinux)
+        run: |
+          set +e
+          HANIWORD_LEARNING_TABLES=$PWD/AzooKeyCore/Sources/HaniWordLearning/Tables \
+            swift test --package-path LocalPackages/HaniWordLearningLinux > learning_tests.log 2>&1
+          status=$?
+          grep -E "error:|Test Case|Executed|failed" learning_tests.log | head -200
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: learning_tests_log
+          path: learning_tests.log
           if-no-files-found: warn
 
   # HaniWord: 英字の打ち分けの入口 (Swift) を、キーボードの拡張と同じ流れで iPad のシミュレーターで試す (表は Bundle.module、変換器は既定の辞書)
@@ -194,6 +273,7 @@ jobs:
           xcodebuild test -scheme AzooKeyCore-Package \
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:HaniWordEnglishTests \
+            -only-testing:HaniWordLearningTests \
             CODE_SIGNING_ALLOWED=NO > ../english_tests.log 2>&1
           status=$?
           grep -E "error:|Test Case|HANIWORD_|\*\* TEST" ../english_tests.log | head -400

@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Tests/HaniWordLearningTests/HaniWordLearningGuardTests.swift

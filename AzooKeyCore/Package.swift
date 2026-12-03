@@ -31,8 +31,8 @@ let package = Package(
         ),
         .library(
             name: "KeyboardExtensionUtils",
-            // HaniWord: 英字の打ち分け (HaniWordEnglish) もキーボードの拡張にだけ入れる
-            targets: ["KeyboardExtensionUtils", "HaniWordEnglish"]
+            // HaniWord: 英字の打ち分け (HaniWordEnglish) と学習の守り (HaniWordLearning) もキーボードの拡張にだけ入れる
+            targets: ["KeyboardExtensionUtils", "HaniWordEnglish", "HaniWordLearning"]
         ),
         .library(
             name: "CustardKit",
@@ -45,7 +45,9 @@ let package = Package(
         // MARK: `_: .upToNextMinor(Version)` or `exact: Version` or `revision: Version`.
         // MARK: For develop branch, you can use `revision:` specification.
         // MARK: For main branch, you must use `upToNextMinor` specification.
-        .package(url: "https://github.com/azooKey/AzooKeyKanaKanjiConverter", revision: "5a9c4f672f627c8db48241a3abc22409257f92cb", traits: ["ZenzaiCPU"]),
+        // HaniWord: 変換器は、本家 AzooKeyKanaKanjiConverter の 5a9c4f6 に HaniWord の Windows 版の変換器の直しを写し替えた写し
+        // (../LocalPackages/AzooKeyKanaKanjiConverter、出どころは HANIWORD_PORT.txt)
+        .package(path: "../LocalPackages/AzooKeyKanaKanjiConverter", traits: ["ZenzaiCPU"]),
     ],
     targets: [
         .target(
@@ -130,6 +132,25 @@ let package = Package(
                 .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"),
             ],
             swiftSettings: swiftSettings
+        ),
+        // HaniWord: 学習の守り。Windows 版の変換サーバーの learn_guard.swift・learning_admission.swift を写したもの (FromWindows/、出どころは UPSTREAM.txt)。
+        // 変換サーバーに結びつく関数は #if !HANIWORD_IPAD で外す (Windows 版と同じソースに戻せる)
+        .target(
+            name: "HaniWordLearning",
+            dependencies: [
+                .product(name: "KanaKanjiConverterModule", package: "AzooKeyKanaKanjiConverter"),
+            ],
+            exclude: ["UPSTREAM.txt"],
+            resources: [.copy("Tables")],
+            swiftSettings: swiftSettings + [.define("HANIWORD_IPAD")]
+        ),
+        .testTarget(
+            name: "HaniWordLearningTests",
+            dependencies: [
+                "HaniWordLearning",
+                .product(name: "KanaKanjiConverterModule", package: "AzooKeyKanaKanjiConverter"),
+            ],
+            swiftSettings: swiftSettings + [.define("HANIWORD_IPAD")]
         ),
         .testTarget(
             name: "CustardKitTests",

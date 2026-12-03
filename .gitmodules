@@ -7,3 +7,9 @@
 [submodule "zenz-v3.2-xsmall-gguf"]
 	path = zenz-v3.2-xsmall-gguf
 	url = https://huggingface.co/Miwa-Keita/zenz-v3.2-xsmall-gguf
+[submodule "LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_dictionary_storage"]
+	path = LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_dictionary_storage
+	url = https://github.com/ensan-hcl/azooKey_dictionary_storage
+[submodule "LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_emoji_dictionary_storage"]
+	path = LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_emoji_dictionary_storage
+	url = https://github.com/ensan-hcl/azooKey_emoji_dictionary_storage

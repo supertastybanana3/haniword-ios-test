@@ -1,0 +1,26 @@
+# 出どころ: HaniWord の Windows 版のリポジトリ (https://github.com/supertastybanana3/HaniWord)
+commit: 9ba17c4e0ef1dcf6dc25b9e87913311e2272d957
+subject: HaniWord 0.1.1
+date: 2026-11-25 08:57:24 +0900
+
+# FromWindows/ <- server-swift/Sources/azookey-server/
+c046b59bc5ff547b04536d2e8c3291670c07ac28  learn_guard.swift
+    手を加えたのは、変換サーバーの変換器・設定・置き場に結びつく 4 つの関数 (installLearnGuard・learnJoinedParts・
+    droppedLearnedForList・refreshAfterLearnGuardLoaded) を #if !HANIWORD_IPAD ... #endif で囲んだことだけ (iPad 版では HANIWORD_IPAD を定義する)。
+    この 8 行を足したものを Windows 版に戻しても、Windows 版の組み立て (HANIWORD_IPAD を定義しない) は前と同じ。
+b39403046a81145e020bcfd1e876a1e17672659c  learning_admission.swift (手を加えない)
+6e480a3b1bce7b47414a18803b9b012c32688532  literal_symbols.swift の 3〜15 行 (isLiteralSymbol) -> symbol_words.swift
+80e3e70db5b62b0db2385b9d684ab413b24a51c7  azookey_server.swift の 774〜788 行 (isSymbolOnlyWord・isSymbolOnlyElement) -> symbol_words.swift
+    Windows 版で変換サーバーがしていること (起動のときの installLearnGuard、確定のときの learn_segments・learnOne の looksLikeSecret と
+    learningAdmission) は、iPad 版では HaniWordLearningGuard.swift (iPad 版のために書いたもの) がする。
+
+# ../../Tests/HaniWordLearningTests/ <- server-swift/Tests/azookey-serverTests/ (1 行目の @testable import の名前だけ替えた)
+151f1e54c7a1ad697931047eb726bdac848fb0a9  learn_guard_tests.swift
+0b607a0b94e5d7a219bf56e33e5c97d25d1df24c  learning_admission_tests.swift
+
+# Tables/ <- リポジトリ直下 (出典と許諾は Tables/DATA_SOURCES.txt と Tables/EXTRA_DICTIONARIES_LICENSE.txt)
+9e2c7004e67209307aaf46a3962118a0d438ff43  homophone_words.tsv (手を加えない)
+4f46285dd6325b1cf766b57eee531b1180b071e1  hyouki_groups.tsv -> hyouki_groups_cols1-4.tsv
+    学習の守りが読む 1〜4 列 (読み・左・右・形) だけを残した (cut -f1-4。3.4MB -> 0.8MB。読み方 parseLearnGuardHyoukiAll は 1 列目と 4 列目だけを見る)。
+    写した後の blob: 67a3dd0c8fffdf076d08cedd555a0a3422ecbce4
+7e2f597bd70241df92818577e45ef2546e741f62  extra_dictionaries/LICENSE.txt -> Tables/EXTRA_DICTIONARIES_LICENSE.txt

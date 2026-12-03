@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Tests/HaniWordLearningTests/learning_admission_tests.swift

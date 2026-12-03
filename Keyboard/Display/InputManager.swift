@@ -11,6 +11,7 @@ import CoreText
 import CustardKit
 import FoundationModels
 import HaniWordEnglish
+import HaniWordLearning
 import KanaKanjiConverterModuleWithDefaultDictionary
 import KeyboardExtensionUtils
 import KeyboardViews
@@ -73,6 +74,8 @@ final class InputManager {
         @KeyboardSetting(.liveConversion) var liveConversion
         @KeyboardSetting(.markedTextSetting) var markedTextSetting
         HaniWordAutoEnglish.prepare()
+        // HaniWord: 学習の守り (Windows 版の変換サーバーの learn_guard と同じ)。表は裏で読む
+        HaniWordLearningGuard.install()
 
         self.displayedTextManager = DisplayedTextManager(isLiveConversionEnabled: liveConversion, isMarkedTextEnabled: markedTextSetting != .disabled)
         self.liveConversionManager = LiveConversionManager(enabled: liveConversion)
@@ -361,7 +364,12 @@ final class InputManager {
         guard let lastUsedCandidate = predictionManager.getLastCandidate() else {
             return
         }
-        self.kanaKanjiConverter.updateLearningData(lastUsedCandidate, with: candidate)
+        // HaniWord: パスワードらしい形なら覚えない (Windows 版の学習の守り)
+        if HaniWordLearningGuard.admitPrediction(previousText: lastUsedCandidate.text, predictionText: candidate.text) {
+            self.kanaKanjiConverter.updateLearningData(lastUsedCandidate, with: candidate)
+        } else {
+            self.kanaKanjiConverter.updateLearningData(HaniWordLearningGuard.notLearned(lastUsedCandidate))
+        }
         let newCandidate = candidate.join(to: lastUsedCandidate)
 
         // 絵文字変換が無効になっている場合、予測変換からも絵文字を抜く
@@ -396,6 +404,16 @@ final class InputManager {
         self.updatePostCompositionPredictionCandidates(candidate: candidate)
     }
 
+    /// HaniWord: 確定した候補を学習に書く。学習の守り (Windows 版の変換サーバーの learn_segments・learnOne と同じ決まり) を通らなければ書かない:
+    /// パスワードらしい形・利用者が登録した語を含む候補・記号だけの読みは覚えない。記号だけの語と数字の書き方は 3 回選んで覚える。表を読み終える前は覚えない
+    @MainActor private func updateLearningData(_ candidate: Candidate) {
+        if HaniWordLearningGuard.admit(candidate) {
+            self.kanaKanjiConverter.updateLearningData(candidate)
+        } else {
+            self.kanaKanjiConverter.updateLearningData(HaniWordLearningGuard.notLearned(candidate))
+        }
+    }
+
     /// 変換を選択した場合に呼ばれる
     /// - parameters:
     ///  - byUser: 利用者が選んだか (ライブ変換が頭の文節を確定したときは false。HaniWord の英字の打ち分けの学習に使う)
@@ -407,7 +425,7 @@ final class InputManager {
         self.resetLiveStaging()
         self.autoEnglish.didComplete(text: candidate.text, remaining: self.composingText, byUser: byUser, selectedCandidate: byUser)
         self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: candidate.text, isSelected: self.isSelected)
-        self.kanaKanjiConverter.updateLearningData(candidate)
+        self.updateLearningData(candidate)
         guard !self.composingText.isEmpty else {
             // ここで入力を停止する
             self.stopComposition()
@@ -437,7 +455,7 @@ final class InputManager {
         composingText.prefixComplete(composingCount: candidate.composingCount)
         self.resetLiveStaging()
         self.autoEnglish.didComplete(text: candidate.text, remaining: composingText, byUser: true)
-        self.kanaKanjiConverter.updateLearningData(candidate)
+        self.updateLearningData(candidate)
 
         if composingText.isEmpty {
             self.liveConversionManager.stopComposition()
@@ -1035,7 +1053,8 @@ final class InputManager {
     }
 
     @MainActor func importDynamicUserDictionary(_ userDictionary: [DicdataElement]) {
-        self.kanaKanjiConverter.importDynamicUserDictionary(userDictionary)
+        // HaniWord: OS のユーザ辞書 (テキスト置換) と連絡先の名前は、利用者が登録した語 (Windows 版の単語登録の語と同じ印)
+        self.kanaKanjiConverter.importDynamicUserDictionary(HaniWordLearningGuard.markingUserRegistered(userDictionary))
     }
 
     // Reference: https://teratail.com/questions/57039?link=qa_related_pc
@@ -1217,6 +1236,10 @@ final class InputManager {
         let useAI = zenzaiOn && (!staged || stage == .refine)
         let options = self.getConvertRequestOptions(inputStylePreference: inputData.input.last?.inputStyle, useZenzai: useAI)
         debug("InputManager.setResult: options", options)
+        // HaniWord: 学習の守りの表を読み終えた直後は、読み終える前に作った格子 (学習の要素を入れていない) を 1 回捨てる (Windows 版と同じ)
+        if HaniWordLearningGuard.consumeTablesJustLoaded() {
+            self.kanaKanjiConverter.stopComposition()
+        }
         // HaniWord: AI の変換 (zenz) を読めたかを、候補欄の印とログ (HANIWORD_ZENZ) に
         if useAI {
             @KeyboardSetting(.zenzaiEffort) var effort

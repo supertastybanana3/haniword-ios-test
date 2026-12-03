@@ -1,0 +1,44 @@
+# HaniWord の変換器の写し (iPad 版)
+
+土台: 本家 AzooKeyKanaKanjiConverter (https://github.com/azooKey/AzooKeyKanaKanjiConverter)
+  commit 5a9c4f672f627c8db48241a3abc22409257f92cb (2026-11-07 「fix(ci): Android を Swift 6.4.2 に更新し DevContainer を削除 (#373)」)
+  辞書のサブモジュール (azooKey_dictionary_storage 4d41852・azooKey_emoji_dictionary_storage 67b8226) は本家の 5a9c4f6 と同じ commit。
+
+写した直し: HaniWord の Windows 版 (https://github.com/supertastybanana3/HaniWord) の
+  commit 9ba17c4e0ef1dcf6dc25b9e87913311e2272d957 (HaniWord 0.1.1) の server-swift/LocalPackages/AzooKeyKanaKanjiConverter。
+  Windows 版の写しの元は本家の 7d5dd99 (2025-03-18)。7d5dd99 との差分のうち、下の「写したもの」を 5a9c4f6 の形に合わせて写した。
+  コメントの「azooKey-Windows」「HaniWord」と日付は Windows 版のまま。
+
+## 写したもの (変換の結果に効くもの・学習の守りの口)
+- ローマ字の表 (InputManagement/InputTables/defaultRoman2Kana.swift): xn → ん を外す、z ＋記号 (z。z、z・zー z「z」) の近道、t + ch → っ + ch。
+  Windows 版は Roman2Kana.toHiragana と ComposingText の区切りの判定を直していた。5a9c4f6 は表で引く形なので表の行にした。
+- 語の印 (DictionaryManagement/Entry/DicdataElement.swift): isReadingCorrection・isUserRegistered・isRareSpelling。
+- Zenzai の直しの制約の素通し (ConversionAlgorithms/Core/FullInputProcessingWithPrefixConstraint.swift): 学習した語は素通ししない
+  (ユーザ辞書の語と読み間違いの本来の形だけ)。
+- Zenzai の採点の学習の優先 (ConversionAlgorithms/Zenzai/Zenz/ZenzCandidateEvaluator.swift): 学習した語は ×0.25、利用者が新しく作った語は ×3、
+  単語登録した語は先頭のトークンを ×3 で判断して 2 つ目以降を通す、読み間違いの本来の形は全部のトークンを通す、新しく作った語は「辞書:」に入れない。
+  5a9c4f6 の「学習・ユーザ辞書の語は 2 つ目以降のトークンを通す」(userWordContinuations) に、語ごとの決まりを渡せる引数を足し、Windows 版の決まりを渡す。
+  引数を渡さないときは本家の決まりのまま。
+- 学習の守りの口 (DictionaryManagement/DicdataStore.swift): DicdataStore.learnedElementGuard (学習の場所から引いた要素のうち、真を返したものを格子に入れない)。
+  利用者が新しく作った語 (辞書に無い語の学習) にユーザ辞書の印も付ける (markNewLearnedWords。辞書の語を助詞・助動詞でつないだ学習には付けない)。
+  5a9c4f6 の lookupDicdata は、要素を溜めてから印を付けてノードにする形にした。辞書の語だけを見る引き方のために includeWiseData を足した。
+- 動的ユーザ辞書 (DictionaryManagement/DicdataStoreState.swift): ほかの印 (isUserRegistered) を残す、読みごとに引く。
+- 学習 (DictionaryManagement/LearningMemory.swift): 同じ回数なら先に覚えた語を上にする小さな差、保存のときに今回の学習を保存してあった並びの後ろに足す、
+  候補一覧の項目名 (単漢字…) と LearningDiscard.words の語を保存のときに捨てる。
+- Zenzai の下書きの格子を辞書だけの変換に使い回さない (ConverterAPI/KanaKanjiConverter.swift、latticeFromZenzai)。
+- 試験用のつまみ AZK_* (ConversionAlgorithms/Zenzai/Zenz/DevEnvironment.swift。-D AZK_DEV_KNOBS で組んだときだけ読む)。
+
+## 写していないもの
+- 5a9c4f6 で本家が同じ所を直しているもの: 壊れた学習のファイルの扱い (Windows 版の 2026-11-23 の点検 12。本家は #367 で、壊れた項目を飛ばして落ちない形にした)、
+  .loudstxt3 の読み出しの範囲の確かめ。
+- Windows 版の llama.cpp に合わせたもの: Sources/llama.cpp のヘッダ、ZenzContext の llama の新しい API (llama_memory_*・load_mode・kv_unified) と
+  その上の直し (KV の使い回しの範囲の確かめ・n_ctx の開発用のつまみ)。iPad 版は本家どおり b4846 を使う。Info.plist (Windows の組み立てだけで使う)。
+- 変換サーバーだけが使う API (iPad 版では呼ぶ所がまだ無い): 融合採点 (fusionPool・zenzScoreSequences ほか、Zenz の採点用の文脈)、
+  分野辞書と読み間違い・常用外の字の分野辞書 (domainIdentifiers ほか)、値の上書き (valueOverrides)、左の文脈の品詞からつなぐ (startRcid・setStartRcid)、
+  格子の覚えを捨てる (resetLatticeCache)、文節の区切り (ClauseSplit)、表記を指定した辞書だけの候補 (dictionaryCandidate)、
+  zenz と本体の辞書を裏で読む (ZenzPreload・PreloadedDictionary)、本体の辞書の .loudstxt3 を写像して覚える、学習をまっさらにする通知。
+
+## 試験
+- Tests/KanaKanjiConverterModuleTests/HaniWord/HaniWordPortTests.swift
+  (ZShortcutTests・LearningOrderTests は Windows 版の server-swift/Tests/azookey-serverTests の z_shortcut_tests.swift・learning_order_tests.swift と同じ例)
+- Tests/KanaKanjiConverterModuleWithDefaultDictionaryTests/HaniWord/HaniWordLearningConversionTests.swift

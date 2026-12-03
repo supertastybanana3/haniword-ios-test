@@ -1,0 +1,8 @@
+HaniWord の学習の守りが読む表の出典 (HaniWord の Windows 版の配布物と同じ表。詳しい出典と許諾は EXTRA_DICTIONARIES_LICENSE.txt の該当の節)
+
+- homophone_words.tsv (難読語の一覧: 読み・語・勝つ語と、学習・一覧の印): EXTRA_DICTIONARIES_LICENSE.txt の
+  「難読語の同音語の差し替えの表」の節。JMdict (CC BY-SA 4.0)・azooKey の辞書 (Apache License 2.0)・日本語版ウィキペディア
+  (CC BY-SA 3.0 / GFDL) から作成。このファイルは CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。
+- hyouki_groups_cols1-4.tsv (表記ゆれの組): Windows 版の hyouki_groups.tsv の 1〜4 列 (読み・左・右・形) だけを残したもの。
+  EXTRA_DICTIONARIES_LICENSE.txt の「表記ゆれの組の表」の節と「Mozc の公開辞書のファイルの許諾」。
+  このファイルは CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。

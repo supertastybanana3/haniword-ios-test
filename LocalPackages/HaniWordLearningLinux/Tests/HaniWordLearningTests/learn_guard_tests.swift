@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Tests/HaniWordLearningTests/learn_guard_tests.swift

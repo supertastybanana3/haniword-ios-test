@@ -1,0 +1,113 @@
+//
+//  HaniWordLearningConversionTests.swift
+//
+//  HaniWord (azooKey-Windows の写し) の学習の直しを、本家 5a9c4f6 に写し替えたものの試験 (本体の辞書を使う)。例は自作
+//
+
+import Foundation
+@testable import KanaKanjiConverterModuleWithDefaultDictionary
+import XCTest
+
+final class HaniWordLearningConversionTests: XCTestCase {
+    private func options(memory: URL) -> ConvertRequestOptions {
+        ConvertRequestOptions(
+            N_best: 10,
+            requireJapanesePrediction: .disabled,
+            requireEnglishPrediction: .disabled,
+            keyboardLanguage: .ja_JP,
+            englishCandidateInRoman2KanaInput: true,
+            fullWidthRomanCandidate: false,
+            halfWidthKanaCandidate: false,
+            learningType: .inputAndOutput,
+            maxMemoryCount: 65536,
+            shouldResetMemory: false,
+            memoryDirectoryURL: memory,
+            sharedContainerURL: memory,
+            textReplacer: .empty,
+            specialCandidateProviders: [],
+            typoCorrectionMode: .disabled,
+            metadata: nil
+        )
+    }
+
+    private func composing(_ hiragana: String) -> ComposingText {
+        var c = ComposingText()
+        c.insertAtCursorPosition(hiragana, inputStyle: .direct)
+        return c
+    }
+
+    private func temporaryDirectory(_ name: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("\(name)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [String: Bool] = [:]
+        func note(_ key: String, _ value: Bool) { lock.lock(); items[key] = value; lock.unlock() }
+        func value(_ key: String) -> Bool? { lock.lock(); defer { lock.unlock() }; return items[key] }
+    }
+
+    /// 学習の守り (DicdataStore.learnedElementGuard) が真を返した学習の要素は、格子に入らない (Windows 版の学習の効きすぎの L2)
+    func testLearnedElementGuardKeepsRiskyLearnedElementsOut() throws {
+        let dir = try self.temporaryDirectory("HaniWordLearnGuard")
+        defer {
+            try? FileManager.default.removeItem(at: dir)
+            DicdataStore.learnedElementGuard = nil
+        }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let reading = "かがく"
+        let katakana = "カガク"
+        let before = converter.requestCandidates(composing(reading), options: options(memory: dir))
+        let top = try XCTUnwrap(before.mainResults.first?.text)
+        // 1 番目でない、読み全体の 1 語の候補を学習する
+        let target = try XCTUnwrap(before.mainResults.first { $0.text != top && $0.data.count == 1 && $0.data[0].ruby == katakana })
+        converter.updateLearningData(target)
+        converter.stopComposition()
+        func learnedTargetAppears(_ result: ConversionResult) -> Bool {
+            result.mainResults.contains { $0.data.contains { $0.metadata.contains(.isLearned) && $0.word == target.text } }
+        }
+        XCTAssertTrue(learnedTargetAppears(converter.requestCandidates(composing(reading), options: options(memory: dir))))
+
+        // 守りが危ないとした学習の要素は使わない。2 つ目の引数は「本体の辞書に 1 語で載っているか」
+        let calls = Calls()
+        let targetText = target.text
+        DicdataStore.learnedElementGuard = { element, inDictionary in
+            calls.note("target", inDictionary(element.ruby, element.word))
+            calls.note("madeUp", inDictionary(element.ruby, "存在しない語の字"))
+            return element.word == targetText
+        }
+        converter.stopComposition()
+        XCTAssertFalse(learnedTargetAppears(converter.requestCandidates(composing(reading), options: options(memory: dir))))
+        XCTAssertEqual(calls.value("target"), true)
+        XCTAssertEqual(calls.value("madeUp"), false)
+
+        // 守りを外せば元どおり
+        DicdataStore.learnedElementGuard = nil
+        converter.stopComposition()
+        XCTAssertTrue(learnedTargetAppears(converter.requestCandidates(composing(reading), options: options(memory: dir))))
+    }
+
+    /// 利用者が新しく作った語 (辞書に無い語の学習) にはユーザ辞書の印も付く。辞書の語を助詞でつないだ学習には付けない
+    func testLearnedNewWordsAreMarkedAsUserDictionary() throws {
+        let dir = try self.temporaryDirectory("HaniWordNewWords")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        _ = converter.requestCandidates(composing("くもねこどう"), options: options(memory: dir))
+
+        let newWord = DicdataElement(word: "雲猫堂", ruby: "クモネコドウ", cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -10)
+        converter.updateLearningData(Candidate(text: newWord.word, value: -10, composingCount: .inputCount(6), lastMid: MIDData.一般.mid, data: [newWord]))
+        converter.stopComposition()
+        let newResult = converter.requestCandidates(composing("くもねこどう"), options: options(memory: dir))
+        let learnedNew = try XCTUnwrap(newResult.mainResults.flatMap(\.data).first { $0.word == "雲猫堂" && $0.metadata.contains(.isLearned) })
+        XCTAssertTrue(learnedNew.metadata.contains(.isFromUserDictionary))
+
+        let composed = DicdataElement(word: "空を", ruby: "ソラヲ", cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: -10)
+        converter.updateLearningData(Candidate(text: composed.word, value: -10, composingCount: .inputCount(3), lastMid: MIDData.一般.mid, data: [composed]))
+        converter.stopComposition()
+        let composedResult = converter.requestCandidates(composing("そらを"), options: options(memory: dir))
+        let learnedComposed = try XCTUnwrap(composedResult.mainResults.flatMap(\.data).first { $0.word == "空を" && $0.metadata.contains(.isLearned) })
+        XCTAssertFalse(learnedComposed.metadata.contains(.isFromUserDictionary))
+    }
+}
