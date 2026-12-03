@@ -1,0 +1,45 @@
+HaniWord for iPad (prototype) — License
+
+This repository contains material from several sources under different terms.
+If a file contains material from more than one source, each part keeps its own terms.
+
+1. azooKey
+   https://github.com/azooKey/azooKey
+   Copyright (c) 2020-2025 Keita Miwa (ensan).
+   The original azooKey code in this repository is under the MIT License.
+   See LICENSE-azooKey.
+
+2. HaniWord for Windows code (HaniWordEnglish/)
+   https://github.com/supertastybanana3/HaniWord
+   Copyright (c) 2026 fkunn1326
+   Copyright (c) 2026 supertastybanana3
+   The code copied from HaniWord for Windows is under the MIT License.
+   See HaniWordEnglish/LICENSE.
+
+3. Word lists and data (AzooKeyCore/Sources/HaniWordEnglish/Tables/)
+   Each list keeps the license of its source.
+   See DATA_SOURCES.txt, SCOWL_COPYRIGHT.txt, ENGLISH_CONTEXT_COPYRIGHT.txt
+   and EXTRA_DICTIONARIES_LICENSE.txt in that directory.
+
+4. zenz models (git submodules)
+   Licensed by their authors (CC BY-SA 4.0). See each submodule.
+
+5. Everything else: the iPad-specific changes and additions made for HaniWord
+   (including the modifications to azooKey files)
+   Copyright (c) 2026 supertastybanana3. All rights reserved.
+
+   No license is granted to use, copy, modify, merge, publish, distribute,
+   sublicense, or sell this material, or to use it in other software,
+   except viewing and forking on GitHub as allowed by the GitHub Terms of Service.
+   Ask the copyright holder for any other use.
+
+---
+
+日本語の要約（正しいのは上の英文）
+
+- azooKey のもとのコードは MIT License（LICENSE-azooKey）。
+- Windows 版の HaniWord から写したコード（HaniWordEnglish/）は MIT License（HaniWordEnglish/LICENSE）。
+- 語の表・データは、それぞれの出どころのライセンス。
+- zenz のモデルは、作者による CC BY-SA 4.0。
+- それ以外の、HaniWord のために iPad 向けに加えた変更と追加（azooKey のファイルへの変更を含む）は、全権利留保です。
+  GitHub の利用規約が認める閲覧とフォークのほかは、使用・複製・改変・配布・ほかのソフトウェアでの利用を許しません。

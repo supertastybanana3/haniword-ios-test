@@ -1,0 +1,12 @@
+.DS_Store
+/.build
+/Packages
+/*.xcodeproj
+xcuserdata/
+DerivedData/
+.swiftpm/config/registries.json
+.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
+.netrc
+
+# HaniWord: 英字の打ち分けの静的ライブラリ (組み立てのたびに ../HaniWordEnglish/scripts/build_xcframework.sh で作る)
+/Binaries/

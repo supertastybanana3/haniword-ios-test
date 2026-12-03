@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# 本物の表 (AzooKeyCore/Sources/HaniWordEnglish/Tables) で、打ち分けの例が Windows 版と同じ形になるか確かめる。
+# 1 字ずつ打った途中の形と、次候補で打ち終えた形を出し、打ち終えた形を答えと比べる。
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+tables="$here/../AzooKeyCore/Sources/HaniWordEnglish/Tables"
+cd "$here"
+cargo build --release --locked --example plan
+expect=(
+  "ipadwotsukau	iPadをつかう"
+  "pythondekaku	Pythonでかく"
+  "githubnikousinsuru	GitHubにこうしんする"
+  "kyouhatoday	きょうはtoday"
+  "youtubewomiru	YouTubeをみる"
+  "chatgptnikiku	ChatGPTにきく"
+  "sushiwotabeta	すしをたべた"
+  "konnnichiha	こんにちは"
+  # 、。の打ち分け (iPad の「、」「。」キーは打った列では , . になる)。答えは Windows 版の試験 (auto_english.rs の
+  # comma_and_period_after_english_follow_the_sentence_language・slash_and_period_after_digits_and_latin_stay_half_width) の区切り
+  "github,youtube.	GitHub、YouTube。"
+  "ashitahagithub,	あしたはGitHub、"
+  "github,youtubegaii.	GitHub、YouTubeがいい。"
+  "saitohagithub.youtubedesu.	さいとはGitHub.YouTubeです。"
+  "github,	GitHub,"
+  "sushi,	すし、"
+  "2.5	2.5"
+  "goukeiha100.	ごうけいは100。"
+  "siryou.pdfha	しりょう。pdfは"
+  "sorede.gohannwotaberu	それで。ごはんをたべる"
+  # 数字の間の , は 3 桁のときだけ桁区切り (Windows 版の number_marks_in_typed)
+  "1,000enn	1,000えん"
+  "1,2345	1、2345"
+  # 記号の形 (! ? ~ は全角、ほかは半角)
+  "sugoi!	すごい！"
+  "honntou?	ほんとう？"
+  "(kakko)	(かっこ)"
+)
+fail=0
+for line in "${expect[@]}"; do
+  typed=${line%%	*}; want=${line#*	}
+  out=$(./target/release/examples/plan "$tables" "$typed")
+  echo "$out"
+  got=${out##*\[次候補\] }
+  if [ "$got" != "$want" ]; then echo "NG: $typed -> $got (want $want)"; fail=1; fi
+done
+exit $fail

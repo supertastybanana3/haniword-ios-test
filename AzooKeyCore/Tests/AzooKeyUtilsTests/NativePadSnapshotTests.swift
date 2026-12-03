@@ -1,0 +1,100 @@
+import AzooKeyUtils
+@testable import KeyboardViews
+import SwiftUI
+import UIKit
+import XCTest
+
+/// iPad（縦）の純正に寄せたキーボードを描いて PNG に残す。
+/// 実機に入れる前に、純正の画面の取り込みと並べて寸法と色を確かめるためのもの（成否は判定しない）。
+/// 環境変数 SNAPSHOT_DIR があれば、そこに PNG を書く（xcodebuild では TEST_RUNNER_SNAPSHOT_DIR で渡す）。
+@MainActor
+final class NativePadSnapshotTests: XCTestCase {
+    /// 11 インチ iPad Pro の縦の幅（pt）
+    private let width: CGFloat = 834
+    /// キーボードの上に残す本文の代わりの白い余白（pt）
+    private let topMargin: CGFloat = 40
+
+    private func render(
+        tab: KeyboardTab.ExistentialTab,
+        style: UIUserInterfaceStyle,
+        name: String,
+        configure: (VariableStates) -> Void = { _ in }
+    ) async throws {
+        let states = VariableStates(
+            interfaceWidth: width,
+            orientation: .vertical,
+            clipboardHistoryManagerConfig: ClipboardHistoryManagerConfig(),
+            tabManagerConfig: TabManagerConfig(),
+            userDefaults: UserDefaults(suiteName: "NativePadSnapshotTests.\(UUID().uuidString)")!,
+            layoutIdiom: .pad
+        )
+        states.setTabForPreview(tab)
+        configure(states)
+        let keyboardHeight = Design.keyboardScreenHeight(context: states.layoutContext, upsideComponent: nil)
+        let totalHeight = keyboardHeight + topMargin
+        let root = VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            KeyboardView<AzooKeyKeyboardViewExtension>(defaultTab: tab)
+                .themeEnvironment(AzooKeySpecificTheme.nativePad)
+                .environment(\.showMessage, false)
+                .environmentObject(states)
+        }
+        .frame(width: width, height: totalHeight)
+        .background(style == .dark ? Color.black : Color.white)
+
+        let controller = UIHostingController(rootView: root)
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window: UIWindow
+        if let scene {
+            window = UIWindow(windowScene: scene)
+        } else {
+            window = UIWindow(frame: .zero)
+        }
+        window.frame = CGRect(x: 0, y: 0, width: width, height: totalHeight)
+        window.overrideUserInterfaceStyle = style
+        window.rootViewController = controller
+        window.isHidden = false
+        controller.view.frame = window.bounds
+        controller.view.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 600_000_000)
+        controller.view.layoutIfNeeded()
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 2
+        let image = UIGraphicsImageRenderer(bounds: controller.view.bounds, format: format).image { _ in
+            _ = controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
+        }
+        window.isHidden = true
+        window.rootViewController = nil
+
+        try save(try XCTUnwrap(image.pngData()), name: name)
+
+        // 窓に載せずに描く形も残す（UIKit の部品は描かれない）
+        let renderer = ImageRenderer(content: root.environment(\.colorScheme, style == .dark ? .dark : .light))
+        renderer.scale = 2
+        if let rendered = renderer.uiImage?.pngData() {
+            try save(rendered, name: name + "_renderer")
+        }
+    }
+
+    private func save(_ data: Data, name: String) throws {
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"], !directory.isEmpty {
+            try data.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    func testRenderNativePadKeyboards() async throws {
+        try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_light")
+        try await render(tab: .qwerty_hira, style: .dark, name: "pad_hira_dark")
+        try await render(tab: .qwerty_abc, style: .light, name: "pad_abc_light")
+        try await render(tab: .qwerty_numbers, style: .light, name: "pad_numbers_light")
+        try await render(tab: .qwerty_symbols, style: .light, name: "pad_symbols_light")
+        try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_trackpad") { states in
+            states.boolStates.isNativePadTrackpadActive = true
+        }
+    }
+}

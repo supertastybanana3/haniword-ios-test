@@ -1,0 +1,8 @@
+module HaniWordEnglishFFI [system] {
+    header "../../../include/haniword_english.h"
+    link "haniword_english"
+    link "pthread"
+    link "dl"
+    link "m"
+    export *
+}

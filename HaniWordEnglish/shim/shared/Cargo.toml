@@ -1,0 +1,10 @@
+[package]
+name = "shared"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "HaniWord の Windows 版の shared クレートのうち、英字の打ち分けが使う所だけ (iPad 版の差し替え)"
+
+[features]
+# Windows 版の試験と同じく、試験のあいだの書き込みを一時フォルダに向ける
+test-data-root = []

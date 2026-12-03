@@ -1,0 +1,263 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      snapshots:
+        description: "IPA を作らず、iPad（縦）のキーボードの絵をシミュレーターで撮る"
+        type: boolean
+        default: false
+      english_tests:
+        description: "IPA を作らず、英字の打ち分けの入口 (HaniWordEnglishTests) を iPad のシミュレーターで試す"
+        type: boolean
+        default: false
+      snapshot_runner:
+        description: "job の runner（macOS arm64 が混んでいるときは macos-15-intel）。IPA を作るときも使う"
+        type: string
+        default: "macos-15"
+  push:
+
+jobs:
+  build:
+    if: ${{ !inputs.snapshots && !inputs.english_tests }}
+    runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Fetch Git LFS objects in submodules (zenz models)
+        run: |
+          git lfs install --local || true
+          git submodule foreach --recursive 'git lfs install --local && git lfs pull'
+          ls -la zenz-v3.2-small-gguf zenz-v3.2-xsmall-gguf
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.3"
+
+      # HaniWord: 英字の打ち分け (Windows 版の Rust) を iOS 向けの静的ライブラリに (AzooKeyCore/Binaries/HaniWordEnglishFFI.xcframework)
+      - name: Build HaniWordEnglish (Rust, aarch64-apple-ios)
+        run: HaniWordEnglish/scripts/build_xcframework.sh device
+
+      - name: Build (Release, unsigned)
+        run: |
+          xcodebuild build -project azooKey.xcodeproj \
+            -scheme MainApp -sdk iphoneos -configuration Release \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+
+      - name: Pack IPA and verify model files
+        run: |
+          APP=$(find build/Build/Products -maxdepth 2 -name "azooKey.app" | head -1)
+          echo "APP=$APP"
+          echo "--- model files in app ---"
+          find "$APP" -name "*.gguf" -exec ls -l {} \;
+          fail=0
+          while IFS= read -r f; do
+            sz=$(stat -f%z "$f")
+            case "$f" in
+              *xsmall*) min=15000000 ;;
+              *) min=60000000 ;;
+            esac
+            if [ "$sz" -lt "$min" ]; then echo "ERROR: $f too small ($sz)"; fail=1; fi
+          done < <(find "$APP" -name "*.gguf")
+          n=$(find "$APP" -name "*.gguf" | wc -l)
+          [ "$n" -ge 2 ] || { echo "ERROR: expected 2 gguf files, found $n"; fail=1; }
+          [ "$fail" = 0 ] || exit 1
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          (cd out && zip -qry azookey_test.ipa Payload)
+          ls -l out/azookey_test.ipa
+          echo "--- appex ---"; find out/Payload -name "*.appex"
+          echo "--- HaniWord auto-English tables in appex ---"
+          APPEX=$(find out/Payload -name "Keyboard.appex" | head -1)
+          find "$APPEX" -path "*HaniWordEnglish*" -name "*.txt" -exec ls -l {} \;
+          n=$(find "$APPEX" -path "*HaniWordEnglish*" -name "english_words_scowl.txt" | wc -l)
+          [ "$n" -ge 1 ] || { echo "ERROR: auto-English tables are not in Keyboard.appex"; exit 1; }
+          nm -gU "$APPEX/Keyboard" 2>/dev/null | grep -c "hw_english_" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: azookey_test_ipa
+          path: out/azookey_test.ipa
+
+  # HaniWord: 英字の打ち分けの Rust の試験 (Windows 版の試験のうち Windows の API に関わらないもの) と、本物の表での打ち分けの例
+  rust_tests:
+    if: ${{ !inputs.snapshots && !inputs.english_tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: cargo test (HaniWordEnglish)
+        working-directory: HaniWordEnglish
+        run: |
+          set -o pipefail
+          cargo test --locked 2>&1 | tee ../rust_test.log
+
+      - name: Auto-English examples with the real tables
+        run: HaniWordEnglish/scripts/check_examples.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust_test_log
+          path: rust_test.log
+          if-no-files-found: warn
+
+  # HaniWord: 英字の打ち分けの入口 (Swift) と iPad 版と同じ版の変換器を Linux で組んで試す (HaniWordEnglish/linux。macOS が使えないときも確かめられる)
+  swift_linux_tests:
+    if: ${{ !inputs.snapshots && !inputs.english_tests }}
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Rust
+        run: |
+          apt-get update -qq && apt-get install -y -qq curl ca-certificates > /dev/null
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Build HaniWordEnglish (Rust, Linux)
+        working-directory: HaniWordEnglish
+        run: cargo build --release --locked --lib
+
+      - name: swift test (HaniWordEnglish/linux)
+        working-directory: HaniWordEnglish
+        run: |
+          set +e
+          HANIWORD_TABLES=$PWD/../AzooKeyCore/Sources/HaniWordEnglish/Tables \
+            swift test --package-path linux -Xlinker -L$PWD/target/release > ../swift_linux_tests.log 2>&1
+          status=$?
+          grep -E "error:|Test Case|HANIWORD_|Executed|failed" ../swift_linux_tests.log | head -300
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: swift_linux_tests_log
+          path: swift_linux_tests.log
+          if-no-files-found: warn
+
+  # HaniWord: 英字の打ち分けの入口 (Swift) を、キーボードの拡張と同じ流れで iPad のシミュレーターで試す (表は Bundle.module、変換器は既定の辞書)
+  english_sim_tests:
+    if: ${{ inputs.english_tests }}
+    runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.3"
+
+      - name: Build HaniWordEnglish (Rust, iOS simulator)
+        run: HaniWordEnglish/scripts/build_xcframework.sh simulator
+
+      - name: Pick an iPad simulator
+        timeout-minutes: 5
+        run: |
+          xcrun simctl list devices available | grep -i ipad || true
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          candidates = [(runtime, d) for runtime, items in devices.items() if "iOS" in runtime for d in items if "iPad" in d["name"]]
+          def score(item):
+              runtime, d = item
+              return (runtime, "11-inch" in d["name"] and "Pro" in d["name"], "Pro" in d["name"])
+          candidates.sort(key=score)
+          print(candidates[-1][1]["udid"])
+          print(candidates[-1][0], candidates[-1][1]["name"], file=sys.stderr)
+          ')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Test HaniWordEnglish on the simulator
+        timeout-minutes: 45
+        working-directory: AzooKeyCore
+        run: |
+          set +e
+          xcodebuild -list
+          xcodebuild test -scheme AzooKeyCore-Package \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -only-testing:HaniWordEnglishTests \
+            CODE_SIGNING_ALLOWED=NO > ../english_tests.log 2>&1
+          status=$?
+          grep -E "error:|Test Case|HANIWORD_|\*\* TEST" ../english_tests.log | head -400
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: english_tests_log
+          path: english_tests.log
+          if-no-files-found: warn
+
+  snapshot:
+    if: ${{ inputs.snapshots }}
+    runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.3"
+
+      - name: Build HaniWordEnglish (Rust, iOS simulator)
+        run: HaniWordEnglish/scripts/build_xcframework.sh simulator
+
+      - name: Pick an iPad simulator
+        timeout-minutes: 5
+        run: |
+          xcrun simctl list devices available | grep -i ipad || true
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          candidates = [(runtime, d) for runtime, items in devices.items() if "iOS" in runtime for d in items if "iPad" in d["name"]]
+          def score(item):
+              runtime, d = item
+              return (runtime, "11-inch" in d["name"] and "Pro" in d["name"], "Pro" in d["name"])
+          candidates.sort(key=score)
+          print(candidates[-1][1]["udid"])
+          print(candidates[-1][0], candidates[-1][1]["name"], file=sys.stderr)
+          ')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Render snapshots
+        timeout-minutes: 40
+        run: |
+          mkdir -p snapshots TestResults
+          TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" xcodebuild test -project azooKey.xcodeproj \
+            -scheme KeyboardLayoutTests \
+            -configuration Release ENABLE_TESTABILITY=YES \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -only-testing:AzooKeyUtilsTests/NativePadSnapshotTests \
+            -resultBundlePath TestResults/snapshot.xcresult \
+            -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO > TestResults/snapshot.log 2>&1 || echo "xcodebuild test failed"
+          grep -E "error:|Test Case|\*\* TEST" TestResults/snapshot.log | head -40 || true
+          ls -la snapshots
+
+      - name: Export attachments when files were not written
+        if: always()
+        run: |
+          if [ -z "$(ls -A snapshots 2>/dev/null)" ] && [ -d TestResults/snapshot.xcresult ]; then
+            xcrun xcresulttool export attachments --path TestResults/snapshot.xcresult --output-path snapshots || true
+          fi
+          ls -la snapshots || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad_snapshots
+          path: |
+            snapshots
+            TestResults/snapshot.log
+          if-no-files-found: warn

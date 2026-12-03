@@ -1,0 +1,380 @@
+//
+//  HaniWordAutoEnglish.swift
+//  HaniWord: 英字の打ち分け (ローマ字で打っている途中の英単語を、英字のまま入れる)
+//
+//  判定は HaniWord の Windows 版の Rust (../../../HaniWordEnglish、出どころは HaniWordEnglish/UPSTREAM.txt) を静的ライブラリにしたもの。
+//  ここは、キーボードの拡張の InputManager から呼ぶ薄い入口。流れは Windows 版の IME 本体 (composition.rs) と同じ:
+//  - 字を打つたび、打ったキーそのままの列 (typed) を Rust に渡し、英字の語があれば、入力中の文字列 (ComposingText) を
+//    英字はそのまま (.direct)、ローマ字はローマ字かな変換 (.roman2kana) で入れ直す
+//  - BackSpace は、英字が入っているときは最後の 1 単位 (英字 1 字・ローマ字 1 音節) を消して入れ直す
+//  - 次候補 (Space) で打ち終えるときは、打ち終えたときの区切り (きょうはとだy → きょうはtoday) で入れ直す
+//  - 確定したときに知らせる (学習・今の文に日本語があるか)
+//
+
+import Foundation
+// C の関数は、このモジュールの中だけで使う (キーボードの拡張の側は C のモジュールを読まなくてよい)
+internal import HaniWordEnglishFFI
+import KanaKanjiConverterModule
+
+public struct HaniWordAutoEnglish: Sendable {
+    /// 入れ直す 1 切れ
+    public enum Piece: Equatable, Sendable {
+        /// そのまま入れる (英字・語の間の空白・数字の間の . ,)
+        case direct(String)
+        /// ローマ字かな変換で入れる
+        case roman(String)
+    }
+
+    /// 打った文字の列からの組み立て方
+    public struct Plan: Equatable, Sendable {
+        /// 英字の語が入っているか
+        public var english: Bool
+        public var pieces: [Piece]
+    }
+
+    /// 打った文字の列 (打ったキーそのまま)
+    public private(set) var typed = ""
+    /// typed と入力中の文字列の対応が保たれているか (カーソルを動かした・途中に入れたなどで崩れたら、その入力の間は判定しない)
+    public private(set) var valid = false
+    /// 入力中の文字列に英字の語が入っているか
+    public private(set) var englishActive = false
+    /// 最後にこちらが見た入力中の文字列。ほかの操作で変わっていたら typed は使わない
+    private var expected: ComposingText?
+    /// 入力を始めたときのキャレットの直前の字 (数字の間の 。 、 の判定。Windows 版の comp.char_before)
+    public private(set) var charBefore: Character?
+
+    public init() {}
+
+    /// 打ち分けを使うか (キーボードの拡張は既定でオン。試験で打ち分けなしと比べるときに切る)
+    @MainActor public static var isEnabled = true
+
+    /// iPad の日本語の面・数字と記号の面のキーで打った字の形。設定で選べる記号だけを、Windows 版でかなの入力中に打ったときと同じ形にする
+    /// (! ? ~ は全角、( ) @ # などは半角。、。ー「」〜・英数字はそのまま)
+    public static func keySymbolForm(_ text: String) -> String {
+        let fullwidthSymbols: ClosedRange<Character> = "\u{FF01}"..."\u{FF5E}"
+        let otherSymbols: Set<Character> = ["“", "”", "‘", "’", "￥"]
+        let hasSymbol = text.contains { (c: Character) -> Bool in
+            if c.isASCII {
+                return c.isPunctuation || c.isSymbol
+            }
+            return fullwidthSymbols.contains(c) || otherSymbols.contains(c)
+        }
+        guard hasSymbol else {
+            return text
+        }
+        return text.withCString { pointer in
+            guard let formed = hw_english_key_symbol_form(pointer) else {
+                return text
+            }
+            defer { hw_english_free(formed) }
+            return String(cString: formed)
+        }
+    }
+
+    /// 候補を選んでいるときに数字を打ったら、確定せずに入力に戻して読みの最後の 。 、 を小数点・桁区切りに直すか
+    /// (2。 を次候補で選んでから 5 → 2.5。Windows 版の number_continues_conversion)
+    public static func numberContinues(reading: String, charBefore: Character?) -> Bool {
+        let code = charBefore?.unicodeScalars.first?.value ?? 0
+        return reading.withCString { hw_english_number_continues($0, code) }
+    }
+
+    /// 入力中の文字列に、打ち分けでそのまま入れた英字 (.direct の英字) があるとき、入力中の字そのままの候補を候補欄に必ず出す
+    /// (打ち分けの判定や変換器の候補が外れたときの逃げ道)。英字と記号だけの入力 (the・iPad) なら 1 番目に (ライブ変換・Enter もその字)、
+    /// かなが混ざるなら変換器の 1 番目の次に
+    public static func ensureLiteralCandidate(_ candidates: inout [Candidate], composingText: ComposingText) {
+        let literal = composingText.convertTarget
+        guard !literal.isEmpty, composingText.input.contains(where: { element in
+            guard element.inputStyle == .direct, case let .character(c) = element.piece else {
+                return false
+            }
+            return c.isASCII && c.isLetter
+        }) else {
+            return
+        }
+        let latinOnly = literal.allSatisfy(\.isASCII)
+        let position = latinOnly ? 0 : min(1, candidates.count)
+        if let index = candidates.firstIndex(where: { $0.text == literal }) {
+            if index > position {
+                let found = candidates.remove(at: index)
+                candidates.insert(found, at: position)
+            }
+            return
+        }
+        let ruby = String(String.UnicodeScalarView(literal.unicodeScalars.map { scalar in
+            // ひらがなはカタカナに (読み)
+            (0x3041...0x3096).contains(scalar.value) ? Unicode.Scalar(scalar.value + 0x60) ?? scalar : scalar
+        }))
+        let candidate = Candidate(
+            text: literal,
+            value: -18,
+            composingCount: .inputCount(composingText.input.count),
+            lastMid: MIDData.一般.mid,
+            data: [DicdataElement(word: literal, ruby: ruby, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -18)]
+        )
+        candidates.insert(candidate, at: position)
+    }
+
+    /// iPad のキーの字を、Windows 版の打った列の字 (打ったキー) に写す。「。」「、」「ー」キーは Windows 版の . , - キーに当たる
+    /// (英語の文・URL・数字の中では . , - に、日本語では 。 、 ー に、を Windows 版と同じ判定で決めるため)
+    static func typedKeys(_ text: String) -> String {
+        String(text.map { c -> Character in
+            switch c {
+            case "。": "."
+            case "、": ","
+            case "ー": "-"
+            default: c
+            }
+        })
+    }
+
+    /// 入力中の文字列の末尾の、まだかなになっていないローマ字 (かk の k・わたsh の sh・pyth)。無ければ空。
+    /// ローマ字かな変換 (.roman2kana・.mapped) で入れた英字の要素が末尾に続き、入力中の文字列の末尾も英字のとき、その重なる分。
+    /// そのまま入れた英字 (.direct。打ち分けの英単語 iPad) は含めない。Windows 版のライブ変換が、変換する読みから外して後ろに付ける字 (live_refinement_reading) に当たる
+    public static func pendingRomanTail(of composingText: ComposingText) -> String {
+        let target = composingText.convertTarget
+        let letters = target.reversed().prefix { $0.isASCII && $0.isLetter }.count
+        guard letters > 0 else {
+            return ""
+        }
+        var roman = 0
+        for element in composingText.input.reversed() {
+            guard case let .character(c) = element.piece, c.isASCII, c.isLetter, element.inputStyle != .direct else {
+                break
+            }
+            roman += 1
+        }
+        return String(target.suffix(min(letters, roman)))
+    }
+
+    /// 表の置き場と学習の置き場を Rust に渡し、裏で表を読み始める (何度呼んでもよい。読むのは 1 つのプロセスで 1 回)
+    public static func prepare(enabled: Bool = true) {
+        #if HANIWORD_TABLES_FROM_ENV
+        // Linux での試験 (HaniWordEnglish/linux) は、表の置き場を環境変数で渡す
+        let tables = ProcessInfo.processInfo.environment["HANIWORD_TABLES"]
+        #else
+        let tables = Bundle.module.url(forResource: "Tables", withExtension: nil)?.path
+        #endif
+        // 学習 (english_learned.txt) は拡張の自分の置き場 (Library/HaniWord) に書く。フルアクセスが無くても書ける
+        let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("HaniWord", isDirectory: true).path
+        withOptionalCString(tables) { tablesPointer in
+            withOptionalCString(library) { libraryPointer in
+                hw_english_init(tablesPointer, libraryPointer, enabled)
+            }
+        }
+    }
+
+    /// 表を読み終えたか
+    public static var isReady: Bool {
+        hw_english_ready()
+    }
+
+    /// 入力欄が変わった (今の文に日本語があるか・英語の文の続きかを忘れる)
+    public static func forgetContext() {
+        hw_english_forget_context()
+    }
+
+    /// 字を入れる前に呼ぶ。新しい入力の始まり (composingText が空) なら、キャレットの前の文字列 (textBefore。読めなければ nil) を Rust に渡す
+    public mutating func willInput(_ text: String, inputStyle: InputStyle, composingText: ComposingText, textBefore: String?) {
+        if composingText.isEmpty {
+            self.typed = ""
+            self.valid = true
+            self.englishActive = false
+            self.charBefore = textBefore?.last
+            withOptionalCString(textBefore) { hw_english_begin($0, textBefore?.isEmpty ?? false) }
+        } else if composingText != self.expected {
+            self.valid = false
+        }
+        guard self.valid else {
+            return
+        }
+        // ローマ字かな変換か、数字と記号の面 (そのまま入れる、英字でない字) で、入力中の文字列の終わりに打つときだけ
+        // (Windows 版も、キャレットが終わりにないときは判定をやめる)
+        let keyInput = inputStyle == .roman2kana || (inputStyle == .direct && !text.contains(where: \.isLetter))
+        guard keyInput, composingText.isAtEndIndex, !text.isEmpty, !text.contains(where: \.isNewline) else {
+            self.valid = false
+            return
+        }
+        self.typed += Self.typedKeys(text)
+    }
+
+    /// 字を入れたあとに呼ぶ。英字の語があれば、入力中の文字列を入れ直す
+    public mutating func didInput(composingText: inout ComposingText) {
+        defer { self.expected = composingText }
+        guard self.valid else {
+            return
+        }
+        let active = self.englishActive
+        guard let plan = self.typed.withCString({ Self.decode(hw_english_plan($0, false, active)) }) else {
+            return
+        }
+        self.apply(plan, to: &composingText)
+    }
+
+    /// BackSpace (count 字) の前に呼ぶ。英字が入っているときは、打った文字の列の最後の 1 単位を消して入れ直し、true を返す
+    /// (呼び出し側はふつうの削除をしない)。false のときは呼び出し側がふつうに消し、didEdit を呼ぶ
+    public mutating func deleteBackward(count: Int, composingText: inout ComposingText) -> Bool {
+        if composingText != self.expected {
+            self.valid = false
+        }
+        guard self.valid, count == 1, !composingText.isEmpty, composingText.isAtEndIndex else {
+            self.valid = false
+            return false
+        }
+        let active = self.englishActive
+        let keep = self.typed.withCString { hw_english_backspace($0, active) }
+        guard keep >= 0, let kept = String(self.typed.utf8.prefix(keep)) else {
+            self.valid = false
+            return false
+        }
+        self.typed = kept
+        guard active else {
+            // 英字が無ければ、変換器がかなを 1 字消すのに任せる (打った文字の列は Rust が合わせた)
+            return false
+        }
+        if let plan = self.typed.withCString({ Self.decode(hw_english_plan($0, false, true)) }) {
+            self.apply(plan, to: &composingText)
+        } else {
+            var rebuilt = ComposingText()
+            rebuilt.insertAtCursorPosition(self.typed, inputStyle: .roman2kana)
+            composingText = rebuilt
+            self.englishActive = false
+        }
+        self.expected = composingText
+        return true
+    }
+
+    /// ほかの操作 (ふつうの削除など) のあとに、入力中の文字列を覚え直す
+    public mutating func didEdit(composingText: ComposingText) {
+        self.expected = composingText
+    }
+
+    /// 次候補 (Space) で打ち終えるときに呼ぶ。打ち終えたときの区切りで入れ直したら true
+    public mutating func finish(composingText: inout ComposingText) -> Bool {
+        guard self.valid, composingText == self.expected, !composingText.isEmpty, composingText.isAtEndIndex else {
+            return false
+        }
+        let pendingLatin = composingText.convertTarget.last.map { $0.isASCII && $0.isLetter } ?? false
+        let active = self.englishActive
+        guard let plan = self.typed.withCString({ Self.decode(hw_english_finish_plan($0, active, pendingLatin)) }) else {
+            return false
+        }
+        let before = composingText
+        self.apply(plan, to: &composingText)
+        self.expected = composingText
+        return composingText != before
+    }
+
+    /// 候補を選んだ・確定したあとに呼ぶ。remaining は確定のあとに残った入力中の文字列、byUser は利用者の選びによる確定か
+    /// (キーボードを閉じた・アプリが書き換えた・ライブ変換が頭の文節を確定したときは false。学習しない)
+    public mutating func didComplete(text: String, remaining: ComposingText, byUser: Bool) {
+        if remaining.isEmpty {
+            let explicitLatin = byUser && Self.isLatinText(text)
+            let typed: String? = self.valid ? self.typed : nil
+            withOptionalCString(typed) { typedPointer in
+                text.withCString { hw_english_did_commit(typedPointer, $0, explicitLatin, byUser) }
+            }
+            self.typed = ""
+            self.valid = false
+            self.englishActive = false
+            self.expected = remaining
+        } else {
+            // 頭の文節だけを確定した。残りの要素から、打った文字の列を作り直す
+            self.resync(from: remaining)
+        }
+    }
+
+    /// 頭だけ確定したあと、残った要素 (ローマ字かな変換か、そのまま入れた字だけ) を打った文字の列とみなす
+    private mutating func resync(from remaining: ComposingText) {
+        defer { self.expected = remaining }
+        guard self.valid else {
+            return
+        }
+        var typed = ""
+        var english = false
+        for element in remaining.input {
+            guard case let .character(c) = element.piece,
+                  element.inputStyle == .roman2kana || element.inputStyle == .direct,
+                  c != " ", !c.isNewline else {
+                self.valid = false
+                return
+            }
+            if element.inputStyle == .direct && c.isASCII && c.isLetter {
+                english = true
+            }
+            typed.append(c)
+        }
+        self.typed = typed
+        self.englishActive = english
+    }
+
+    private mutating func apply(_ plan: Plan, to composingText: inout ComposingText) {
+        var rebuilt = ComposingText()
+        for piece in plan.pieces {
+            switch piece {
+            case let .direct(text):
+                rebuilt.insertAtCursorPosition(text, inputStyle: .direct)
+            case let .roman(text):
+                rebuilt.insertAtCursorPosition(text, inputStyle: .roman2kana)
+            }
+        }
+        composingText = rebuilt
+        self.englishActive = plan.english
+    }
+
+    /// Rust が返した組み立て方 ("english=0|1" の行と、"D"・"R" で始まる行) を読む。返した文字列はここで放す
+    static func decode(_ pointer: UnsafeMutablePointer<CChar>?) -> Plan? {
+        guard let pointer else {
+            return nil
+        }
+        defer { hw_english_free(pointer) }
+        return Self.decode(String(cString: pointer))
+    }
+
+    static func decode(_ text: String) -> Plan? {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let head = lines.first, head.hasPrefix("english=") else {
+            return nil
+        }
+        var pieces: [Piece] = []
+        for line in lines.dropFirst() {
+            guard let tag = line.first else {
+                continue
+            }
+            let body = String(line.dropFirst())
+            switch tag {
+            case "D":
+                pieces.append(.direct(body))
+            case "R":
+                pieces.append(.roman(body))
+            default:
+                return nil
+            }
+        }
+        return Plan(english: head == "english=1", pieces: pieces)
+    }
+
+    /// 英字 (と ASCII の記号) だけの字か (Windows 版の latin_commit_text)
+    static func isLatinText(_ text: String) -> Bool {
+        let latinLetter: (Character) -> Bool = { c in
+            c.isLetter && (c.isASCII || c.unicodeScalars.allSatisfy { scalar in (0x00C0...0x024F).contains(scalar.value) })
+        }
+        let printableASCII: (Character) -> Bool = { c in
+            guard let value = c.asciiValue else {
+                return false
+            }
+            return value >= 0x20 && value != 0x7F
+        }
+        return !text.isEmpty
+            && text.allSatisfy { c in printableASCII(c) || latinLetter(c) }
+            && text.contains(where: latinLetter)
+    }
+}
+
+private func withOptionalCString<R>(_ string: String?, _ body: (UnsafePointer<CChar>?) -> R) -> R {
+    if let string {
+        return string.withCString { body($0) }
+    } else {
+        return body(nil)
+    }
+}

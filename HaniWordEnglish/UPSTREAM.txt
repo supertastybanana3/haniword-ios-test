@@ -1,0 +1,38 @@
+# 出どころ: HaniWord の Windows 版のリポジトリ
+commit: 9ba17c4e0ef1dcf6dc25b9e87913311e2272d957
+subject: HaniWord 0.1.1
+date: 2026-11-25 08:57:24 +0900
+
+# upstream/engine/ <- crates/client/src/engine/ (patches/non_windows.patch を当てたもの)
+4ea5bbc2ba7d4fef7fe4f47922cd264696995b6b  auto_english.rs
+a7b392503197d17124c2cfe612cc10980f2070c3  romaji_style.rs
+4debbbe3c4cb3af384a19bb0afc920955b4bb162  romaji_table.rs
+e6ccae9c55407dda20843542b14386926e88accd  next_word.rs
+32a81662f35076a90a0378c9d9387511f8820de2  next_word_fixture.hwn
+52e9bc087fbed5aea801570b1bd7719ff077a4ff  scripts.rs
+e333f9de2909a5d094cfafb65cfdcd33c85c0744  diacritics.rs
+1b3cb4fc37618af7393f10c5bd66a41932189ae8  diacritics_freq.rs
+5d7add7a4aab5ae7a56cc6c3809b1593c74d4696  full_width.rs
+b8a8e25408ec6e778906ed3076322dc0e93eb4c9  after_latin.txt
+ae5a4bc5e43ce6c3be8099ec20f74fe36e4bf0fd  japanese_heads.txt
+
+# AzooKeyCore/Sources/HaniWordEnglish/Tables/ <- リポジトリ直下 (手を加えない)
+2c3ebc7493cfdd90234c24f2c0b6f471445f823d  english_words_scowl.txt
+eea525397aeb69eca1487b83697eb0ffdce39e26  english_terms.txt
+2abb893c7beb90b22c2a0287e003f4cf90123324  english_case.txt
+5f586ce4720c4e4450b31e505126cd0aa6d180be  english_romaji_priority.txt
+48d07af9c891593a929f4d2f4651f1b5f96c98c8  english_boundary_words.txt
+e4ba81c7145365348f9a46aa958d2a203235f43e  english_suru_words.txt
+cef940dd754d7b9d7f8b65772261f728c6fe4ee3  english_n_split.txt
+3018af7aa6748b5bc531df253c091d99f791d910  english_words_context.txt
+d27770a73ebf36c96c9e69d278134e1eb862d00e  english_brands.txt
+8dbd089d57a3e76e60d670e1c80fa47f8f470280  english_products.txt
+575dcca7418d98376a01616432cef4b241fbbfe3  english_names.txt
+557b9783314e93f341c4874e3988e61bec18cbec  japanese_names_romaji.txt
+c1ac90c66bf14566a37af2c71d039754d3d9e08d  initial_words.txt
+562ec7df17753481162f2b993e2dbd47cea77b2f  ENGLISH_CONTEXT_COPYRIGHT.txt
+e49dc1664903f5ece9819a88ea920d65337d37ae  SCOWL_COPYRIGHT.txt
+
+7e2f597bd70241df92818577e45ef2546e741f62  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)
+
+# shim/shared/src/next_word_language_files.rs <- crates/shared/src/lib.rs の NEXT_WORD_LANGUAGE_FILES

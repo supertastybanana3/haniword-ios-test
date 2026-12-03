@@ -1,0 +1,24 @@
+HaniWord の英字の打ち分けが読む表の出典 (HaniWord の Windows 版の配布物の THIRD_PARTY_NOTICES.txt の「データの出典」から、ここに入れた表の項だけを写したもの)
+
+- english_words_scowl.txt, english_romaji_priority.txt, english_n_split.txt: SCOWL (Kevin Atkinson ほか) から作成。全文は SCOWL_COPYRIGHT.txt。
+  english_romaji_priority.txt と english_n_split.txt の選別に JMdict の読みを使用。
+- english_boundary_words.txt (語の切れ目なら英語にする英単語)・english_suru_words.txt (サ変の形のすぐ前なら英字にまとめる英単語): SCOWL の語
+  (english_suru_words.txt は、HaniWord の開発者が書いた english_terms.txt の語と git の動詞の名前 7 つも) のうち、ローマ字として読んだかなが
+  azooKey の辞書で日本語の語にならないものを選んで作成。全文は SCOWL_COPYRIGHT.txt。
+- english_words_context.txt (判定の Rust のコメントでは SCOWL の size 60 の語): 許諾の全文は ENGLISH_CONTEXT_COPYRIGHT.txt (SCOWLv2)。
+- english_brands.txt: Wikidata (https://www.wikidata.org/、CC0 1.0) の企業・ブランド・製品・ソフトウェア・ウェブサービスなどの項目のラベルと別名から作成。
+- english_products.txt: 日本語版ウィキペディア (CC BY-SA 4.0) の、ソフトウェア・アプリケーション・ウェブサービスのカテゴリの記事の題と転送の題から作成。
+  語ごとの大文字・小文字は english_case.txt・english_brands.txt にそろえた。このファイルは CC BY-SA 4.0。
+- english_names.txt: Wikidata (https://www.wikidata.org/、CC0 1.0) の人の姓・地名・組織などの項目の英語のラベルから作成。
+- initial_words.txt (英字 1 字＋語 (Jリーグ・B級・X線) を小文字で打った綴りと字の形): 日本語版ウィキペディアの本文 (wikimedia/wikipedia 20231101.ja。2023-11-01 のダンプで、
+  元は CC BY-SA 3.0 / GFDL、https://huggingface.co/datasets/wikimedia/wikipedia) での語の形と回数 (文そのものは入らない) と、
+  SudachiDict (Apache License 2.0) の読みから作成。このファイルは、CC BY-SA 3.0 の 4(b) (同じ許諾要素の後の版) により CC BY-SA 4.0。
+- japanese_names_romaji.txt: Mozc の公開辞書 (https://github.com/google/mozc の src/data/dictionary_oss、commit f183d4d3a7ba139d7cb2252c05f608e9f8266aef) の
+  人名 (名・姓・人名一般) の読みと、Wikidata (https://www.wikidata.org/、CC0 1.0) の日本の人物の名前のカナ (P1814) をローマ字にしたもの。
+  許諾は EXTRA_DICTIONARIES_LICENSE.txt の「Mozc の公開辞書のファイルの許諾」。
+- english_terms.txt: HaniWord の開発者が書いた表 (Windows 版の出典の記載のとおり)。
+- english_case.txt (英単語の表記直しの表): Windows 版の出典の一覧には項が無い。
+- 判定の Rust に組み込んだ 2 つの表 (after_latin.txt・japanese_heads.txt。英単語 + 来にくい かな (powers + たげ) を英単語 2 つ (power + stage) に分けるかを決める):
+  日本語版ウィキペディアの本文 (wikimedia/wikipedia 20231101.ja。2023-11-01 のダンプで、元は CC BY-SA 3.0 / GFDL、
+  https://huggingface.co/datasets/wikimedia/wikipedia) を UniDic (unidic-lite) の読みで数えた回数。回数だけで本文は含みません。
+  表は、CC BY-SA 3.0 の 4(b) (同じ許諾要素の後の版) により CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。

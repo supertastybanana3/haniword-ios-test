@@ -1,0 +1,83 @@
+diff -ruN a/upstream/engine/auto_english.rs b/upstream/engine/auto_english.rs
+--- a/upstream/engine/auto_english.rs
++++ b/upstream/engine/auto_english.rs
+@@ -57,6 +57,13 @@
+ static WORDS: OnceLock<Words> = OnceLock::new();
+ 
+ /// この DLL (azookey.dll) が置かれているフォルダ。DllModule のロックを使わず、DLL 自身のアドレスから求める
++/// (Windows でないとき (iPad 版) は、表を置いたフォルダ。呼び出し側が crate::platform に渡す)
++#[cfg(not(windows))]
++pub(crate) fn dll_dir() -> Option<std::path::PathBuf> {
++    crate::platform::resource_dir()
++}
++
++#[cfg(windows)]
+ pub(crate) fn dll_dir() -> Option<std::path::PathBuf> {
+     use windows::{
+         core::PCWSTR,
+diff -ruN a/upstream/engine/diacritics.rs b/upstream/engine/diacritics.rs
+--- a/upstream/engine/diacritics.rs
++++ b/upstream/engine/diacritics.rs
+@@ -154,6 +154,7 @@
+ /// 2026-10-29: 連打と数えるのは、lParam の 30 ビット目 (直前も押されていた = Windows のオートリピート) が立っていて、しかも IME 自身がそのキーの
+ /// 最初の押下を見て、まだ離していないときだけ。前は 30 ビット目だけを見ていたので、最初の押下を見ていないキー・押し続けていないのに 30 ビット目が
+ /// 立ったキーでも、打ち始めの字がアクセントになった (10-29 の不具合の報告)
++#[cfg(windows)]
+ pub fn note_key(vkey: usize, lparam: isize) {
+     use windows::Win32::UI::WindowsAndMessaging::{GetMessageExtraInfo, GetMessageTime};
+     let (time, extra) = unsafe { (GetMessageTime(), GetMessageExtraInfo().0 as usize) };
+diff -ruN a/upstream/engine/next_word.rs b/upstream/engine/next_word.rs
+--- a/upstream/engine/next_word.rs
++++ b/upstream/engine/next_word.rs
+@@ -346,6 +346,17 @@
+ const LANGUAGE_FILES: &[(&str, &[&str])] = shared::NEXT_WORD_LANGUAGE_FILES;
+ 
+ /// ファイルを読み取り専用で写像する (閉じない。プロセスが終わるまで使う)
++/// (Windows でないときは、読んだ中身を手放さずに持つ。大きさの決まりは同じ)
++#[cfg(not(windows))]
++fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
++    let size = std::fs::metadata(path).ok()?.len() as i64;
++    if size <= 64 || size > MAX_TABLE_BYTES {
++        return None;
++    }
++    Some(Box::leak(std::fs::read(path).ok()?.into_boxed_slice()))
++}
++
++#[cfg(windows)]
+ fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
+     use windows::{
+         core::HSTRING,
+diff -ruN a/upstream/engine/romaji_style.rs b/upstream/engine/romaji_style.rs
+--- a/upstream/engine/romaji_style.rs
++++ b/upstream/engine/romaji_style.rs
+@@ -361,8 +361,22 @@
+ }
+ 
+ /// 同じファイルをいくつものアプリ (IME はアプリごとに読み込まれる) が同時に書き換えないための名前つきミューテックス
++#[cfg(windows)]
+ struct FileLock(windows::Win32::Foundation::HANDLE);
+ 
++/// (Windows でないとき (iPad 版) は、書くのはキーボードの拡張の 1 つのプロセスだけなので、プロセスの中の鍵だけ)
++#[cfg(not(windows))]
++struct FileLock(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
++
++#[cfg(not(windows))]
++impl FileLock {
++    fn acquire() -> Option<FileLock> {
++        static LOCK: Mutex<()> = Mutex::new(());
++        Some(FileLock(LOCK.lock().unwrap_or_else(|e| e.into_inner())))
++    }
++}
++
++#[cfg(windows)]
+ impl FileLock {
+     fn acquire() -> Option<FileLock> {
+         use windows::core::w;
+@@ -381,6 +395,7 @@
+     }
+ }
+ 
++#[cfg(windows)]
+ impl Drop for FileLock {
+     fn drop(&mut self) {
+         unsafe {

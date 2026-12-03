@@ -1,0 +1,28 @@
+[package]
+name = "haniword-english"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "HaniWord の英字の打ち分け (Windows 版の Rust をそのまま使う) を iPad のキーボードから C の関数で呼ぶ"
+
+[lib]
+name = "haniword_english"
+path = "src/lib.rs"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+shared = { path = "shim/shared" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[dev-dependencies]
+# Windows 版の試験と同じく、試験のあいだの書き込みは一時フォルダに
+shared = { path = "shim/shared", features = ["test-data-root"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = "debuginfo"

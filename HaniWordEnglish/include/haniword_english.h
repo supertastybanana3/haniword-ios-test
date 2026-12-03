@@ -1,0 +1,41 @@
+// HaniWord の英字の打ち分け (Rust、HaniWordEnglish/src/ffi.rs) を呼ぶ C の関数。文字列はみな UTF-8。
+#ifndef HANIWORD_ENGLISH_H
+#define HANIWORD_ENGLISH_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <sys/types.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// 表の置き場 (拡張の bundle の中) と、学習を書く置き場 (NULL なら書かない) を渡し、裏で表を読み始める
+void hw_english_init(const char *resource_dir, const char *data_dir, bool enabled);
+// 表を読み終えたか
+bool hw_english_ready(void);
+// 入力を始めるときに、キャレットの前の文字列を渡す (読めなければ NULL)
+void hw_english_begin(const char *text_before, bool reached_start);
+// 打った文字の列からの組み立て方。NULL = 入れ直さない。頭の行は "english=0|1"、続く行は "D" (そのまま) か "R" (ローマ字かな変換) の後ろに字。
+// 返り値は hw_english_free で放す
+char *hw_english_plan(const char *typed, bool finishing, bool english_active);
+// 次候補 (Space) を押して打ち終えるときの組み立て方 (Windows 版の Convert のときの決まりに当たるときだけ。ほかは NULL)
+char *hw_english_finish_plan(const char *typed, bool english_active, bool pending_latin_end);
+// BackSpace のあとに打った文字の列のうち残すバイト数。-1 なら以後この入力では判定しない
+ssize_t hw_english_backspace(const char *typed, bool english_active);
+// 確定したとき
+void hw_english_did_commit(const char *typed, const char *committed, bool explicit_latin, bool learn);
+// iPad の日本語の面・数字と記号の面のキーで打った字の形 (! → ！、( → ( など。設定 fullwidth_symbols に従う)。返り値は hw_english_free で放す
+char *hw_english_key_symbol_form(const char *text);
+// 候補を選んでいるときに数字を打ったら、確定せずに入力に戻して読みの最後の 。、 を小数点・桁区切りに直すか (char_before は入力を始めたときのキャレットの直前の字、無ければ 0)
+bool hw_english_number_continues(const char *reading, uint32_t char_before);
+// 入力欄が変わった
+void hw_english_forget_context(void);
+void hw_english_free(char *p);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

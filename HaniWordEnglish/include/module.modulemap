@@ -1,0 +1,4 @@
+module HaniWordEnglishFFI {
+    header "haniword_english.h"
+    export *
+}
