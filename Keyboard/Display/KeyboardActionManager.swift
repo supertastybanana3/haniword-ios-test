@@ -10,6 +10,7 @@ import AzooKeyUtils
 import Foundation
 import KanaKanjiConverterModule
 import enum KeyboardExtensionUtils.AnyTextDocumentProxy
+import enum KeyboardExtensionUtils.HaniWordFirstKeyLog
 import struct KeyboardExtensionUtils.ObservedTextState
 import struct KeyboardExtensionUtils.TextChangeContext
 import KeyboardViews
@@ -41,6 +42,11 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
 
     @MainActor func importDynamicUserDictionary(_ userDictionary: [DicdataElement]) {
         self.inputManager.importDynamicUserDictionary(userDictionary)
+    }
+
+    /// HaniWord: 文字入力の言語を今の面に合わせる (違うときだけ)
+    @MainActor func syncKeyboardLanguage(_ language: KeyboardLanguage) {
+        self.inputManager.syncKeyboardLanguage(language)
     }
 
     @MainActor  func setDelegateViewController(_ controller: KeyboardViewController) {
@@ -164,6 +170,10 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         var undoAction: ActionType?
         switch action {
         case let .input(text, simpleInsert):
+            // HaniWord: 文字入力の言語を今の面に合わせてから入れる (前は操作の終わりにだけ合わせていたので、前回を言語「なし」の面で閉じると、
+            // 次に出した最初の 1 字が入力中の字にならずに直に入っていた)
+            HaniWordFirstKeyLog.note("input kind=\(HaniWordFirstKeyLog.kind(text)) simple=\(simpleInsert) language(before)=\(self.inputManager.currentKeyboardLanguage) tab=\(variableStates.keyboardLanguage) composing=\(!self.inputManager.composingText.isEmpty)")
+            self.inputManager.syncKeyboardLanguage(variableStates.keyboardLanguage)
             self.textEditingActionDidBegin(variableStates: variableStates)
             let input: String
             // iPad の日本語の並びには shift があるので、日本語でも大文字にする（純正と同じ）
@@ -714,6 +724,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             afterCenter: a_center,
             afterRight: a_right
         )
+        HaniWordFirstKeyLog.note("notifySomethingDidChange expected=\(expectedEditConsumption == .noMatch ? "noMatch" : "matched") composing=\(!self.inputManager.composingText.isEmpty) before=\(HaniWordFirstKeyLog.shape(left: tempLeft, center: b_center, right: b_right)) after=\(HaniWordFirstKeyLog.shape(left: a_left, center: a_center, right: a_right))")
         switch expectedEditConsumption {
         case .matched(let hasMoreEdits):
             self.textChangeContext.didConsumeExpectedEdit(
@@ -748,6 +759,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
                 self.inputManager.stopComposition()
                 return
             }
+            HaniWordFirstKeyLog.note("host change while composing: end composition (enter without modifying)")
             _ = self.inputManager.enter(shouldModifyDisplayedText: false)
         }
 

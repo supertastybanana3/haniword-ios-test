@@ -101,6 +101,7 @@ final public class DisplayedTextManager {
         debug("DisplayedTextManager.stopComposition")
         if self.isMarkedTextEnabled {
             self.observeExpectedEdit(label: "unmarkText") {
+                HaniWordFirstKeyLog.note("unmarkText (stopComposition)")
                 self.proxy?.unmarkText()
             }
         } else {
@@ -147,6 +148,7 @@ final public class DisplayedTextManager {
         let text = self.displayedLiveConversionText ?? self.composingText.convertTarget
         let cursorPosition = self.displayedLiveConversionText.map(NSString.init(string:))?.length ?? NSString(string: String(self.composingText.convertTarget.prefix(self.composingText.convertTargetCursorPosition))).length
         let before = self.observedTextState()
+        HaniWordFirstKeyLog.note("setMarkedText len=\(text.count) proxy=\(self.proxy == nil ? "nil" : "ok") before=\(before.map { HaniWordFirstKeyLog.shape(left: $0.left, center: $0.center, right: $0.right) } ?? "nil")")
         self.proxy?.setMarkedText(text, selectedRange: NSRange(location: cursorPosition, length: 0))
         let after = before.map {
             self.observedStateByApplyingMarkedText(text, selectedRange: NSRange(location: cursorPosition, length: 0), to: $0)
@@ -183,6 +185,7 @@ final public class DisplayedTextManager {
 
     @MainActor
     public func insertText(_ text: String) {
+        HaniWordFirstKeyLog.note("insertText len=\(text.count) proxy=\(self.proxy == nil ? "nil" : "ok") marked=\(self.isMarkedTextEnabled)")
         guard !text.isEmpty else {
             return
         }

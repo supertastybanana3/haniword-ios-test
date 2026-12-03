@@ -79,6 +79,19 @@ final class InputManager {
     }
     // キーボードの言語
     private var keyboardLanguage: KeyboardLanguage = .ja_JP
+    /// HaniWord: 今の文字入力の言語 (記録のため)
+    var currentKeyboardLanguage: KeyboardLanguage {
+        self.keyboardLanguage
+    }
+
+    /// HaniWord: 文字入力の言語を合わせる (違うときだけ。変換器の言語も替える)
+    @MainActor func syncKeyboardLanguage(_ value: KeyboardLanguage) {
+        guard self.keyboardLanguage != value else {
+            return
+        }
+        self.setKeyboardLanguage(value)
+    }
+
     @MainActor func setKeyboardLanguage(_ value: KeyboardLanguage) {
         self.keyboardLanguage = value
         self.kanaKanjiConverter.setKeyboardLanguage(value)
@@ -392,7 +405,7 @@ final class InputManager {
         self.composingText.prefixComplete(composingCount: candidate.composingCount)
         self.lastCommitUndo = byUser && self.composingText.isEmpty ? (candidate.text, restore) : nil
         self.resetLiveStaging()
-        self.autoEnglish.didComplete(text: candidate.text, remaining: self.composingText, byUser: byUser)
+        self.autoEnglish.didComplete(text: candidate.text, remaining: self.composingText, byUser: byUser, selectedCandidate: byUser)
         self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: candidate.text, isSelected: self.isSelected)
         self.kanaKanjiConverter.updateLearningData(candidate)
         guard !self.composingText.isEmpty else {

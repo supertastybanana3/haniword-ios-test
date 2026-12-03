@@ -10,6 +10,7 @@ import AzooKeyUtils
 import Combine
 import Contacts
 import KanaKanjiConverterModule
+import enum KeyboardExtensionUtils.HaniWordFirstKeyLog
 import KeyboardViews
 import SwiftUI
 import SwiftUtils
@@ -283,6 +284,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // HaniWord: 出した直後の数打鍵の出来事の順を記録する (打ち始めの 1 字が入力中の字にならずに入る件の切り分け)
+        HaniWordFirstKeyLog.start()
         if #available(iOS 26, *) {
             let size = self.currentKeyboardViewSize()
             self.applySizeUpdate(size: size)
@@ -296,10 +299,14 @@ final class KeyboardViewController: UIInputViewController {
         }
         // キーボードのセットアップはこの段階で行う
         self.setupKeyboardView()
+        // HaniWord: 文字入力の言語を今の面に合わせる (前回を特殊な面 (絵文字など、言語「なし」) で閉じていると、次に出した最初の 1 字が直に入っていた)
+        Self.action.syncKeyboardLanguage(KeyboardViewController.variableStates.keyboardLanguage)
+        HaniWordFirstKeyLog.note("setupKeyboardView done language=\(KeyboardViewController.variableStates.keyboardLanguage)")
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        HaniWordFirstKeyLog.note("viewDidAppear")
         self.updateStates()
 
         // iOS 26より前は、元のFloating Keyboardの処理を使っています。
@@ -538,6 +545,7 @@ final class KeyboardViewController: UIInputViewController {
         let center = self.textDocumentProxy.selectedText ?? ""
         let right = self.textDocumentProxy.documentContextAfterInput ?? ""
         debug("KeyboardViewController.textWillChange", left, center, right)
+        HaniWordFirstKeyLog.note("textWillChange " + HaniWordFirstKeyLog.shape(left: self.textDocumentProxy.documentContextBeforeInput, center: self.textDocumentProxy.selectedText, right: self.textDocumentProxy.documentContextAfterInput))
 
         Self.action.notifySomethingWillChange(left: left, center: center, right: right)
     }
@@ -550,6 +558,7 @@ final class KeyboardViewController: UIInputViewController {
         let center = self.textDocumentProxy.selectedText ?? ""
         let right = self.textDocumentProxy.documentContextAfterInput ?? ""
         debug("KeyboardViewController.textDidChange", left, center, right)
+        HaniWordFirstKeyLog.note("textDidChange " + HaniWordFirstKeyLog.shape(left: self.textDocumentProxy.documentContextBeforeInput, center: self.textDocumentProxy.selectedText, right: self.textDocumentProxy.documentContextAfterInput))
 
         Self.action.notifySomethingDidChange(a_left: left, a_center: center, a_right: right, variableStates: KeyboardViewController.variableStates)
         Self.action.setTextDocumentProxy(.preference(.main))

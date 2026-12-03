@@ -343,10 +343,13 @@ public struct HaniWordAutoEnglish: Sendable {
     }
 
     /// 候補を選んだ・確定したあとに呼ぶ。remaining は確定のあとに残った入力中の文字列、byUser は利用者の選びによる確定か
-    /// (キーボードを閉じた・アプリが書き換えた・ライブ変換が頭の文節を確定したときは false。学習しない)
-    public mutating func didComplete(text: String, remaining: ComposingText, byUser: Bool, spaced: Bool = false) {
+    /// (キーボードを閉じた・アプリが書き換えた・ライブ変換が頭の文節を確定したときは false。学習しない)。
+    /// selectedCandidate は候補欄の候補を押して選んだか (Enter・空白の確定は false)。
+    /// 「利用者が英字を選んだ」は Windows 版の latin_selected (selected_literal_latin) と同じく、候補を選んで、打った列と同じ英字 (大文字・小文字は問わない) にしたときだけ。
+    /// 前は Enter・空白の確定もみな選んだ扱いにしていて、英字だけを空白で確定した 1 語で、Windows 版の 2 語分の強さで英語の文と数えていた
+    public mutating func didComplete(text: String, remaining: ComposingText, byUser: Bool, spaced: Bool = false, selectedCandidate: Bool = false) {
         if remaining.isEmpty {
-            let explicitLatin = byUser && Self.isLatinText(text)
+            let explicitLatin = byUser && selectedCandidate && self.valid && Self.isLatinText(text) && text.lowercased() == self.typed.lowercased()
             let typed: String? = self.valid ? self.typed : nil
             withOptionalCString(typed) { typedPointer in
                 text.withCString { hw_english_did_commit(typedPointer, $0, explicitLatin, byUser, spaced) }

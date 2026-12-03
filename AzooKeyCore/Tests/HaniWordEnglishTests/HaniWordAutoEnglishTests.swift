@@ -18,6 +18,8 @@ final class HaniWordAutoEnglishTests: XCTestCase {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertTrue(HaniWordAutoEnglish.isReady, "表を読めなかった (Bundle.module の Tables)")
+        // 前の試験の確定 (英語の文の続き・今の文に日本語があるか) を持ち越さない
+        HaniWordAutoEnglish.forgetContext()
     }
 
     /// キーボードの拡張の InputManager.input と同じ順に 1 字ずつ打つ (入力中の字には記号の形、打ったキーの列にはキーの字。
@@ -167,6 +169,32 @@ final class HaniWordAutoEnglishTests: XCTestCase {
             }
         }
         XCTAssertTrue(mismatches.isEmpty, mismatches.joined(separator: "\n"))
+    }
+
+    /// 英字だけを空白で確定したあとの次の入力 (rare＋空白のあと earthwosaikutusuruk が並び全体で英字に見えた件の、iPad 側の分)。
+    /// Enter・空白の確定は「利用者が英字を選んだ」にしない (Windows 版の latin_selected と同じ)。答えは、同じ 1 語の確定のあとの Windows 版の Rust の区切り。
+    /// 2 語続けて確定したあとに並び全体が英字になるのは Windows 版でも同じで、打ち分けの側 (auto_english.rs) で直す
+    func testAfterSpacedEnglishCommit() {
+        var english = HaniWordAutoEnglish()
+        var composing = ComposingText()
+        self.type("rare", english: &english, composing: &composing)
+        // 英字だけを空白で確定した (InputManager.commitEnglishWithSpaceIfNeeded → enter と同じ知らせ。候補は選んでいない)
+        english.didComplete(text: "rare", remaining: ComposingText(), byUser: true, spaced: true)
+        composing = ComposingText()
+        var steps: [String] = []
+        for c in "earthwosaikutusuruka" {
+            if english.scriptInput(String(c), composingText: &composing, textBefore: composing.isEmpty ? "rare " : nil) {
+                continue
+            }
+            english.willInput(String(c), inputStyle: .roman2kana, composingText: composing, textBefore: composing.isEmpty ? "rare " : nil)
+            composing.insertAtCursorPosition(String(c), inputStyle: .roman2kana)
+            english.didInput(composingText: &composing)
+            steps.append(composing.convertTarget)
+        }
+        print("HANIWORD_AFTER_SPACE " + steps.joined(separator: " → "))
+        XCTAssertTrue(steps.contains("earthをさいくつするk"), steps.joined(separator: " → "))
+        XCTAssertFalse(steps.contains("earthwosaikutusuruk"), steps.joined(separator: " → "))
+        HaniWordAutoEnglish.forgetContext()
     }
 
     /// 英字になった所の「かな」「カタカナ」の候補 (英字のままの候補の次)。ローマ字として最後まで読める綴りだけ
