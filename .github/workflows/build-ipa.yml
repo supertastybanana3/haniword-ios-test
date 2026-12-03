@@ -117,7 +117,8 @@ jobs:
 
       - name: Install Rust
         run: |
-          apt-get update -qq && apt-get install -y -qq curl ca-certificates > /dev/null
+          # Rust のリンクに cc が要る (swift のイメージには入っていない)。変換器の試験は Linux で -lobjc をリンクするので libobjc も
+          apt-get update -qq && apt-get install -y -qq curl ca-certificates build-essential gobjc > /dev/null
           curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
@@ -159,6 +160,13 @@ jobs:
       - name: Build HaniWordEnglish (Rust, iOS simulator)
         run: HaniWordEnglish/scripts/build_xcframework.sh simulator
 
+      # Zenzai オンの記録に zenz の重みを使う (サブモジュールの Git LFS)
+      - name: Fetch Git LFS objects in submodules (zenz models)
+        run: |
+          git lfs install --local || true
+          git submodule foreach --recursive 'git lfs install --local && git lfs pull'
+          ls -la zenz-v3.2-small-gguf
+
       - name: Pick an iPad simulator
         timeout-minutes: 5
         run: |
@@ -182,6 +190,7 @@ jobs:
         run: |
           set +e
           xcodebuild -list
+          TEST_RUNNER_HANIWORD_ZENZ_WEIGHT="$PWD/../zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf" \
           xcodebuild test -scheme AzooKeyCore-Package \
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:HaniWordEnglishTests \

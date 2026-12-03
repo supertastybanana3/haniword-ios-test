@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Sources/HaniWordEnglish/HaniWordCandidates.swift

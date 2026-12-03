@@ -69,10 +69,20 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
     /// - Parameters:
     ///   - candidate: 確定された候補。
     ///   - variableStates: 状態。
+    /// HaniWord: 確定を取り消す操作 (確定した字と、後ろに入れた空白などを消してから、打ったキーの列を入れ直す)
+    private static func commitUndoAction(_ undo: (committed: String, restore: String), extraDeleted: Int = 0) -> ActionType {
+        .boolSwitch(.boolLiteral(true), trueAction: [.delete(undo.committed.count + extraDeleted), .input(undo.restore)], falseAction: [])
+    }
+
     override func notifyComplete(_ candidate: any ResultViewItemData, variableStates: VariableStates) {
         if let candidate = candidate as? Candidate {
             self.inputManager.complete(candidate: candidate)
             self.registerActions(candidate.actions.map(\.action), variableStates: variableStates)
+            // HaniWord: 候補を押して確定した直後も「取り消す」を出す
+            if let undo = self.inputManager.takeCommitUndo() {
+                variableStates.textChangedCount = self.inputManager.getTextChangedCount()
+                variableStates.undoAction = .init(action: Self.commitUndoAction(undo), textChangedCount: variableStates.textChangedCount)
+            }
         } else if let candidate = candidate as? ReplacementCandidate {
             self.inputManager.replaceLastCharacters(table: [candidate.target: candidate.replace], inputStyle: .direct)
             variableStates.keyboardInternalSettingManager.update(\.tabCharacterPreference) { item in
@@ -257,6 +267,10 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             } else {
                 let actions = self.inputManager.enter(requireSetResult: requireSetResult)
                 self.registerActions(actions, variableStates: variableStates)
+                // HaniWord: 確定の直後は、候補欄の「取り消す」で確定した字を消して入力中に戻せる (Windows 版の Ctrl+BackSpace の UndoCommit)
+                if let undo = self.inputManager.takeCommitUndo() {
+                    undoAction = Self.commitUndoAction(undo)
+                }
             }
         case .completeCharacterForm(let forms):
             self.textEditingActionDidBegin(variableStates: variableStates)
@@ -277,6 +291,16 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             // HaniWord: 次候補を初めて押したとき (まだ候補を選んでいない)、打ち終えたときの区切りで英字を入れ直してから選ぶ
             if case .offset = selection, variableStates.resultModel.getSelectedCandidate() == nil {
                 _ = self.inputManager.finishAutoEnglish()
+                // HaniWord: 英字だけを打っているときの空白は、確定して半角の空白 (Windows 版の english_only_at_boundary)
+                if let actions = self.inputManager.commitEnglishWithSpaceIfNeeded() {
+                    self.registerActions(actions, variableStates: variableStates)
+                    if let undo = self.inputManager.takeCommitUndo() {
+                        undoAction = Self.commitUndoAction(undo, extraDeleted: 1)
+                    }
+                    break
+                }
+                // HaniWord: まだ AI で変換していなければ変換してから選ぶ (長い入力は AI を 1 番目、短い入力は辞書を 1 番目・AI を 2 番目)
+                self.inputManager.prepareCandidatesForSelection()
             }
             variableStates.resultModel.setSelectionRequest(selection)
         case let .moveTab(type):

@@ -9,7 +9,8 @@ import Foundation
 import KanaKanjiConverterModuleWithDefaultDictionary
 import XCTest
 
-@MainActor final class HaniWordAutoEnglishTests: XCTestCase {
+// MainActor の物は使わない (Linux の XCTest は @MainActor の試験のクラスを見つけ出せず落ちる。HaniWordEnglish/linux で同じファイルを流す)
+final class HaniWordAutoEnglishTests: XCTestCase {
     override func setUp() async throws {
         HaniWordAutoEnglish.prepare()
         let deadline = Date().addingTimeInterval(20)
@@ -25,6 +26,10 @@ import XCTest
         for c in keys {
             let key = String(c)
             let style: InputStyle = digitsDirect && !c.isLetter ? .direct : .roman2kana
+            // InputManager.input と同じく、先に ^ _ の上付き・下付きを試す
+            if english.scriptInput(key, composingText: &composing, textBefore: composing.isEmpty ? "" : nil) {
+                continue
+            }
             english.willInput(key, inputStyle: style, composingText: composing, textBefore: composing.isEmpty ? "" : nil)
             composing.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: style)
             english.didInput(composingText: &composing)
@@ -123,6 +128,79 @@ import XCTest
         }
         XCTAssertEqual(self.typed("sugoi!").convertTarget, "すごい！")
         XCTAssertEqual(self.typed("(kakko)").convertTarget, "(かっこ)")
+    }
+
+    /// ^ _ の上付き・下付き。答えは Windows 版の試験 (scripts.rs の scripts・emoticons_do_not_start_scripts・single_letter_subscripts)。
+    /// file_name・my_var は、scripts.rs の試験は上付き・下付きの段だけを見ている (_ のあとを下付きにしない) ので、英字の打ち分けを通した
+    /// Windows 版の答え (name・var はローマ字として読めるので かな) にした (HaniWordEnglish の examples/plan で確かめた)
+    func testCaretScriptsFollowWindows() {
+        var mismatches: [String] = []
+        for (keys, expected) in [
+            ("x^2", "x²"), ("10^23", "10²³"), ("10^-3", "10⁻³"), ("x^{n+1}", "xⁿ⁺¹"), ("H_2O", "H₂O"), ("SO_4^{2-}", "SO₄²⁻"),
+            ("file_name", "file_なめ"), ("a_{ij}", "aᵢⱼ"), ("x^2y", "x²y"), ("A^T", "Aᵀ"), ("x^n", "xⁿ"), ("e^x", "eˣ"),
+            ("x^2+y^2", "x²+y²"), ("e^{-x}", "e⁻ˣ"), ("a^b^c", "aᵇᶜ"), ("x_n", "xₙ"), ("S_n", "Sₙ"), ("_nC_r", "ₙCᵣ"),
+            ("x_i+x_j", "xᵢ+xⱼ"), ("2x_k", "2xₖ"), ("x_b", "x_b"), ("x_y", "x_y"), ("my_var", "my_ゔぁr"), ("var1_n", "var1_n"), ("a_n", "aₙ"),
+        ] {
+            let got = self.typed(keys).convertTarget
+            print("HANIWORD_SCRIPTS \(keys) -> \(got) (Windows: \(expected))")
+            if got != expected {
+                mismatches.append("\(keys): \(got) (Windows: \(expected))")
+            }
+        }
+        XCTAssertTrue(mismatches.isEmpty, mismatches.joined(separator: "\n"))
+    }
+
+    /// 大文字で始めたときの打ち分け (12-03 の報告「大文字を入力するとその先小文字で打っても英字判定される」)。
+    /// 答えは Windows 版の Rust (haniword-main の auto_english、HaniWordEnglish の examples/plan) の答えそのもの。
+    /// iPad の流れが Windows 版と同じ答えになることを確かめる (Watashi・Kよう・Anok は Windows 版でも同じ。直すかは Windows 版の決まりの話)
+    func testUppercaseStartMatchesWindows() {
+        var mismatches: [String] = []
+        for (keys, windows) in [
+            ("Tokyoniiku", "Tokyoにいく"), ("Aniiku", "Aにいく"), ("Iphonewotsukau", "Iphoneをつかう"), ("Anoktoume", "Anokとうめ"),
+            ("Bgatadashii", "Bがただしい"), ("Xwomotomeru", "Xをもとめる"), ("Pythondekaku", "Pythonでかく"), ("Watashiha", "Watashiは"),
+            ("Kyouhaiitenki", "Kようはいいてんき"),
+        ] {
+            let got = self.typed(keys).convertTarget
+            print("HANIWORD_UPPER \(keys) -> \(got) (Windows: \(windows))")
+            if got != windows {
+                mismatches.append("\(keys): \(got) (Windows: \(windows))")
+            }
+        }
+        XCTAssertTrue(mismatches.isEmpty, mismatches.joined(separator: "\n"))
+    }
+
+    /// 英字になった所の「かな」「カタカナ」の候補 (英字のままの候補の次)。ローマ字として最後まで読める綴りだけ
+    func testKanaAlternativesForLatinParts() {
+        for (keys, kana) in [("the", "てぇ"), ("two", "とぉ"), ("ipad", nil as String?)] {
+            var english = HaniWordAutoEnglish()
+            var composing = ComposingText()
+            self.type(keys, english: &english, composing: &composing)
+            var candidates: [Candidate] = []
+            HaniWordAutoEnglish.ensureLiteralCandidate(&candidates, composingText: composing)
+            english.insertKanaAlternatives(&candidates, composingText: composing)
+            print("HANIWORD_KANA \(keys) [\(composing.convertTarget)] -> \(candidates.map(\.text))")
+            if let kana {
+                XCTAssertEqual(candidates.map(\.text), [composing.convertTarget, kana, HaniWordCandidates.katakana(kana)], keys)
+            } else {
+                XCTAssertEqual(candidates.map(\.text), [composing.convertTarget], keys)
+            }
+        }
+    }
+
+    /// 英字だけを打っているときの空白は確定して半角の空白 (Windows 版の english_only_at_boundary)
+    func testEnglishOnlyAtBoundary() {
+        func boundary(_ keys: String) -> Bool {
+            var english = HaniWordAutoEnglish()
+            var composing = ComposingText()
+            self.type(keys, english: &english, composing: &composing)
+            return english.englishOnlyAtBoundary(composingText: composing)
+        }
+        XCTAssertTrue(boundary("the"))
+        XCTAssertTrue(boundary("python"))
+        XCTAssertTrue(boundary("today"))
+        XCTAssertFalse(boundary("kyouhatoday"))
+        XCTAssertFalse(boundary("ipadwotsukau"))
+        XCTAssertFalse(boundary("sushi"))
     }
 
     /// 2。 を次候補で選んでから数字を打ったら、確定せずに入力に戻す (Windows 版の number_continues_conversion)

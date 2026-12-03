@@ -411,7 +411,7 @@ pub fn backspace_keep(typed: &str, english_active: bool) -> Option<usize> {
 /// # Safety
 /// 文字列は NULL か、NUL で終わる UTF-8 の文字列
 #[no_mangle]
-pub unsafe extern "C" fn hw_english_did_commit(typed: *const c_char, committed: *const c_char, explicit_latin: bool, learn: bool) {
+pub unsafe extern "C" fn hw_english_did_commit(typed: *const c_char, committed: *const c_char, explicit_latin: bool, learn: bool, spaced: bool) {
     let typed = text_arg(typed).map(str::to_string);
     let committed = text_arg(committed).map(str::to_string);
     if !READY.load(Ordering::Acquire) {
@@ -424,8 +424,8 @@ pub unsafe extern "C" fn hw_english_did_commit(typed: *const c_char, committed: 
                 auto_english::learn_from_commit(&typed, &committed, explicit_latin);
             }
         }
-        let latin = latin_commit_text(&committed);
-        auto_english::note_sentence_commit(latin, explicit_latin, false);
+        let latin = latin_context_input(&committed);
+        auto_english::note_sentence_commit(latin, explicit_latin, spaced);
         auto_english::note_commit(Some(&committed));
     });
 }
@@ -437,6 +437,82 @@ pub extern "C" fn hw_english_forget_context() {
         auto_english::note_commit(None);
         auto_english::set_english_sentence(false);
     });
+}
+
+/// 英語の文脈の字か (英字の語、英語の文の中の数字・記号)。Windows 版の composition.rs の latin_context_input
+fn latin_context_input(text: &str) -> bool {
+    latin_commit_text(text) || (auto_english::in_english_sentence() && !text.is_empty()
+        && text.chars().all(|c| c.is_ascii() && !c.is_ascii_control())
+        && text.chars().any(|c| c.is_ascii_digit() || c.is_ascii_punctuation()))
+}
+
+/// 入力中の字が英字だけで、打った列も英字の語だけか (Windows 版の english_only)。typed が None なら打った列が使えない
+pub fn english_only(reading: &str, typed: Option<&str>) -> bool {
+    if reading.is_empty() || !latin_context_input(reading) {
+        return false;
+    }
+    match typed.filter(|t| !t.is_empty()) {
+        Some(typed) => {
+            let tokens = auto_english::segment(typed);
+            !tokens.is_empty() && tokens.iter().all(|t| t.kind == TokenKind::English || !t.raw.chars().any(|c| c.is_ascii_alphabetic()))
+        }
+        None => reading.chars().count() >= 2,
+    }
+}
+
+/// 空白 (次候補) を押したとき、変換に回さず確定して半角の空白を入れるか (英字だけを打っている。Windows 版の english_only_at_boundary)。
+/// 最後がローマ字の打ちかけ (my・today) でも、打ち終えた区切りで全体が英単語なら同じ。ん を n 1 つで止めた (run・kon) は変換に回す
+pub fn english_only_at_boundary(reading: &str, typed: Option<&str>) -> bool {
+    let finishing_english = || match typed {
+        None => true,
+        Some(typed) => auto_english::segment_finishing(typed).iter()
+            .all(|t| t.kind == TokenKind::English || !t.raw.chars().any(|c| c.is_ascii_alphabetic())),
+    };
+    if english_only(reading, typed) {
+        return finishing_english();
+    }
+    let Some(typed) = typed.filter(|t| !t.is_empty()) else { return false };
+    let nn_single = auto_english::spelling().nn && typed.ends_with('n') && !typed.ends_with("nn");
+    let pending_latin = reading.chars().last().is_some_and(|c| c.is_ascii_alphabetic());
+    !nn_single && pending_latin && finishing_english() && !auto_english::segment_finishing(typed).is_empty()
+}
+
+/// 空白で確定して半角の空白を入れるか (english_only_at_boundary)。typed が NULL なら打った列が使えない
+///
+/// # Safety
+/// reading は NUL で終わる UTF-8 の文字列、typed は NULL か NUL で終わる UTF-8 の文字列
+#[no_mangle]
+pub unsafe extern "C" fn hw_english_only_at_boundary(reading: *const c_char, typed: *const c_char) -> bool {
+    let Some(reading) = text_arg(reading) else { return false };
+    let typed = text_arg(typed);
+    if !READY.load(Ordering::Acquire) || !auto_english::enabled() {
+        return false;
+    }
+    guarded(false, || english_only_at_boundary(reading, typed))
+}
+
+/// 打った列をローマ字として読んだかな (英字になった所の「かな」「カタカナ」の候補。Windows 版の無変換・F6・F7 の代わり)。
+/// ローマ字として最後まで読めないとき (英字が残る) は None
+pub fn kana_form(typed: &str) -> Option<String> {
+    let units = crate::engine::romaji_style::simulate(&roman_piece_form(typed));
+    if units.iter().any(|u| u.pending && u.kana.chars().any(|c| c.is_ascii_alphabetic())) {
+        return None;
+    }
+    let kana: String = units.iter().map(|u| u.kana.as_str()).collect();
+    (!kana.is_empty() && !kana.chars().any(|c| c.is_ascii_alphabetic())).then_some(kana)
+}
+
+/// 打った列のかな (kana_form)。読めなければ NULL。返り値は hw_english_free で放す
+///
+/// # Safety
+/// typed は NUL で終わる UTF-8 の文字列
+#[no_mangle]
+pub unsafe extern "C" fn hw_english_kana_form(typed: *const c_char) -> *mut c_char {
+    let Some(typed) = text_arg(typed) else { return std::ptr::null_mut() };
+    guarded(std::ptr::null_mut(), || match kana_form(typed) {
+        Some(kana) => CString::new(kana).map_or(std::ptr::null_mut(), CString::into_raw),
+        None => std::ptr::null_mut(),
+    })
 }
 
 /// 確定した字が英字 (と ASCII の記号) だけか。Windows 版の latin_commit_text (記号の全角・半角の設定は見ない)
@@ -464,6 +540,78 @@ pub unsafe extern "C" fn hw_english_key_symbol_form(text: *const c_char) -> *mut
 pub unsafe extern "C" fn hw_english_number_continues(reading: *const c_char, char_before: u32) -> bool {
     let Some(reading) = text_arg(reading) else { return false };
     guarded(false, || auto_english::number_punctuation() && number_mark_fix(reading, char::from_u32(char_before).filter(|_| char_before != 0)).is_some())
+}
+
+thread_local! {
+    /// ^ _ の上付き・下付きの状態 (Windows 版の comp.script。入力中の字ごとに 1 つ)
+    static SCRIPT: Cell<crate::engine::scripts::ScriptState> = Cell::new(crate::engine::scripts::ScriptState::Off);
+}
+
+/// 入力を始めるとき・終えたときに、上付き・下付きの状態を消す
+#[no_mangle]
+pub extern "C" fn hw_script_reset() {
+    SCRIPT.set(crate::engine::scripts::ScriptState::Off);
+}
+
+/// 記号 (^ _) の直前の、母音 1 打で入ったかな (a_n の あ) を英字に戻すときの英字。Windows 版の composition.rs の vowel_before_script と同じ
+pub fn vowel_before_script(typed: &str, reading: &str) -> Option<char> {
+    if typed.is_empty() {
+        return None;
+    }
+    let units = crate::engine::romaji_style::simulate(typed);
+    let last = units.last().filter(|u| !u.pending && u.keys.len() == 1)?;
+    let vowel = last.keys.chars().next().filter(|c| "aiueo".contains(*c))?;
+    reading.ends_with(last.kana.as_str()).then_some(vowel)
+}
+
+/// 1 字を ^ _ の上付き・下付きとして扱うなら、入れ方を返す (Windows 版の script_applies と insert_script_char)。そうでなければ None
+/// (上付き・下付きの途中なら状態を終える。end_script_on_plain_char)。reading は入力中の文字列、typed は打ったキーの列 (使えなければ None)
+pub fn script_input(c: char, reading: &str, typed: Option<&str>) -> Option<crate::engine::scripts::ScriptOp> {
+    use crate::engine::scripts::{enabled, step, ScriptOp, ScriptState};
+    if !enabled() {
+        return None;
+    }
+    let mut state = SCRIPT.get();
+    // ふだんの字 (上付き・下付きの途中でなく、^ _ でもない) は、母音の判定をせずにすぐ返す
+    if state == ScriptState::Off && c != '^' && c != '_' {
+        return None;
+    }
+    let vowel = typed.and_then(|typed| vowel_before_script(typed, reading));
+    let op = step(&mut state, c, reading, vowel);
+    if op == ScriptOp::Normal {
+        SCRIPT.set(ScriptState::Off);
+        return None;
+    }
+    SCRIPT.set(state);
+    Some(op)
+}
+
+/// 上付き・下付きの入れ方を 1 行に: "M" + 記号 / "R" + 戻す英字 (無ければ空) + タブ + 字 / "I" + 字 / "0" (何もしない) / "V" + 字
+pub fn encode_script_op(op: &crate::engine::scripts::ScriptOp) -> String {
+    use crate::engine::scripts::ScriptOp;
+    match op {
+        ScriptOp::Normal => String::new(),
+        ScriptOp::Marker(c) => format!("M{c}"),
+        ScriptOp::ReplaceMarker(text, vowel) => format!("R{}\t{text}", vowel.map(String::from).unwrap_or_default()),
+        ScriptOp::Insert(text) => format!("I{text}"),
+        ScriptOp::Nothing => "0".to_string(),
+        ScriptOp::Revert(text) => format!("V{text}"),
+    }
+}
+
+/// 1 字 (code) を ^ _ の上付き・下付きとして入れるか。NULL ならふつうに入れる。返り値は hw_english_free で放す
+///
+/// # Safety
+/// reading は NUL で終わる UTF-8 の文字列、typed は NULL か NUL で終わる UTF-8 の文字列
+#[no_mangle]
+pub unsafe extern "C" fn hw_script_input(code: u32, reading: *const c_char, typed: *const c_char) -> *mut c_char {
+    let Some(c) = char::from_u32(code) else { return std::ptr::null_mut() };
+    let Some(reading) = text_arg(reading) else { return std::ptr::null_mut() };
+    let typed = text_arg(typed);
+    guarded(std::ptr::null_mut(), || match script_input(c, reading, typed) {
+        Some(op) => CString::new(encode_script_op(&op)).map_or(std::ptr::null_mut(), CString::into_raw),
+        None => std::ptr::null_mut(),
+    })
 }
 
 /// hw_english_plan が返した文字列を放す

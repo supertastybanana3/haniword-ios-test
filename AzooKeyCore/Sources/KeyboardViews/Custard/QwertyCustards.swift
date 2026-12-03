@@ -235,7 +235,8 @@ private enum DefaultQwertyCustards {
         if isJapanese {
             keys[padPosition(18.1, 2)] = padPunctuationKey(upper: "!", lower: "、", variations: ["、", "!", "！", ","])
             keys[padPosition(20.1, 2)] = padPunctuationKey(upper: "?", lower: "。", variations: ["。", "?", "？", "."])
-            keys[padPosition(22.1, 2)] = inputKey("ー", showsTapBubble: false)
+            // HaniWord: 長押しで ^ _ ・ (^ _ は上付き・下付き x^2 → x²)
+            keys[padPosition(22.1, 2)] = inputKey("ー", variations: ["ー", "^", "_", "・"], showsTapBubble: false)
         } else {
             keys[padPosition(18.1, 2)] = padPunctuationKey(upper: "!", lower: ",", variations: [",", "!", "、", "！"])
             keys[padPosition(20.1, 2)] = padPunctuationKey(upper: "?", lower: ".", variations: [".", "?", "。", "？"])

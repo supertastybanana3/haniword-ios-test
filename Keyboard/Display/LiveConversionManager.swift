@@ -30,6 +30,10 @@ final class LiveConversionManager {
     /// false で azooKey のもとの動き (打ちかけの子音を見込んだ候補 (書く) を出し、k が消える)。試験で比べるためのもの
     nonisolated(unsafe) static var keepsPendingRomanTail = true
 
+    /// HaniWord: ライブ変換に出す候補は、読みが打った読みとちょうど同じもの (azooKey のもとは読みの字数が同じもの。AI の誤り直しで
+    /// うつので → ウツボで のように読みの違う候補が出ていた)。false でもとの動き (試験で比べるためのもの)
+    nonisolated(unsafe) static var prefersExactReading = true
+
     @MainActor func stopComposition() {
         self.lastSettledLiveConversion = nil
         self.lastUsedCandidate = nil
@@ -80,7 +84,7 @@ final class LiveConversionManager {
         var candidate: Candidate
         if !pendingTail.isEmpty {
             candidate = self.candidateKeepingPendingTail(composingText, convertTarget: convertTarget, tail: pendingTail, candidates: firstClauseResults + candidates)
-        } else if convertTargetCursorPosition > 1, let firstCandidate = candidates.first(where: {$0.data.map {$0.ruby}.joined().count == convertTarget.count}) {
+        } else if convertTargetCursorPosition > 1, let firstCandidate = Self.liveCandidate(from: candidates, convertTarget: convertTarget) {
             candidate = firstCandidate
         } else {
             candidate = .init(text: convertTarget, value: 0, composingCount: .inputCount(composingText.input.count), lastMid: MIDData.一般.mid, data: [.init(ruby: convertTarget.toKatakana(), cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: 0)])
@@ -99,6 +103,23 @@ final class LiveConversionManager {
             self.setLastUsedCandidate(nil)
             return ""
         }
+    }
+
+    /// HaniWord: 仮表示の候補をそのまま出す (清書した前のほうを残した候補)。打ちかけの子音を付けるときの元としても覚える
+    func setDraft(_ candidate: Candidate, convertTarget: String, firstClauseCandidates: [Candidate]) -> String {
+        var candidate = candidate
+        self.adjustCandidate(candidate: &candidate)
+        self.lastSettledLiveConversion = (convertTarget, candidate)
+        self.setLastUsedCandidate(candidate, firstClauseCandidates: firstClauseCandidates)
+        return candidate.text
+    }
+
+    /// ライブ変換に出す候補 (HaniWord: 読みがちょうど同じ最初の候補。無ければ読みのかなのまま)
+    static func liveCandidate(from candidates: [Candidate], convertTarget: String) -> Candidate? {
+        if Self.prefersExactReading {
+            return HaniWordCandidates.firstExactReading(candidates, reading: convertTarget)
+        }
+        return candidates.first(where: {$0.data.map {$0.ruby}.joined().count == convertTarget.count})
     }
 
     /// HaniWord: 打ちかけのローマ字 tail を末尾にそのまま見せる候補。前の部分は、打ちかけの字が無かった最後の打鍵のライブ変換

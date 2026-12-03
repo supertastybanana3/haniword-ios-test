@@ -28,6 +28,8 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
     @EnvironmentObject private var variableStates: VariableStates
     @Binding private var isResultViewExpanded: Bool
     @State private var undoButtonAction: VariableStates.UndoAction?
+    /// HaniWord: 何も打っていないとき、クリップボードの文字を「貼り付け」で出すか (HaniWordPasteSuggestion)
+    @State private var pasteAvailable = false
     private var displayTabBarButton: Bool {
         Extension.SettingProvider.displayTabBarButton
     }
@@ -67,6 +69,14 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
         return preference == -1 ? 21 : CGFloat(preference)
     }
 
+    /// HaniWord: 今出してよい「取り消す」(登録したあと文書が変わっていないもの)
+    private var currentUndoAction: VariableStates.UndoAction? {
+        guard let undo = variableStates.undoAction, undo.textChangedCount == variableStates.textChangedCount else {
+            return nil
+        }
+        return undo
+    }
+
     private var tabBarButton: some View {
         TabBarButton<Extension>()
             .zIndex(10)
@@ -78,26 +88,42 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                 HStack {
                     if displayTabBarButton {
                         tabBarButton
-                        if undoButtonAction != nil {
+                        if undoButtonAction != nil || pasteAvailable {
                             Spacer()
                         }
                     }
                 }
                 .overlay {
-                    if let undoButtonAction {
-                        Button("取り消す", systemImage: "arrow.uturn.backward") {
-                            KeyboardFeedback<Extension>.click()
-                            self.action.registerAction(undoButtonAction.action, variableStates: variableStates)
+                    // HaniWord: 空いた欄に並べる順は「取り消す」(確定の直後) が先、「貼り付け」(クリップボードの文字) が後
+                    HStack(spacing: 12) {
+                        if let undoButtonAction {
+                            Button("取り消す", systemImage: "arrow.uturn.backward") {
+                                KeyboardFeedback<Extension>.click()
+                                self.action.registerAction(undoButtonAction.action, variableStates: variableStates)
+                            }
+                            .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight))
                         }
-                        .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight))
+                        if pasteAvailable {
+                            Button(HaniWordPasteSuggestion.label(), systemImage: "doc.on.clipboard") {
+                                KeyboardFeedback<Extension>.click()
+                                HaniWordPasteSuggestion.markUsed()
+                                self.pasteAvailable = false
+                                self.action.registerAction(.paste, variableStates: variableStates)
+                            }
+                            .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight))
+                        }
                     }
                 }
                 .onAppear {
+                    self.pasteAvailable = HaniWordPasteSuggestion.isAvailable(hasFullAccess: SemiStaticStates.shared.hasFullAccess)
                     if variableStates.undoAction?.textChangedCount == variableStates.textChangedCount {
                         self.undoButtonAction = variableStates.undoAction
                     } else {
                         self.undoButtonAction = nil
                     }
+                }
+                .onChange(of: variableStates.textChangedCount) { (_, _) in
+                    self.pasteAvailable = HaniWordPasteSuggestion.isAvailable(hasFullAccess: SemiStaticStates.shared.hasFullAccess)
                 }
                 .onChange(of: variableStates.undoAction.and(variableStates.textChangedCount)) { (_, newValue) in
                     withAnimation(.easeInOut(duration: 0.2)) {
@@ -118,6 +144,14 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                     if variableStates.resultModel.displayState == .predictions && displayTabBarButton {
                         tabBarButton
                         Spacer()
+                    }
+                    // HaniWord: 確定の直後で、次の語の予測が出ているときも「取り消す」を出す
+                    if variableStates.resultModel.displayState == .predictions, let undo = currentUndoAction {
+                        Button("取り消す", systemImage: "arrow.uturn.backward") {
+                            KeyboardFeedback<Extension>.click()
+                            self.action.registerAction(undo.action, variableStates: variableStates)
+                        }
+                        .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight))
                     }
                     ScrollView(.horizontal, showsIndicators: false) {
                         ScrollViewReader {scrollViewProxy in
@@ -240,20 +274,7 @@ struct ResultContextMenuView: View {
                 action.notifyForgetCandidate(candidate, variableStates: variableStates)
             }
         }
-        Section(SemiStaticStates.shared.hasFullAccess ? "フィードバックを送信" : "フルアクセスが必要です") {
-            Button("意図した変換ではない", systemImage: "exclamationmark.bubble") {
-                Task { @MainActor in
-                    await action.notifyReportWrongConversion(candidate, index: index, variableStates: variableStates)
-                }
-            }
-            .disabled(!SemiStaticStates.shared.hasFullAccess)
-            Button("欲しい変換がない", systemImage: "questionmark.bubble") {
-                Task { @MainActor in
-                    await action.notifyReportWrongConversion(candidate, index: index, variableStates: variableStates)
-                }
-            }
-            .disabled(!SemiStaticStates.shared.hasFullAccess)
-        }
+        // HaniWord: azooKey の作者の窓口へ送る「フィードバックを送信」(意図した変換ではない・欲しい変換がない) は出さない (送り先を外したので押しても何もしない)
         #if DEBUG
         Button("デバッグ情報を表示する", systemImage: "ladybug.fill") {
             debug(self.candidate.getDebugInformation())

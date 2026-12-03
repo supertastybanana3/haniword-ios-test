@@ -37,6 +37,37 @@ final class InputManager {
     private var autoEnglish = HaniWordAutoEnglish()
     /// HaniWord: キーボードを閉じるときの確定 (利用者の選びではないので、英字の打ち分けの学習をしない)
     private var autoEnglishClosing = false
+    /// HaniWord: 英字だけを打って空白で確定するとき (英語の文の続きを数えるのに、空白つきの確定と知らせる)
+    private var autoEnglishSpacedCommit = false
+    /// HaniWord: 直前の確定 (確定した字, 取り消したときに入れ直す字)。KeyboardActionManager が「取り消す」に使う
+    private(set) var lastCommitUndo: (committed: String, restore: String)?
+    /// HaniWord: ライブ変換の段取り (Windows 版と同じ。打つあいだは辞書だけ、手が止まって 200ms で AI が清書、6 字までは辞書のまま、
+    /// 清書した前のほうは戻さない)。false で azooKey のもとの動き (打つたびに AI)。試験で比べるためのもの
+    nonisolated(unsafe) static var stagesLiveConversion = true
+    /// 手が止まったら清書する予約
+    private var liveRefineTask: Task<Void, Never>?
+    /// AI で変換した読み (同じ読みのあいだは、次候補でもう一度 AI に問い合わせない)
+    private var aiConvertedReading: String?
+    /// 清書した前のほう (最後の文節を除く)
+    private var refinedFront: HaniWordLiveStaging.RefinedFront?
+    /// 打つあいだの辞書だけの候補 (短い入力の次候補で、AI の変換を 2 番目に混ぜる元)
+    private var draftResults: [Candidate] = []
+
+    enum ConversionStage {
+        /// 打ったとき (段取りがオンなら辞書だけ)
+        case draft
+        /// 手が止まったとき・次候補のとき (AI)
+        case refine
+    }
+
+    /// HaniWord: 段取りの状態を消す (入力を始め直す・確定する)
+    @MainActor private func resetLiveStaging() {
+        self.liveRefineTask?.cancel()
+        self.liveRefineTask = nil
+        self.aiConvertedReading = nil
+        self.refinedFront = nil
+        self.draftResults = []
+    }
 
     init() {
         @KeyboardSetting(.liveConversion) var liveConversion
@@ -111,7 +142,7 @@ final class InputManager {
     private static let zenzSmallWeightURL = Bundle.main.bundleURL.appendingPathComponent("zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
     private static let zenzXsmallWeightURL = Bundle.main.bundleURL.appendingPathComponent("zenz-v3.2-xsmall-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
 
-    @MainActor private func getConvertRequestOptions(inputStylePreference: InputStyle? = nil) -> ConvertRequestOptions {
+    @MainActor private func getConvertRequestOptions(inputStylePreference: InputStyle? = nil, useZenzai: Bool = true) -> ConvertRequestOptions {
         let requireJapanesePrediction: Bool
         let requireEnglishPrediction: Bool
         switch (isSelected, inputStylePreference ?? .direct) {
@@ -139,7 +170,7 @@ final class InputManager {
 
         let zenzaiMode: ConvertRequestOptions.ZenzaiMode
         @KeyboardSetting(.zenzaiEnable) var zenzaiToggle
-        if zenzaiToggle {
+        if zenzaiToggle && useZenzai {
             @KeyboardSetting(.zenzaiEffort) var effort
             let (inferenceLimit, weightURL): (Int, URL) = switch effort {
             case .high: (3, Self.zenzSmallWeightURL)
@@ -357,7 +388,10 @@ final class InputManager {
     ///  - byUser: 利用者が選んだか (ライブ変換が頭の文節を確定したときは false。HaniWord の英字の打ち分けの学習に使う)
     @MainActor func complete(candidate: Candidate, byUser: Bool = true) {
         self.updateLog(candidate: candidate)
+        let restore = self.autoEnglish.restoreText(fallback: self.composingText.convertTarget)
         self.composingText.prefixComplete(composingCount: candidate.composingCount)
+        self.lastCommitUndo = byUser && self.composingText.isEmpty ? (candidate.text, restore) : nil
+        self.resetLiveStaging()
         self.autoEnglish.didComplete(text: candidate.text, remaining: self.composingText, byUser: byUser)
         self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: candidate.text, isSelected: self.isSelected)
         self.kanaKanjiConverter.updateLearningData(candidate)
@@ -388,6 +422,7 @@ final class InputManager {
         self.updateLog(candidate: candidate)
         var composingText = self.composingText
         composingText.prefixComplete(composingCount: candidate.composingCount)
+        self.resetLiveStaging()
         self.autoEnglish.didComplete(text: candidate.text, remaining: composingText, byUser: true)
         self.kanaKanjiConverter.updateLearningData(candidate)
 
@@ -421,6 +456,7 @@ final class InputManager {
 
     /// 入力を停止する。DisplayedTextには特に何もしない。
     @MainActor func stopComposition() {
+        self.resetLiveStaging()
         self.composingText.stopComposition()
         self.displayedTextManager.stopComposition()
         self.liveConversionManager.stopComposition()
@@ -488,14 +524,18 @@ final class InputManager {
         candidate.withActions(actions)
         candidate.parseTemplate()
         self.updateLog(candidate: candidate)
+        let restore = self.autoEnglish.restoreText(fallback: self.composingText.convertTarget)
         if shouldModifyDisplayedText {
             self.composingText.prefixComplete(composingCount: candidate.composingCount)
             self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: candidate.text, isSelected: self.isSelected)
         }
+        let byUser = shouldModifyDisplayedText && !self.autoEnglishClosing
+        self.lastCommitUndo = byUser && self.composingText.isEmpty ? (candidate.text, restore) : nil
         self.autoEnglish.didComplete(
             text: candidate.text,
             remaining: shouldModifyDisplayedText ? self.composingText : ComposingText(),
-            byUser: shouldModifyDisplayedText && !self.autoEnglishClosing
+            byUser: byUser,
+            spaced: self.autoEnglishSpacedCommit
         )
         if #available(iOS 27.0, *), !shouldModifyDisplayedText {
             // iOS 27以降では、ホスト側の変更後は表示を再更新せず入力状態だけを終了する。
@@ -551,6 +591,16 @@ final class InputManager {
         }
         // HaniWord: 英字の打ち分け。打ったキーの列を覚え、英単語があれば入力中の文字列を英字とかなに入れ直す
         let autoEnglishOn = self.keyboardLanguage == .ja_JP && HaniWordAutoEnglish.isEnabled
+        // HaniWord: ^ _ の上付き・下付き (x^2 → x²。Windows 版と同じ決まり)
+        if autoEnglishOn {
+            let textBefore = self.composingText.isEmpty ? self.getSurroundingText().leftText : nil
+            if self.autoEnglish.scriptInput(keyText, composingText: &self.composingText, textBefore: textBefore) {
+                if requireSetResult {
+                    self.setResult()
+                }
+                return
+            }
+        }
         if autoEnglishOn {
             let textBefore = self.composingText.isEmpty ? self.getSurroundingText().leftText : nil
             self.autoEnglish.willInput(keyText, inputStyle: inputStyle, composingText: self.composingText, textBefore: textBefore)
@@ -1037,6 +1087,25 @@ final class InputManager {
         self.stopComposition()
     }
 
+    /// HaniWord: 英字だけを打っているときの空白 (次候補) は、確定して半角の空白を入れる (Windows 版の english_only_at_boundary)。入れたら true
+    @MainActor func commitEnglishWithSpaceIfNeeded() -> [ActionType]? {
+        guard !self.isSelected, self.keyboardLanguage == .ja_JP, HaniWordAutoEnglish.isEnabled,
+              self.autoEnglish.englishOnlyAtBoundary(composingText: self.composingText) else {
+            return nil
+        }
+        self.autoEnglishSpacedCommit = true
+        let actions = self.enter()
+        self.autoEnglishSpacedCommit = false
+        self.input(text: " ", simpleInsert: true, inputStyle: .direct)
+        return actions
+    }
+
+    /// HaniWord: 直前の確定を取り出す (「取り消す」を出すため。1 度だけ)
+    func takeCommitUndo() -> (committed: String, restore: String)? {
+        defer { self.lastCommitUndo = nil }
+        return self.lastCommitUndo
+    }
+
     /// HaniWord: 候補を選んでいるときに数字を打ったら、確定せずに入力に戻すか (2。 を次候補で選んでから 5 → 2.5。Windows 版と同じ)
     @MainActor func numberContinuesAfterSelection(_ text: String) -> Bool {
         guard !self.isSelected, self.keyboardLanguage == .ja_JP, text.count == 1, let c = text.first, c.isASCII, c.isNumber else {
@@ -1061,24 +1130,140 @@ final class InputManager {
 
     /// 変換リクエストを送信し、結果をDisplayed Textにも反映する関数
     @MainActor func setResult() {
+        self.setResult(stage: .draft)
+    }
+
+    /// HaniWord: 次候補 (空白) を初めて押したとき、まだ AI で変換していなければ変換する。長い入力は AI の変換を 1 番目に (清書)、
+    /// 6 字までの短い入力は見えている辞書の変換を 1 番目に残して AI の変換を 2 番目に混ぜる (Windows 版の live_short_dictionary)
+    @MainActor func prepareCandidatesForSelection() {
+        @KeyboardSetting(.zenzaiEnable) var zenzaiOn
+        guard Self.stagesLiveConversion, zenzaiOn, !self.isSelected, !self.composingText.isEmpty else {
+            return
+        }
+        let inputData = self.composingText.prefixToCursorPosition()
+        guard self.aiConvertedReading != inputData.convertTarget else {
+            return
+        }
+        if !HaniWordLiveStaging.isShort(inputData.convertTarget) {
+            self.setResult(stage: .refine)
+            return
+        }
+        let options = self.getConvertRequestOptions(inputStylePreference: inputData.input.last?.inputStyle, useZenzai: true)
+        let started = Date()
+        let ai = self.kanaKanjiConverter.requestCandidates(inputData, options: options).mainResults
+        HaniWordAIStatus.shared.observe(zenzaiEnabled: true, status: self.kanaKanjiConverter.zenzStatus, elapsed: Date().timeIntervalSince(started))
+        self.aiConvertedReading = inputData.convertTarget
+        let aiBest = HaniWordCandidates.firstExactReading(ai, reading: inputData.convertTarget) ?? ai.first
+        let mixed = HaniWordLiveStaging.mixAIBesideDictionary(self.draftResults, ai: aiBest)
+        if let updateResult {
+            updateResult { model in
+                model.setResults(mixed)
+            }
+        }
+    }
+
+    /// HaniWord: 清書した前のほうを残した仮表示 (後ろだけを辞書で。前のほうの最後の文節をつなぎにする)。使えなければ nil
+    @MainActor private func draftKeepingRefinedFront(_ inputData: ComposingText, options: ConvertRequestOptions) -> Candidate? {
+        guard let front = self.refinedFront else {
+            return nil
+        }
+        let reading = HaniWordCandidates.katakana(inputData.convertTarget)
+        guard reading.hasPrefix(front.reading) else {
+            // 前のほうまで消した・直した: 全体を辞書で
+            self.refinedFront = nil
+            return nil
+        }
+        guard reading.count > front.reading.count, HaniWordAutoEnglish.pendingRomanTail(of: inputData).isEmpty else {
+            return nil
+        }
+        let frontCount = front.reading.count
+        var anchored = inputData
+        anchored.prefixComplete(composingCount: .surfaceCount(frontCount - front.anchorReadingCount))
+        let anchoredResults = self.kanaKanjiConverter.requestCandidates(anchored, options: options).mainResults
+        if let best = HaniWordCandidates.firstExactReading(anchoredResults, reading: anchored.convertTarget),
+           let rest = HaniWordLiveStaging.rest(of: best, anchorReadingCount: front.anchorReadingCount) {
+            return HaniWordLiveStaging.composite(front: front, rest: rest, inputCount: inputData.input.count)
+        }
+        var restInput = inputData
+        restInput.prefixComplete(composingCount: .surfaceCount(frontCount))
+        let restResults = self.kanaKanjiConverter.requestCandidates(restInput, options: options).mainResults
+        guard let restBest = HaniWordCandidates.firstExactReading(restResults, reading: restInput.convertTarget) else {
+            return nil
+        }
+        return HaniWordLiveStaging.composite(front: front, rest: restBest.data, inputCount: inputData.input.count)
+    }
+
+    @MainActor private func setResult(stage: ConversionStage) {
+        self.liveRefineTask?.cancel()
+        self.liveRefineTask = nil
         let inputData = composingText.prefixToCursorPosition()
         debug("InputManager.setResult: value to be input", inputData)
-        let options = self.getConvertRequestOptions(inputStylePreference: inputData.input.last?.inputStyle)
+        // HaniWord: 段取りがオンで AI の変換を使う設定なら、打つあいだは辞書だけ (AI は手が止まったときと次候補のとき)
+        @KeyboardSetting(.zenzaiEnable) var zenzaiOn
+        let staged = Self.stagesLiveConversion && zenzaiOn
+        let useAI = zenzaiOn && (!staged || stage == .refine)
+        let options = self.getConvertRequestOptions(inputStylePreference: inputData.input.last?.inputStyle, useZenzai: useAI)
         debug("InputManager.setResult: options", options)
+        // HaniWord: AI の変換 (zenz) を読めたかを、候補欄の印とログ (HANIWORD_ZENZ) に
+        if useAI {
+            @KeyboardSetting(.zenzaiEffort) var effort
+            HaniWordAIStatus.shared.noteWeight(effort == .low ? Self.zenzXsmallWeightURL : Self.zenzSmallWeightURL)
+        }
+        let conversionStarted = Date()
         var conversion = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
+        if useAI || !zenzaiOn {
+            HaniWordAIStatus.shared.observe(zenzaiEnabled: zenzaiOn, status: self.kanaKanjiConverter.zenzStatus, elapsed: Date().timeIntervalSince(conversionStarted))
+        }
+        if useAI {
+            self.aiConvertedReading = inputData.convertTarget
+        }
+        // HaniWord: 打ちかけの子音が無いときは、打った読みとちょうど同じ読みの候補を 1 番目に (AI の誤り直し・予測で読みの違う候補が
+        // 1 番目に来ても、次候補 (空白) で選ぶのは打った読みの変換。誤り直しの候補は 2 番目以降に残る)
+        if LiveConversionManager.prefersExactReading && HaniWordAutoEnglish.pendingRomanTail(of: inputData).isEmpty {
+            HaniWordCandidates.preferExactReading(&conversion.mainResults, reading: inputData.convertTarget)
+        }
         // HaniWord: 打ち分けで英字の部分があれば、英字のままの候補を必ず出す (英字だけなら 1 番目。ライブ変換・Enter もその字)
         if self.keyboardLanguage == .ja_JP && HaniWordAutoEnglish.isEnabled {
             HaniWordAutoEnglish.ensureLiteralCandidate(&conversion.mainResults, composingText: inputData)
+            // HaniWord: 英字になった所の「かな」「カタカナ」を、英字のままの候補の次に (Windows 版の無変換・F6・F7 の代わり)
+            self.autoEnglish.insertKanaAlternatives(&conversion.mainResults, composingText: inputData)
         }
         let results = conversion
+        if !useAI {
+            self.draftResults = results.mainResults
+        }
 
         // 表示を更新する
         if !self.isSelected {
             if liveConversionEnabled {
-                let liveConversionText = self.liveConversionManager.updateWithNewResults(inputData, results.mainResults, firstClauseResults: results.firstClauseResults, convertTargetCursorPosition: inputData.convertTargetCursorPosition, convertTarget: inputData.convertTarget)
+                let liveConversionText: String
+                if staged && stage == .draft, let draft = self.draftKeepingRefinedFront(inputData, options: options) {
+                    // HaniWord: 清書した前のほうは残し、後ろだけ辞書で
+                    liveConversionText = self.liveConversionManager.setDraft(draft, convertTarget: inputData.convertTarget, firstClauseCandidates: results.firstClauseResults)
+                } else {
+                    liveConversionText = self.liveConversionManager.updateWithNewResults(inputData, results.mainResults, firstClauseResults: results.firstClauseResults, convertTargetCursorPosition: inputData.convertTargetCursorPosition, convertTarget: inputData.convertTarget)
+                }
+                if staged && stage == .refine {
+                    // HaniWord: 清書した前のほう (最後の文節を除く) を覚える
+                    self.refinedFront = self.liveConversionManager.lastUsedCandidate.flatMap(HaniWordLiveStaging.front(of:))
+                }
                 self.displayedTextManager.updateComposingText(composingText: self.composingText, newLiveConversionText: liveConversionText)
             } else {
                 self.displayedTextManager.updateComposingText(composingText: self.composingText, newLiveConversionText: nil)
+            }
+        }
+
+        // HaniWord: 手が止まって 200ms で AI が清書する (6 字までの短い入力・打ちかけの子音があるときはしない)
+        if staged && stage == .draft && !self.isSelected && !inputData.isEmpty
+            && !HaniWordLiveStaging.isShort(inputData.convertTarget)
+            && HaniWordAutoEnglish.pendingRomanTail(of: inputData).isEmpty {
+            let snapshot = self.composingText
+            self.liveRefineTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: HaniWordLiveStaging.refineDelayNanoseconds)
+                guard let self, !Task.isCancelled, self.composingText == snapshot, !self.isSelected else {
+                    return
+                }
+                self.setResult(stage: .refine)
             }
         }
 

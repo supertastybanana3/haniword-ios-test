@@ -182,6 +182,7 @@ public struct HaniWordAutoEnglish: Sendable {
             self.englishActive = false
             self.charBefore = textBefore?.last
             withOptionalCString(textBefore) { hw_english_begin($0, textBefore?.isEmpty ?? false) }
+            hw_script_reset()
         } else if composingText != self.expected {
             self.valid = false
         }
@@ -196,6 +197,82 @@ public struct HaniWordAutoEnglish: Sendable {
             return
         }
         self.typed += Self.typedKeys(text)
+    }
+
+    /// ^ _ の上付き・下付き (x^2 → x²、H_2O → H₂O、10^{-3} → 10⁻³、a_n → aₙ。Windows 版の scripts.rs と同じ決まり)。
+    /// 1 字を上付き・下付きとして入れたら true (呼び出し側は変換し直すだけ)。false ならふつうに入れる (上付き・下付きの途中なら終える)
+    public mutating func scriptInput(_ key: String, composingText: inout ComposingText, textBefore: String?) -> Bool {
+        let mapped = Self.typedKeys(key)
+        guard mapped.unicodeScalars.count == 1, let scalar = mapped.unicodeScalars.first else {
+            return false
+        }
+        if composingText.isEmpty {
+            self.typed = ""
+            self.valid = true
+            self.englishActive = false
+            self.charBefore = textBefore?.last
+            withOptionalCString(textBefore) { hw_english_begin($0, textBefore?.isEmpty ?? false) }
+            hw_script_reset()
+        } else if composingText != self.expected {
+            self.valid = false
+        }
+        guard composingText.isAtEndIndex else {
+            hw_script_reset()
+            return false
+        }
+        let reading = composingText.convertTarget
+        let typed: String? = self.valid ? self.typed : nil
+        let encoded: String? = reading.withCString { readingPointer in
+            withOptionalCString(typed) { typedPointer in
+                guard let pointer = hw_script_input(scalar.value, readingPointer, typedPointer) else {
+                    return nil
+                }
+                defer { hw_english_free(pointer) }
+                return String(cString: pointer)
+            }
+        }
+        guard let encoded, let tag = encoded.first else {
+            return false
+        }
+        let body = String(encoded.dropFirst())
+        switch tag {
+        case "M":
+            // 記号 (^ _) をそのまま入れる
+            composingText.insertAtCursorPosition(body, inputStyle: .direct)
+            self.typed += body
+        case "R":
+            // 直前の記号を消して上付き・下付きの字に。戻す英字があれば、記号の直前の かな もその英字に (a_n の あ → a)
+            let parts = body.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+            let vowel = parts.first.map(String.init) ?? ""
+            let text = parts.count > 1 ? String(parts[1]) : ""
+            composingText.deleteBackwardFromCursorPosition(count: 1)
+            if !vowel.isEmpty {
+                composingText.deleteBackwardFromCursorPosition(count: 1)
+                composingText.insertAtCursorPosition(vowel, inputStyle: .direct)
+            }
+            if !text.isEmpty {
+                composingText.insertAtCursorPosition(text, inputStyle: .direct)
+            }
+            let marker = self.typed.popLast()
+            if !vowel.isEmpty || (marker != "^" && marker != "_") {
+                self.valid = false
+            }
+            self.typed += text
+        case "I":
+            composingText.insertAtCursorPosition(body, inputStyle: .direct)
+            self.typed += body
+        case "V":
+            // 顔文字 (^o^): 上付きにした字を消して入れ直す
+            composingText.deleteBackwardFromCursorPosition(count: 1)
+            composingText.insertAtCursorPosition(body, inputStyle: .direct)
+            _ = self.typed.popLast()
+            self.typed += body
+        default:
+            // "0": 何も入れない ({ } の閉じ)
+            break
+        }
+        self.expected = composingText
+        return true
     }
 
     /// 字を入れたあとに呼ぶ。英字の語があれば、入力中の文字列を入れ直す
@@ -267,12 +344,12 @@ public struct HaniWordAutoEnglish: Sendable {
 
     /// 候補を選んだ・確定したあとに呼ぶ。remaining は確定のあとに残った入力中の文字列、byUser は利用者の選びによる確定か
     /// (キーボードを閉じた・アプリが書き換えた・ライブ変換が頭の文節を確定したときは false。学習しない)
-    public mutating func didComplete(text: String, remaining: ComposingText, byUser: Bool) {
+    public mutating func didComplete(text: String, remaining: ComposingText, byUser: Bool, spaced: Bool = false) {
         if remaining.isEmpty {
             let explicitLatin = byUser && Self.isLatinText(text)
             let typed: String? = self.valid ? self.typed : nil
             withOptionalCString(typed) { typedPointer in
-                text.withCString { hw_english_did_commit(typedPointer, $0, explicitLatin, byUser) }
+                text.withCString { hw_english_did_commit(typedPointer, $0, explicitLatin, byUser, spaced) }
             }
             self.typed = ""
             self.valid = false
@@ -281,6 +358,59 @@ public struct HaniWordAutoEnglish: Sendable {
         } else {
             // 頭の文節だけを確定した。残りの要素から、打った文字の列を作り直す
             self.resync(from: remaining)
+        }
+    }
+
+    /// 確定を取り消して入力中に戻すときに入れ直す字 (打ったキーの列。使えなければ fallback = 入力中の字)
+    public func restoreText(fallback: String) -> String {
+        self.valid && !self.typed.isEmpty ? self.typed : fallback
+    }
+
+    /// 空白 (次候補) を押したとき、変換に回さず確定して半角の空白を入れるか (英字だけを打っている。Windows 版の english_only_at_boundary)
+    public func englishOnlyAtBoundary(composingText: ComposingText) -> Bool {
+        guard !composingText.isEmpty, composingText.isAtEndIndex else {
+            return false
+        }
+        let typed: String? = self.valid ? self.typed : nil
+        return composingText.convertTarget.withCString { readingPointer in
+            withOptionalCString(typed) { hw_english_only_at_boundary(readingPointer, $0) }
+        }
+    }
+
+    /// 英字になった所を、ローマ字として読んだ「かな」「カタカナ」の候補を、英字のままの候補の次に入れる (Windows 版の無変換・F6・F7 の代わり)。
+    /// 打ち分けでそのまま入れた英字があり、打った列がローマ字として最後まで読めるときだけ (the → てぇ・テェ)
+    public func insertKanaAlternatives(_ candidates: inout [Candidate], composingText: ComposingText) {
+        guard self.valid, !self.typed.isEmpty, composingText.input.contains(where: { element in
+            guard element.inputStyle == .direct, case let .character(c) = element.piece else {
+                return false
+            }
+            return c.isASCII && c.isLetter
+        }) else {
+            return
+        }
+        let hiragana: String? = self.typed.withCString { pointer in
+            guard let kana = hw_english_kana_form(pointer) else {
+                return nil
+            }
+            defer { hw_english_free(kana) }
+            return String(cString: kana)
+        }
+        guard let hiragana, !hiragana.isEmpty else {
+            return
+        }
+        let katakana = HaniWordCandidates.katakana(hiragana)
+        let literalIndex = candidates.firstIndex { $0.text == composingText.convertTarget } ?? 0
+        var position = min(literalIndex + 1, candidates.count)
+        for text in [hiragana, katakana] where !candidates.contains(where: { $0.text == text }) {
+            let candidate = Candidate(
+                text: text,
+                value: -18,
+                composingCount: .inputCount(composingText.input.count),
+                lastMid: MIDData.一般.mid,
+                data: [DicdataElement(word: text, ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -18)]
+            )
+            candidates.insert(candidate, at: position)
+            position += 1
         }
     }
 

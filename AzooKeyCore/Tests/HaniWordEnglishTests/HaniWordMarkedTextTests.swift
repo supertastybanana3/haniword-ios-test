@@ -41,9 +41,16 @@ import XCTest
 
     override func tearDown() async throws {
         LiveConversionManager.keepsPendingRomanTail = true
+        LiveConversionManager.prefersExactReading = true
     }
 
-    private static func options() -> ConvertRequestOptions {
+    /// Zenzai の重み (TEST_RUNNER_HANIWORD_ZENZ_WEIGHT で渡す。無ければ Zenzai オンの記録は飛ばす)
+    private static var zenzWeight: URL? {
+        ProcessInfo.processInfo.environment["HANIWORD_ZENZ_WEIGHT"].map { URL(fileURLWithPath: $0) }
+            .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+    }
+
+    private static func options(zenz: URL? = nil, leftContext: String = "") -> ConvertRequestOptions {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_marked_tests", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         // InputManager.getConvertRequestOptions と同じ形 (Zenzai なし・学習なし)
@@ -61,14 +68,19 @@ import XCTest
             sharedContainerURL: directory,
             textReplacer: .empty,
             specialCandidateProviders: [.calendar, .commaSeparatedNumber, .emailAddress, .timeExpression, .unicode, .version],
-            zenzaiMode: .off,
+            // InputManager と同じ (強さ high = small の重みで最大 3 回、前の文脈は 20 字まで)
+            zenzaiMode: zenz.map { .on(weight: $0, inferenceLimit: 3, personalizationMode: nil, versionDependentMode: .v3(.init(leftSideContext: leftContext, maxLeftSideContextLength: 20))) } ?? .off,
             metadata: .init(versionString: "HaniWord tests")
         )
     }
 
+    /// 1 字ずつ打ったあとの候補欄の 1〜5 番目 (読みつき) と、Enter で確定する字 (ライブ変換の候補)
+    private(set) var lastCandidates: [String] = []
+    private(set) var lastEnterText: String?
+
     /// 1 字ずつ打ち、そのたびの確定した字・未確定の字・入力中の文字列・打ちかけの字を返す
-    private func record(_ keys: String, english: Bool, converter: KanaKanjiConverter) -> [Step] {
-        let options = Self.options()
+    private func record(_ keys: String, english: Bool, converter: KanaKanjiConverter, zenz: URL? = nil) -> [Step] {
+        let options = Self.options(zenz: zenz)
         let proxy = RecordingProxy()
         let displayed = DisplayedTextManager(isLiveConversionEnabled: true, isMarkedTextEnabled: true)
         displayed.setTextDocumentProxy(.mainProxy(proxy))
@@ -79,7 +91,15 @@ import XCTest
         // InputManager.setResult (ライブ変換オン) と、頭の文節の確定 (complete) を 1 回
         func setResult(allowCompletion: Bool) {
             let input = composing.prefixToCursorPosition()
-            let results = converter.requestCandidates(input, options: options)
+            var results = converter.requestCandidates(input, options: options)
+            // InputManager.setResult と同じ並べ直し
+            if LiveConversionManager.prefersExactReading && HaniWordAutoEnglish.pendingRomanTail(of: input).isEmpty {
+                HaniWordCandidates.preferExactReading(&results.mainResults, reading: input.convertTarget)
+            }
+            if english {
+                HaniWordAutoEnglish.ensureLiteralCandidate(&results.mainResults, composingText: input)
+            }
+            self.lastCandidates = results.mainResults.prefix(5).map { "\($0.text)(\(HaniWordCandidates.reading(of: $0)))" }
             let text = live.updateWithNewResults(input, results.mainResults, firstClauseResults: results.firstClauseResults, convertTargetCursorPosition: input.convertTargetCursorPosition, convertTarget: input.convertTarget)
             displayed.updateComposingText(composingText: composing, newLiveConversionText: text)
             if allowCompletion, let firstClause = live.candidateForCompleteFirstClause() {
@@ -111,8 +131,118 @@ import XCTest
             let input = composing.prefixToCursorPosition()
             steps.append(Step(committed: proxy.committedText, marked: proxy.markedText ?? "", target: input.convertTarget, tail: HaniWordAutoEnglish.pendingRomanTail(of: input)))
         }
+        self.lastEnterText = live.lastUsedCandidate?.text
         converter.stopComposition()
         return steps
+    }
+
+    /// ライブ変換の段取り (Windows 版と同じ): 打つあいだは辞書だけの仮表示、手が止まったら AI が清書、清書した前のほうは戻さない、
+    /// 6 字までの短い入力は清書しない (次候補で辞書を 1 番目・AI を 2 番目)。InputManager.setResult (stage) と同じ順で回す。記録は HANIWORD_STAGE の行
+    func testStagedLiveConversion() throws {
+        guard let zenz = Self.zenzWeight else {
+            throw XCTSkip("Zenzai の重みが無い")
+        }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let dictionaryOptions = Self.options()
+        let aiOptions = Self.options(zenz: zenz)
+        // (打つキー, そのあと手を止めるか)
+        let plan: [(String, Bool)] = [("kinounoyoruni", true), ("honnwoyonnda", true)]
+        let proxy = RecordingProxy()
+        let displayed = DisplayedTextManager(isLiveConversionEnabled: true, isMarkedTextEnabled: true)
+        displayed.setTextDocumentProxy(.mainProxy(proxy))
+        let live = LiveConversionManager(enabled: true)
+        var autoEnglish = HaniWordAutoEnglish()
+        var composing = ComposingText()
+        var front: HaniWordLiveStaging.RefinedFront?
+        var lines: [String] = []
+        func show(_ input: ComposingText, _ results: [Candidate], refine: Bool) -> String {
+            var text: String?
+            if !refine, let front, HaniWordCandidates.katakana(input.convertTarget).hasPrefix(front.reading),
+               HaniWordCandidates.katakana(input.convertTarget).count > front.reading.count, HaniWordAutoEnglish.pendingRomanTail(of: input).isEmpty {
+                var anchored = input
+                anchored.prefixComplete(composingCount: .surfaceCount(front.reading.count - front.anchorReadingCount))
+                let anchoredResults = converter.requestCandidates(anchored, options: dictionaryOptions).mainResults
+                if let best = HaniWordCandidates.firstExactReading(anchoredResults, reading: anchored.convertTarget),
+                   let rest = HaniWordLiveStaging.rest(of: best, anchorReadingCount: front.anchorReadingCount) {
+                    text = live.setDraft(HaniWordLiveStaging.composite(front: front, rest: rest, inputCount: input.input.count), convertTarget: input.convertTarget, firstClauseCandidates: [])
+                }
+            }
+            let shown = text ?? live.updateWithNewResults(input, results, firstClauseResults: [], convertTargetCursorPosition: input.convertTargetCursorPosition, convertTarget: input.convertTarget)
+            if refine {
+                front = live.lastUsedCandidate.flatMap(HaniWordLiveStaging.front(of:))
+            }
+            displayed.updateComposingText(composingText: composing, newLiveConversionText: shown)
+            return shown
+        }
+        for (keys, pause) in plan {
+            for key in keys {
+                autoEnglish.willInput(String(key), inputStyle: .roman2kana, composingText: composing, textBefore: composing.isEmpty ? "" : nil)
+                composing.insertAtCursorPosition(String(key), inputStyle: .roman2kana)
+                autoEnglish.didInput(composingText: &composing)
+                let input = composing.prefixToCursorPosition()
+                var results = converter.requestCandidates(input, options: dictionaryOptions).mainResults
+                if HaniWordAutoEnglish.pendingRomanTail(of: input).isEmpty {
+                    HaniWordCandidates.preferExactReading(&results, reading: input.convertTarget)
+                }
+                lines.append(show(input, results, refine: false))
+            }
+            if pause {
+                let input = composing.prefixToCursorPosition()
+                var results = converter.requestCandidates(input, options: aiOptions).mainResults
+                HaniWordCandidates.preferExactReading(&results, reading: input.convertTarget)
+                let refined = show(input, results, refine: true)
+                lines.append("［清書 \(refined) 前のほう=\(front?.text ?? "-")］")
+            }
+        }
+        print("HANIWORD_STAGE kinounoyorunihonnwoyonnda: " + lines.joined(separator: " → "))
+        // 清書したあと打った字は、前のほう (清書の字) を残す
+        let afterFirstRefine = lines.drop { !$0.hasPrefix("［清書") }.dropFirst()
+        if let firstFront = lines.first(where: { $0.hasPrefix("［清書") }).flatMap({ $0.components(separatedBy: "前のほう=").last?.dropLast() }).map(String.init), firstFront != "-" {
+            for shown in afterFirstRefine.prefix(while: { !$0.hasPrefix("［清書") }) {
+                XCTAssertTrue(shown.hasPrefix(firstFront), "清書した前のほう \(firstFront) が残っていない: \(shown)")
+            }
+        }
+        // 短い入力 (うつので = 4 字) の次候補: 辞書の 1 番目のまま、AI の 1 番目を 2 番目に
+        var short = ComposingText()
+        short.insertAtCursorPosition("utunode", inputStyle: .roman2kana)
+        var dictionary = converter.requestCandidates(short, options: dictionaryOptions).mainResults
+        HaniWordCandidates.preferExactReading(&dictionary, reading: short.convertTarget)
+        let ai = converter.requestCandidates(short, options: aiOptions).mainResults
+        let mixed = HaniWordLiveStaging.mixAIBesideDictionary(dictionary, ai: HaniWordCandidates.firstExactReading(ai, reading: short.convertTarget))
+        print("HANIWORD_STAGE short utunode: dictionary=\(dictionary.prefix(3).map(\.text)) ai=\(ai.prefix(3).map(\.text)) mixed=\(mixed.prefix(3).map(\.text))")
+        XCTAssertEqual(mixed.first?.text, dictionary.first?.text)
+        converter.stopComposition()
+    }
+
+    /// 12-03 の報告「普通に打つので」(訓令式 hutuuniutunode) の うつ が ウツボ になる。どの段で出るかを、Zenzai オン・オフと、
+    /// 読みがちょうど同じ候補を選ぶ直しのあり・なしで記録する (HANIWORD_LIVE の行)。直しありでは、ライブ変換の表示・候補欄の 1 番目・Enter の字に
+    /// 打っていない読み (ウツボ) が出ないこと
+    func testReadingMismatchInLiveConversion() throws {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let zenz = Self.zenzWeight
+        print("HANIWORD_LIVE zenz weight: \(zenz?.path ?? "(なし。Zenzai オンの記録は飛ばす)")")
+        var failures: [String] = []
+        for zenzOn in [false, true] where !zenzOn || zenz != nil {
+            for exact in [false, true] {
+                LiveConversionManager.prefersExactReading = exact
+                for keys in ["hutuuniutunode", "utunode", "hutuuniutu", "kyouhaiitenkidesune", "watasihagakuseidesu", "kinounoyorunihonnwoyonnda"] {
+                    let steps = self.record(keys, english: true, converter: converter, zenz: zenzOn ? zenz : nil)
+                    let line = steps.map { $0.marked == $0.target ? $0.marked : "\($0.marked)〈\($0.target)〉" }.joined(separator: " → ")
+                    print("HANIWORD_LIVE zenz=\(zenzOn ? 1 : 0) exact=\(exact ? 1 : 0) \(keys): \(line)")
+                    print("HANIWORD_LIVE zenz=\(zenzOn ? 1 : 0) exact=\(exact ? 1 : 0) \(keys) candidates: \(self.lastCandidates) enter: \(self.lastEnterText ?? "-") status: \(converter.zenzStatus)")
+                    if exact, let last = steps.last {
+                        let reading = HaniWordCandidates.katakana(last.target)
+                        if keys.hasPrefix("hutuuniutu") && steps.contains(where: { $0.marked.contains("ウツボ") }) {
+                            failures.append("zenz=\(zenzOn) \(keys): ライブ変換に ウツボ")
+                        }
+                        if let first = self.lastCandidates.first, !first.hasSuffix("(\(reading))") {
+                            failures.append("zenz=\(zenzOn) \(keys): 候補の 1 番目の読みが違う \(first)")
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertTrue(failures.isEmpty, failures.joined(separator: "\n"))
     }
 
     func testRecordMarkedText() {
