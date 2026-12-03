@@ -139,6 +139,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				KeyboardActionManager.swift,
+				"KeyboardActionManager+Relay.swift",
 				"KeyboardActionManager+Reporting.swift",
 				KeyboardViewController.swift,
 			);

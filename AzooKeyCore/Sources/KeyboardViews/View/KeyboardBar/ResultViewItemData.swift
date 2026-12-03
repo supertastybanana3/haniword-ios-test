@@ -69,6 +69,11 @@ public struct ResultModel {
         }
     }
 
+    /// HaniWord: 変換の候補があるか (中継の Space・↑↓ を、画面の 次候補 キーと同じに分けるのに使う)
+    public var hasResults: Bool {
+        !self.results.isEmpty
+    }
+
     public var hasSupplementaryCandidates: Bool {
         !supplementaryCandidates.isEmpty
     }

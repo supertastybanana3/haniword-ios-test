@@ -209,6 +209,18 @@ public final class VariableStates: ObservableObject {
     @Published public var reportSuggestionState: ReportSuggestionState?
     @Published public var reportDetailState: ReportDetailState?
 
+    /// HaniWord: 外の機器 (PC など) からキーを受ける「中継」の印。候補欄の左に小さく出す (nil なら出さない)
+    public struct RelayBadge: Equatable, Sendable {
+        public var text: String
+        /// つながっている (強い色で出す)
+        public var active: Bool
+        public init(text: String, active: Bool) {
+            self.text = text
+            self.active = active
+        }
+    }
+    @Published public var relayBadge: RelayBadge?
+
     public func setSurroundingText(leftSide: String, center: String, rightSide: String) {
         self.surroundingText.leftSideText = leftSide
         self.surroundingText.centerText = center

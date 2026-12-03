@@ -9,6 +9,7 @@
 import AzooKeyUtils
 import Combine
 import Contacts
+import HaniWordRelay
 import KanaKanjiConverterModule
 import KeyboardViews
 import SwiftUI
@@ -301,6 +302,8 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         self.updateStates()
+        // HaniWord: キーボードが見えている間だけ、外の機器からのキーを受ける
+        self.startRelay()
 
         // iOS 26より前は、元のFloating Keyboardの処理を使っています。
         if #available(iOS 26, *) {
@@ -442,6 +445,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         debug("KeyboardViewController.viewWillDisappear: キーボードが閉じられます")
+        self.stopRelay()
         KeyboardViewController.action.closeKeyboard()
         KeyboardViewController.variableStates.closeKeyboard()
         KeyboardViewController.loadedInstanceCount -= 1
@@ -557,6 +561,73 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardViewController.variableStates.clipboardHistoryManager.checkUpdate()
         KeyboardViewController.variableStates.setUIReturnKeyType(type: self.textDocumentProxy.returnKeyType ?? .default)
         KeyboardViewController.variableStates.setTextContentType(self.textDocumentProxy.textContentType)
+    }
+
+    // MARK: HaniWord: 中継 (外の機器で受けたキーを、ネットワークで受けて打つ)
+
+    /// 今開いている受け口。キーボードの見え隠れのたびに作り直す
+    private static var relayServer: HaniWordRelayServer?
+    /// 受け口を開いた画面 (別の画面が先に出てから前の画面が隠れても、前の画面の stop で閉じないように)
+    private static var relayOwner: ObjectIdentifier?
+    /// 何回目に開いた受け口か (閉じた受け口からあとで届いた知らせを捨てる)
+    private static var relayGeneration = 0
+
+    private func startRelay() {
+        Self.relayServer?.stop()
+        Self.relayServer = nil
+        Self.relayOwner = ObjectIdentifier(self)
+        Self.relayGeneration += 1
+        let generation = Self.relayGeneration
+        // ネットワークを使うのでフルアクセスが要る (無いと拡張の外へつなげない)
+        guard self.hasFullAccess else {
+            NSLog("HANIWORD_RELAY not started: full access is off")
+            Self.variableStates.relayBadge = VariableStates.RelayBadge(text: "中継: フルアクセスなし", active: false)
+            return
+        }
+        let code = HaniWordRelayServer.pairingCode(in: UserDefaults.standard)
+        let server = HaniWordRelayServer(pairingCode: code) { event in
+            // 裏の糸から届く。主の糸で、届いた順に処理する
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    KeyboardViewController.handleRelayEvent(event, generation: generation)
+                }
+            }
+        }
+        Self.relayServer = server
+        server.start()
+    }
+
+    private func stopRelay() {
+        guard Self.relayOwner == ObjectIdentifier(self) else {
+            return
+        }
+        Self.relayServer?.stop()
+        Self.relayServer = nil
+        Self.relayOwner = nil
+        Self.relayGeneration += 1
+        Self.variableStates.relayBadge = nil
+    }
+
+    @MainActor private static func handleRelayEvent(_ event: HaniWordRelayServer.Event, generation: Int) {
+        guard generation == Self.relayGeneration else {
+            return
+        }
+        switch event {
+        case .command(let command):
+            Self.action.handleRelayCommand(command, variableStates: Self.variableStates)
+        case .state(let state):
+            typealias Badge = VariableStates.RelayBadge
+            let badge: Badge
+            switch state {
+            case .listening: badge = Badge(text: "中継待ち", active: false)
+            case .pairing(let code): badge = Badge(text: "中継 番号 \(code)", active: false)
+            case .connected: badge = Badge(text: "中継", active: true)
+            case .failed: badge = Badge(text: "中継 ×", active: false)
+            // 受け口が自分で閉じたとき (番号の間違いが多いなど) は、前の印 (×) を残す。キーボードが隠れたときは stopRelay で消す
+            case .stopped: return
+            }
+            Self.variableStates.relayBadge = badge
+        }
     }
 
     /// Reference: https://stackoverflow.com/questions/79077018/unable-to-open-main-app-from-action-extension-in-ios-18-previously-working-met

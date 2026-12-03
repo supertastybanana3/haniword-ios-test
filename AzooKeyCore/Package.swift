@@ -31,8 +31,8 @@ let package = Package(
         ),
         .library(
             name: "KeyboardExtensionUtils",
-            // HaniWord: 英字の打ち分け (HaniWordEnglish) もキーボードの拡張にだけ入れる
-            targets: ["KeyboardExtensionUtils", "HaniWordEnglish"]
+            // HaniWord: 英字の打ち分け (HaniWordEnglish)・外の機器からキーを受ける中継 (HaniWordRelay) もキーボードの拡張にだけ入れる
+            targets: ["KeyboardExtensionUtils", "HaniWordEnglish", "HaniWordRelay"]
         ),
         .library(
             name: "CustardKit",
@@ -128,6 +128,19 @@ let package = Package(
                 "KeyboardExtensionUtils",
                 .product(name: "SwiftUtils", package: "AzooKeyKanaKanjiConverter"),
                 .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"),
+            ],
+            swiftSettings: swiftSettings
+        ),
+        // HaniWord: 外の機器 (PC など) で受けたキーを、ネットワークでキーボードの拡張に届ける中継の受け口
+        .target(
+            name: "HaniWordRelay",
+            dependencies: [],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "HaniWordRelayTests",
+            dependencies: [
+                "HaniWordRelay",
             ],
             swiftSettings: swiftSettings
         ),

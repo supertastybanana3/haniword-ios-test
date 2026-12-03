@@ -11,6 +11,10 @@ on:
         description: "IPA を作らず、英字の打ち分けの入口 (HaniWordEnglishTests) を iPad のシミュレーターで試す"
         type: boolean
         default: false
+      relay_tests:
+        description: "IPA を作らず、中継の受け口 (HaniWordRelayTests) を iPad のシミュレーターで試し、Mac の上の Python の中継からつなぐ"
+        type: boolean
+        default: false
       snapshot_runner:
         description: "job の runner（macOS arm64 が混んでいるときは macos-15-intel）。IPA を作るときも使う"
         type: string
@@ -19,7 +23,7 @@ on:
 
 jobs:
   build:
-    if: ${{ !inputs.snapshots && !inputs.english_tests }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.relay_tests }}
     runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
     timeout-minutes: 60
     steps:
@@ -84,7 +88,7 @@ jobs:
 
   # HaniWord: 英字の打ち分けの Rust の試験 (Windows 版の試験のうち Windows の API に関わらないもの) と、本物の表での打ち分けの例
   rust_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.relay_tests }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -195,6 +199,77 @@ jobs:
         with:
           name: english_tests_log
           path: english_tests.log
+          if-no-files-found: warn
+
+  # HaniWord: 中継の受け口 (Swift、シミュレーターの中) に、PC の側の中継 (tools/relay/haniword_relay.py、Mac の上) からつないでキーを送る。
+  # シミュレーターは Mac とネットワークを共にするので、127.0.0.1:47890 でつながる
+  relay_sim_tests:
+    if: ${{ inputs.relay_tests }}
+    runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.3"
+
+      # パッケージを読むのに要る (HaniWordEnglishFFI の xcframework)
+      - name: Build HaniWordEnglish (Rust, iOS simulator)
+        run: HaniWordEnglish/scripts/build_xcframework.sh simulator
+
+      - name: Pick an iPad simulator
+        timeout-minutes: 5
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          candidates = [(runtime, d) for runtime, items in devices.items() if "iOS" in runtime for d in items if "iPad" in d["name"]]
+          def score(item):
+              runtime, d = item
+              return (runtime, "11-inch" in d["name"] and "Pro" in d["name"], "Pro" in d["name"])
+          candidates.sort(key=score)
+          print(candidates[-1][1]["udid"])
+          print(candidates[-1][0], candidates[-1][1]["name"], file=sys.stderr)
+          ')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Relay tests on the simulator, with the Python relay from the Mac
+        timeout-minutes: 60
+        working-directory: AzooKeyCore
+        run: |
+          set +e
+          TEST_RUNNER_HANIWORD_RELAY_EXTERNAL=1 xcodebuild test -scheme AzooKeyCore-Package \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -only-testing:HaniWordRelayTests \
+            CODE_SIGNING_ALLOWED=NO > ../relay_tests.log 2>&1 &
+          XPID=$!
+          # 組み立ての間は断られるので、受け口が立つまで待ってつなぐ。xcodebuild が先に終わったら (組み立ての失敗など) 待つのをやめる
+          python3 ../tools/relay/haniword_relay.py --selftest --host 127.0.0.1 --port 47890 --code 246810 --wait 2400 > ../relay_client.log 2>&1 &
+          CPID=$!
+          while kill -0 $CPID 2>/dev/null; do
+            if ! kill -0 $XPID 2>/dev/null; then echo "xcodebuild ended before the relay client"; kill $CPID; break; fi
+            sleep 5
+          done
+          wait $CPID
+          client=$?
+          wait $XPID
+          status=$?
+          echo "--- python relay (client) ---"; cat ../relay_client.log
+          echo "--- xcodebuild ---"
+          grep -E "error:|Test Case|HANIWORD_RELAY|\*\* TEST" ../relay_tests.log | head -200
+          echo "client=$client xcodebuild=$status"
+          [ "$client" = 0 ] && [ "$status" = 0 ]
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relay_tests_log
+          path: |
+            relay_tests.log
+            relay_client.log
           if-no-files-found: warn
 
   snapshot:

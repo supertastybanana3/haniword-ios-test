@@ -82,7 +82,13 @@ struct KeyboardBarView<Extension: ApplicationSpecificKeyboardViewExtension>: Vie
                 EmojiTabResultBar<Extension>()
                     .frame(height: barHeight)
             default:
-                ResultBar<Extension>(isResultViewExpanded: $isResultViewExpanded)
+                HStack(spacing: 0) {
+                    // HaniWord: 中継 (外の機器からキーを受ける) の印
+                    if let relayBadge = variableStates.relayBadge {
+                        RelayBadgeView(badge: relayBadge)
+                    }
+                    ResultBar<Extension>(isResultViewExpanded: $isResultViewExpanded)
+                }
             }
         }
     }
@@ -101,6 +107,28 @@ struct KeyboardBarView<Extension: ApplicationSpecificKeyboardViewExtension>: Vie
                 variableStates.barState = .none
             }
         }
+    }
+}
+
+/// HaniWord: 中継の印 (候補欄の左に小さく。つながっている間は強い色)
+private struct RelayBadgeView: View {
+    var badge: VariableStates.RelayBadge
+
+    var body: some View {
+        let color: Color = badge.active ? .accentColor : .secondary
+        Text(badge.text)
+            .font(.system(size: 12, weight: .semibold))
+            .lineLimit(1)
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay {
+                Capsule().stroke(color, lineWidth: 1)
+            }
+            .fixedSize()
+            .padding(.leading, 8)
+            .padding(.trailing, 4)
+            .accessibilityIdentifier("haniword-relay-badge")
     }
 }
 
