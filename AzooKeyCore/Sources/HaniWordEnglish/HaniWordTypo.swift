@@ -140,6 +140,8 @@ public struct HaniWordTypoAlternative: Sendable, Equatable {
         case swap
         /// 同じ段 (a・i・u・e・o) の続く 2 つのかなの、頭の字 (k・sh など) を入れ替える (1 字とばし)
         case headSwap
+        /// 読めずに残った字のすぐ後ろに、かなを閉じる字 (a・i・u・e・o) を 1 つ足す (1 打抜けた打ち方)
+        case insertion
     }
 }
 
@@ -180,6 +182,12 @@ public enum HaniWordTypo {
     public static let sameHandPenalty = -1.0
     /// 置き換えの数の外で比べる入れ替えの型の数
     public static let maxSwapExtras = 2
+    /// 1 字足す型の重さ (隣のキーの真ん中を押したときの置き換えと同じくらい)
+    public static let insertionWeight = -5.6
+    /// 1 字足す型は、足す字の違う替え方どうしの変換の点の差がこれ以上のときだけ使う (どの字を足すかが確かなときだけ)
+    public static let insertionMargin = 2.0
+    /// 比べる数の上限 (置き換え・入れ替え・1 字足す型を合わせて)
+    public static let maxTotalAlternatives = 8
 
     /// 標準の指の割り当て (手, 指)。左手は 0、右手は 1。指は小指 0・薬指 1・中指 2・人差し指 3
     static func finger(_ c: Character) -> (hand: Int, finger: Int)? {
@@ -272,9 +280,45 @@ public enum HaniWordTypo {
     /// 締め切りを過ぎても変換して比べる替えた列の数 (読めない並びが減る替え方が 2 つ並んだときに、片方だけで終えないため)
     public static let minimumEvaluations = 2
 
+    /// 読めずに残った字のすぐ後ろに a・i・u・e・o を 1 つ足して、列の全部が読めるようになる替え方。
+    /// 足すのは英小文字のうち a・i・u・e・o・n でない字の後ろで、列の最後の字 (打ちかけ) と、っ (同じ字の重ね)・tch の t の後ろには足さない。
+    /// insertable は、その位置の字の後ろに足してよいか (英字の打ち分けで英字に決まった所は false)。無ければどこでも
+    static func insertions(_ characters: [Character], insertable: [Bool]?) -> [HaniWordTypoAlternative] {
+        let typed = String(characters)
+        let originalLeftover = Self.leftoverLatinCount(typed)
+        guard originalLeftover > 0, characters.count >= 2 else {
+            return []
+        }
+        var result: [HaniWordTypoAlternative] = []
+        for index in 0 ..< characters.count - 1 {
+            let c = characters[index]
+            let next = characters[index + 1]
+            guard c.isASCII, c.isLetter, c.isLowercase, !Self.isKanaClose(c), c != "n", next != c,
+                  insertable.map({ index < $0.count && $0[index] }) ?? true else {
+                continue
+            }
+            if c == "t", index + 2 < characters.count, next == "c", characters[index + 2] == "h" {
+                continue
+            }
+            for v in ["a", "i", "u", "e", "o"] as [Character] {
+                var replaced = characters
+                replaced.insert(v, at: index + 1)
+                let text = String(replaced)
+                // 1 つ足して列の全部が読めるときだけ (読めない所が 2 か所以上ある・足しても残る並びは、略語や名前とみて足さない)
+                guard Self.leftoverLatinCount(text) == 0 else {
+                    continue
+                }
+                result.append(HaniWordTypoAlternative(typed: text, index: index + 1, from: c, to: v, spatial: Self.insertionWeight, readableGain: originalLeftover, kind: .insertion))
+            }
+        }
+        return result
+    }
+
     /// 打った列 typed (touches は打鍵ごとの触れた位置。数が合わなければ位置なし) の 1 字を隣のキーに替えた列を、
-    /// 読めない並びが減るもの、空間の点の高いものの順に最大 limit 個
-    public static func alternatives(typed: String, touches: [HaniWordTouchPoint?], model: HaniWordSpatialModel, limit: Int = maxAlternatives) -> [HaniWordTypoAlternative] {
+    /// 読めない並びが減るもの、空間の点の高いものの順に最大 limit 個。
+    /// insertion が true なら、読めずに残った字の後ろに 1 字足す替え方も足す (insertable はその位置に足してよいか)
+    public static func alternatives(typed: String, touches: [HaniWordTouchPoint?], model: HaniWordSpatialModel, limit: Int = maxAlternatives,
+                                    insertion: Bool = false, insertable: [Bool]? = nil) -> [HaniWordTypoAlternative] {
         let characters = Array(typed)
         guard !characters.isEmpty else {
             return []
@@ -365,7 +409,15 @@ public enum HaniWordTypo {
         let count = rareFixes > 0 ? max(limit, min(Self.maxAlternativesWithRare, rareFixes + 1)) : limit
         // 入れ替えの型は、読めない並びを増やさない物を 2 つまで、置き換えの数の外でも比べる (触れた位置の点が無いので、置き換えに押し出されないように)
         let swaps = result.dropFirst(count).filter { $0.kind != .substitution && $0.readableGain >= 0 }.prefix(Self.maxSwapExtras)
-        return Array(result.prefix(count)) + swaps
+        let chosen = Array(result.prefix(count)) + swaps
+        // 1 字足す型 (読めない並びがあり、1 つ足すと全部読めるとき)。英字が残る候補は使わないので、ほかの型も全部読める物だけにして、合わせて 8 つまで。
+        // ほかの型を先に比べ、1 字足す型は足す字の違う物をまとめて後ろに (どの字を足すかを比べて確かめるため)
+        let added = insertion ? Array(Self.insertions(characters, insertable: insertable).filter { seen.insert($0.typed).inserted }.prefix(5)) : []
+        guard !added.isEmpty else {
+            return chosen
+        }
+        let readable = chosen.filter { $0.readableGain == originalLeftover }
+        return Array(readable.prefix(Self.maxTotalAlternatives - added.count)) + added
     }
 
     /// alternatives を convert (打った列を辞書だけで変換した 1 番目の候補) で比べ、元の列 original より十分よい 1 つ。無ければ nil。
@@ -376,8 +428,15 @@ public enum HaniWordTypo {
             return nil
         }
         var best: HaniWordTypoChoice?
+        // 1 字足す型: 比べ終えた物の変換の点 (1 つでも比べずに終えたら使わない)
+        var insertionValues: [Double] = []
+        var insertionBest: HaniWordTypoChoice?
+        var insertionsComplete = true
         for (order, alternative) in alternatives.enumerated() {
             if let deadline, order >= Self.minimumEvaluations, Date() > deadline {
+                if alternatives[order...].contains(where: { $0.kind == .insertion }) {
+                    insertionsComplete = false
+                }
                 break
             }
             guard let candidate = convert(alternative.typed), candidate.text != base.text else {
@@ -393,12 +452,28 @@ public enum HaniWordTypo {
             }
             let conversionGain = Double(candidate.value) - Double(base.value)
             let gain = conversionGain + alternative.spatial
+            if alternative.kind == .insertion {
+                insertionValues.append(Double(candidate.value))
+                if insertionBest.map({ gain > $0.gain }) ?? true {
+                    insertionBest = HaniWordTypoChoice(alternative: alternative, candidate: candidate, gain: gain, conversionGain: conversionGain)
+                }
+                continue
+            }
             let needed = alternative.readableGain > 0 ? Self.readableThreshold : Self.threshold
             guard gain >= needed else {
                 continue
             }
             if best.map({ gain > $0.gain }) ?? true {
                 best = HaniWordTypoChoice(alternative: alternative, candidate: candidate, gain: gain, conversionGain: conversionGain)
+            }
+        }
+        // 1 字足す型は、足す字の違う替え方の中で変換の点が 2 番目より insertionMargin 以上よく、閾値を越えたときだけ
+        if insertionsComplete, let candidate = insertionBest {
+            let sorted = insertionValues.sorted(by: >)
+            let margin = sorted.count >= 2 ? sorted[0] - sorted[1] : .infinity
+            let needed = candidate.alternative.readableGain > 0 ? Self.readableThreshold : Self.threshold
+            if margin >= Self.insertionMargin, candidate.gain >= needed, best.map({ candidate.gain > $0.gain }) ?? true {
+                best = candidate
             }
         }
         return best

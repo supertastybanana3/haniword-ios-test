@@ -183,6 +183,84 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertTrue(mismatches.isEmpty, mismatches.joined(separator: "\n"))
     }
 
+    /// 1 打抜けた打ち方: 読めずに残った字の後ろに 1 字足して全部読める替え方だけ。読める列・最後の字・足してはいけない所には足さない
+    func testInsertionAlternatives() {
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        let added = HaniWordTypo.alternatives(typed: "hnabitaikai", touches: [], model: model, insertion: true).filter { $0.kind == .insertion }
+        XCTAssertEqual(added.map(\.typed), ["hanabitaikai", "hinabitaikai", "hunabitaikai", "henabitaikai", "honabitaikai"])
+        XCTAssertTrue(added.allSatisfy { $0.index == 1 && $0.readableGain == 1 })
+        // 切っていれば足さない・読める列には足さない
+        XCTAssertTrue(HaniWordTypo.alternatives(typed: "hnabitaikai", touches: [], model: model).allSatisfy { $0.kind != .insertion })
+        XCTAssertTrue(HaniWordTypo.alternatives(typed: "hanabitaikai", touches: [], model: model, insertion: true).allSatisfy { $0.kind != .insertion })
+        // 足してはいけない所 (英字に決まった字) の後ろには足さない
+        let masked = [false] + Array(repeating: true, count: 10)
+        XCTAssertTrue(HaniWordTypo.alternatives(typed: "hnabitaikai", touches: [], model: model, insertion: true, insertable: masked).allSatisfy { $0.kind != .insertion })
+        // 読めない所が 2 か所 (1 つ足しても残る)・最後の字 (打ちかけ) には足さない
+        XCTAssertTrue(HaniWordTypo.alternatives(typed: "hnabtaikai", touches: [], model: model, insertion: true).allSatisfy { $0.kind != .insertion })
+        XCTAssertTrue(HaniWordTypo.alternatives(typed: "renkonk", touches: [], model: model, insertion: true).allSatisfy { $0.kind != .insertion })
+        // 比べる数は合わせて 8 つまで
+        XCTAssertLessThanOrEqual(HaniWordTypo.alternatives(typed: "hnabitaikai", touches: [], model: model, insertion: true).count, HaniWordTypo.maxTotalAlternatives)
+    }
+
+    /// 1 打抜けた打ち方を辞書で比べる: 自作の語と句 (正しい打ち方から a・i・u・e・o を 1 つ抜いて読めない並びになる形を全部)。
+    /// どの字を足すかが確かなときだけ混ぜ、違う語に直すことは無い。正しく打った列では替え方が増えない
+    func testInsertionWithConverter() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let options = Self.options()
+        func convert(_ keys: String) -> Candidate? {
+            let composing = HaniWordTypo.composing(keys)
+            let results = converter.requestCandidates(composing, options: options).mainResults
+            return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        let words: [(String, String)] = [
+            ("yuubinkyoku", "ユウビンキョク"), ("ninjin", "ニンジン"), ("reizouko", "レイゾウコ"), ("kabocha", "カボチャ"), ("dokodemo", "ドコデモ"),
+            ("renkonnonimono", "レンコンノニモノ"), ("hanabitaikai", "ハナビタイカイ"), ("kamakirinotamago", "カマキリノタマゴ"), ("yasainosarada", "ヤサイノサラダ"),
+            ("reizoukonoue", "レイゾウコノウエ"), ("hikoukigumo", "ヒコウキグモ"), ("yuubinkyokumade", "ユウビンキョクマデ"), ("hotarugari", "ホタルガリ"),
+            ("momijigari", "モミジガリ"), ("kagamibiraki", "カガミビラキ"), ("tamagoyaki", "タマゴヤキ"), ("kemurinomukou", "ケムリノムコウ"),
+            ("mikanbatake", "ミカンバタケ"), ("tenkiyohou", "テンキヨホウ"), ("sakanaya", "サカナヤ"), ("kurumaisu", "クルマイス"),
+        ]
+        var fixed = 0
+        var wrong: [String] = []
+        var none = 0
+        var total = 0
+        var changedCorrect: [String] = []
+        for (word, reading) in words {
+            // 正しく打った列: 1 字足す替え方は出ず、選ぶ物も前と同じ
+            let plain = HaniWordTypo.alternatives(typed: word, touches: [], model: model)
+            let withInsertion = HaniWordTypo.alternatives(typed: word, touches: [], model: model, insertion: true)
+            if plain.map(\.typed) != withInsertion.map(\.typed) {
+                changedCorrect.append(word)
+            }
+            let characters = Array(word)
+            for k in 1 ..< characters.count where "aiueo".contains(characters[k]) && !"aiueon".contains(characters[k - 1]) {
+                var dropped = characters
+                dropped.remove(at: k)
+                let typed = String(dropped)
+                guard HaniWordTypo.leftoverLatinCount(typed) > 0 else {
+                    continue
+                }
+                total += 1
+                let alternatives = HaniWordTypo.alternatives(typed: typed, touches: [], model: model, insertion: true)
+                let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, convert: convert)
+                let values = alternatives.filter { $0.kind == .insertion }.map { a in "\(a.to):\(convert(a.typed).map { String(format: "%.1f", Double($0.value)) } ?? "-")" }
+                let got = choice.map { HaniWordCandidates.reading(of: $0.candidate) }
+                print("HANIWORD_TYPO_INS \(typed) base=\(convert(typed).map { "\($0.text)(\(String(format: "%.1f", Double($0.value))))" } ?? "-") ins=\(values) -> \(choice.map { "\($0.alternative.typed) \($0.candidate.text) \($0.alternative.kind) gain=\(String(format: "%.1f", $0.gain))" } ?? "nil")")
+                if got == reading {
+                    fixed += 1
+                } else if let got {
+                    wrong.append("\(typed): \(got)")
+                } else {
+                    none += 1
+                }
+            }
+        }
+        print("HANIWORD_TYPO_INS_SUMMARY total=\(total) fixed=\(fixed) wrong=\(wrong.count) none=\(none)")
+        XCTAssertTrue(changedCorrect.isEmpty, "\(changedCorrect)")
+        XCTAssertTrue(wrong.isEmpty, wrong.joined(separator: "\n"))
+        XCTAssertGreaterThan(fixed, 0)
+    }
+
     func testMergeKeepsFirstCandidate() {
         func candidate(_ text: String) -> Candidate {
             Candidate(text: text, value: -10, composingCount: .inputCount(4), lastMid: MIDData.一般.mid, data: [DicdataElement(word: text, ruby: "", cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -10)])

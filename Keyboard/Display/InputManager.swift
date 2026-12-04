@@ -1791,7 +1791,18 @@ extension InputManager {
         let bias = Self.touchAdaptationEnabled ? self.loadTouchAdaptation().bias(landscape: self.typoLandscape) : [:]
         let model = HaniWordSpatialModel.standard(landscape: self.typoLandscape, bias: bias)
         let touches = self.typoTouches.count == typed.count ? self.typoTouches : []
-        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model)
+        // 1 打抜けた打ち方の替え方: 英字の打ち分けで英字に決まった字の後ろには足さない (入力中の字と打った列が 1 字ずつ合わなければ、英字があるときは足さない)
+        let input = self.composingText.input
+        let insertable: [Bool]? = input.count == typed.count
+            ? input.map { element in
+                guard case let .character(c) = element.piece else {
+                    return false
+                }
+                return !(element.inputStyle == .direct && c.isASCII && c.isLetter)
+            }
+            : nil
+        let insertion = !self.modeKActive && (insertable != nil || !self.autoEnglish.englishActive)
+        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable)
         guard !alternatives.isEmpty else {
             return
         }
