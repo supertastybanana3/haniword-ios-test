@@ -11,6 +11,9 @@ import CoreText
 import CustardKit
 import FoundationModels
 import HaniWordDomains
+import os
+import HaniWordAltInput
+import HaniWordAltInputCore
 import HaniWordEnglish
 import HaniWordLearning
 import KanaKanjiConverterModuleWithDefaultDictionary
@@ -70,6 +73,11 @@ final class InputManager {
     private var touchAdaptationUnsaved = 0
     /// 候補欄で「直」の印を付ける候補 (打ち間違いの候補)
     nonisolated(unsafe) static var typoMarkedCandidates: [Candidate] = []
+    /// HaniWord: 1 段目の左のキーで選ぶ入力の道 (中身は HaniWordAltInput。中身の無い組み立てでは作る物が無い)
+    private var altInputHandler: (any AltInputHandler)?
+    private var altInputMade = false
+    /// OS のユーザ辞書・連絡先の語 (入力の道に渡す)
+    private var altInputDynamicWords: [DicdataElement] = []
     /// HaniWord: 変換器に渡した分野辞書の名前 (本体アプリの設定の「分野辞書」から作ったもの。替わったときだけ渡し直す)
     private var appliedDomainIdentifiers: [String]?
 
@@ -174,7 +182,7 @@ final class InputManager {
 
     private static let memoryDirectoryURL = (try? FileManager.default.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false)) ?? sharedContainerURL
     private static let sharedContainerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedStore.appGroupKey)!
-    private static let zenzSmallWeightURL = Bundle.main.bundleURL.appendingPathComponent("zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
+    static let zenzSmallWeightURL = Bundle.main.bundleURL.appendingPathComponent("zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
     private static let zenzXsmallWeightURL = Bundle.main.bundleURL.appendingPathComponent("zenz-v3.2-xsmall-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
 
     /// HaniWord: キーボードを出したときに、AI の変換がオンなら zenz の重みを裏のスレッドで読み始める (Windows 版の zenz_preload と同じ考え)。
@@ -475,6 +483,7 @@ final class InputManager {
     /// HaniWord: 確定した候補を学習に書く。学習の守り (Windows 版の変換サーバーの learn_segments・learnOne と同じ決まり) を通らなければ書かない:
     /// パスワードらしい形・利用者が登録した語を含む候補・記号だけの読みは覚えない。記号だけの語と数字の書き方は 3 回選んで覚える。表を読み終える前は覚えない
     @MainActor private func updateLearningData(_ candidate: Candidate) {
+        self.altInputHandler?.noteCommitted(candidate)
         if HaniWordLearningGuard.admit(candidate) {
             self.kanaKanjiConverter.updateLearningData(candidate)
         } else {
@@ -563,6 +572,7 @@ final class InputManager {
     @MainActor func stopComposition() {
         self.resetLiveStaging()
         self.resetTypoCandidate()
+        self.resetModeK()
         self.composingText.stopComposition()
         self.displayedTextManager.stopComposition()
         self.liveConversionManager.stopComposition()
@@ -606,8 +616,14 @@ final class InputManager {
         if self.composingText.isEmpty {
             return []
         }
+        // HaniWord: 1 段目の左のキーで選ぶ入力の道では、かたまりごとの候補の 1 番目 (選んだかたまりは選んだ表記) をつないで確定する。
+        // まだ変換していないかたまりがあれば、変換してから確定する
+        if self.modeKActive, shouldModifyDisplayedText, let handler = self.altInputHandler {
+            handler.enter()
+            return []
+        }
         var candidate: Candidate
-        if liveConversionEnabled, let _candidate = liveConversionManager.lastUsedCandidate {
+        if liveConversionEnabled, !self.modeKActive, let _candidate = liveConversionManager.lastUsedCandidate {
             candidate = _candidate
         } else {
             let composingText = self.composingText.prefixToCursorPosition()
@@ -770,6 +786,11 @@ final class InputManager {
             self.displayedTextManager.deleteBackward(count: 1)
             // 変換をリセットする
             self.stopComposition()
+            return
+        }
+        // HaniWord: 1 段目の左のキーで選ぶ入力の道では、打った字をそのまま消す
+        if self.modeKActive, convertTargetCount > 0, !self.composingText.isEmpty, let handler = self.altInputHandler {
+            handler.deleteBackward(count: convertTargetCount)
             return
         }
         // 条件
@@ -1080,7 +1101,8 @@ final class InputManager {
             self.displayedTextManager.moveCursor(count: count)
             return
         }
-        if self.liveConversionEnabled {
+        // HaniWord: 1 段目の左のキーで選ぶ入力の道では、入力中の並びの中を動かさずに確定する (区切りの字の並びと食い違わないように)
+        if self.liveConversionEnabled || self.modeKActive {
             _ = self.enter()
             return
         }
@@ -1140,6 +1162,7 @@ final class InputManager {
     @MainActor func importDynamicUserDictionary(_ userDictionary: [DicdataElement]) {
         // HaniWord: OS のユーザ辞書 (テキスト置換) と連絡先の名前は、利用者が登録した語 (Windows 版の単語登録の語と同じ印)
         self.kanaKanjiConverter.importDynamicUserDictionary(HaniWordLearningGuard.markingUserRegistered(userDictionary))
+        self.altInputDynamicWords = userDictionary
     }
 
     // Reference: https://teratail.com/questions/57039?link=qa_related_pc
@@ -1727,7 +1750,9 @@ extension InputManager {
         guard !alternatives.isEmpty else {
             return
         }
-        let options = self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false)
+        var options = self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false)
+        // 変換器の打ち間違いの直し (ぐら → くら など) は重ねない
+        options.typoCorrectionMode = .disabled
         let started = Date()
         // 調べる時間は 150ms まで (読みの近い替え方から順に調べ、過ぎたら残りはやめる)
         let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: started.addingTimeInterval(0.15)) { keys in
@@ -1737,7 +1762,7 @@ extension InputManager {
             return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
         }
         // 変換器の格子を今の入力に戻す (頭の文節だけを確定するときに、変換器が今の入力の格子を使う)
-        _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: options)
+        _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false))
         debug("HaniWord typo: \(alternatives.count) alternatives in \(Int(Date().timeIntervalSince(started) * 1000)) ms, chose \(choice != nil)")
         guard let choice else {
             return
@@ -1810,5 +1835,148 @@ extension InputManager {
         if let url = Self.touchAdaptationURL, FileManager.default.fileExists(atPath: url.path) {
             try? FileManager.default.removeItem(at: url)
         }
+    }
+}
+
+// MARK: - HaniWord: 1 段目の左のキーで選ぶ入力の道 (中身は HaniWordAltInput。ここは呼び出しと、中身に貸す口だけ)
+extension InputManager {
+    /// 入力の道 (はじめて使うときに作る。中身の無い組み立てでは nil)
+    @MainActor private var altInput: (any AltInputHandler)? {
+        if !self.altInputMade {
+            self.altInputMade = true
+            self.altInputHandler = HaniWordAltInputFactory.make(host: self)
+        }
+        return self.altInputHandler
+    }
+
+    @MainActor var modeKActive: Bool {
+        self.altInputHandler?.isActive ?? false
+    }
+
+    /// 入力の道を切り替える。使えないときは false
+    @MainActor func setModeK(_ on: Bool) -> Bool {
+        self.altInput?.setActive(on) ?? false
+    }
+
+    @MainActor func resetModeK() {
+        self.altInputHandler?.reset()
+    }
+
+    @MainActor func modeKAccepts(_ text: String) -> Bool {
+        self.altInputHandler?.accepts(text) ?? false
+    }
+
+    @MainActor func modeKInput(_ text: String) {
+        self.altInputHandler?.type(text)
+    }
+
+    @MainActor func modeKPunctuate(_ text: String, choice: String?) {
+        if let handler = self.altInputHandler {
+            handler.punctuate(text, choice: choice)
+        } else {
+            self.displayedTextManager.insertText(HaniWordAutoEnglish.keySymbolForm(text))
+        }
+    }
+
+    @MainActor func modeKHandleSpace() -> Bool {
+        self.altInputHandler?.space() ?? false
+    }
+
+    @MainActor func modeKIsHead(_ candidate: Candidate) -> Bool {
+        self.altInputHandler?.isHead(candidate) ?? false
+    }
+
+    /// 候補を選んで確定するとき。この道で入力中でなければ false
+    @MainActor func modeKSelect(_ candidate: Candidate) -> Bool {
+        self.altInputHandler?.select(candidate) ?? false
+    }
+}
+
+@MainActor extension InputManager: AltInputHost {
+    var altComposingText: ComposingText {
+        get { self.composingText }
+        set { self.composingText = newValue }
+    }
+
+    var altIsSelected: Bool {
+        self.isSelected
+    }
+
+    func altDeleteSelection() {
+        self.deleteSelection()
+    }
+
+    var altConverter: KanaKanjiConverter {
+        self.kanaKanjiConverter
+    }
+
+    func altRequestOptions(zenzai: Bool) -> ConvertRequestOptions {
+        self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: zenzai)
+    }
+
+    func altZenzaiUsable() -> Bool {
+        self.zenzaiUsable()
+    }
+
+    var altLeftText: String {
+        self.getSurroundingText().leftText
+    }
+
+    func altShow(liveText: String?) {
+        self.displayedTextManager.updateComposingText(composingText: self.composingText, newLiveConversionText: liveText)
+    }
+
+    func altShowCompleted(prefix: String) {
+        self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: prefix, isSelected: false)
+    }
+
+    func altInsert(_ text: String) {
+        self.displayedTextManager.insertText(text)
+    }
+
+    func altSetCandidates(_ candidates: [Candidate], selectFirst: Bool) {
+        guard let updateResult else {
+            return
+        }
+        updateResult { model in
+            model.setResults(candidates)
+            if selectFirst {
+                model.setSelectionRequest(.first)
+            }
+        }
+    }
+
+    func altCommit(_ candidate: Candidate) {
+        self.complete(candidate: candidate)
+    }
+
+    func altEndComposition() {
+        self.stopComposition()
+    }
+
+    func altEnter() {
+        _ = self.enter()
+    }
+
+    var altLearningType: LearningType {
+        @KeyboardSetting(.learningType) var learningType
+        return learningType
+    }
+
+    var altUsesContext: Bool {
+        @KeyboardSetting(.haniwordModeKContext) var useContext
+        return useContext
+    }
+
+    var altDynamicWords: [DicdataElement] {
+        self.altInputDynamicWords
+    }
+
+    var altWeightURL: URL {
+        Self.zenzSmallWeightURL
+    }
+
+    var altStoreDirectory: URL? {
+        Self.touchAdaptationURL?.deletingLastPathComponent()
     }
 }

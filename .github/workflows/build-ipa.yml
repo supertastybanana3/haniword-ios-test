@@ -22,10 +22,19 @@ jobs:
     if: ${{ !inputs.snapshots && !inputs.english_tests }}
     runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
     timeout-minutes: 60
+    env:
+      HW_ADDON_KEY: ${{ secrets.HW_ADDON_KEY }}
+      HW_PACK_KEY: ${{ secrets.HW_PACK_KEY }}
     steps:
       - uses: actions/checkout@v6
         with:
           submodules: true
+
+      # HaniWord: 中身の部品 (別の repo) を、鍵があるときだけ差し入れる。鍵が無ければ (fork など) 中身の無い既定のまま組む。
+      # 部品を入れたときは、組み立ての記録は数だけを出し、記録と IPA は暗号にして上げる
+      - name: Add the addon parts
+        if: ${{ env.HW_ADDON_KEY != '' && env.HW_PACK_KEY != '' }}
+        run: .github/scripts/addon.sh fetch
 
       - name: Fetch Git LFS objects in submodules (zenz models)
         run: |
@@ -63,9 +72,28 @@ jobs:
 
       - name: Build (Release, unsigned)
         run: |
+          set +e
           xcodebuild build -project azooKey.xcodeproj \
             -scheme MainApp -sdk iphoneos -configuration Release \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO > build.log 2>&1
+          status=$?
+          if [ "${HW_ADDON:-0}" = 1 ]; then
+            .github/scripts/addon.sh summary build.log
+          else
+            cat build.log
+          fi
+          exit $status
+
+      - name: Seal the build log
+        if: ${{ always() && env.HW_ADDON == '1' }}
+        run: .github/scripts/addon.sh seal build.log
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && env.HW_ADDON == '1' }}
+        with:
+          name: build_log_sealed
+          path: build.log.enc
+          if-no-files-found: warn
 
       - name: Pack IPA and verify model files
         run: |
@@ -113,11 +141,17 @@ jobs:
           [ "$n" -eq 0 ] || { echo "ERROR: domain dictionaries should be only in Keyboard.appex ($n outside)"; exit 1; }
           echo "--- HaniWord converter port in the keyboard binary (strings from the ported code) ---"
           python3 -c 'import sys; b = open(sys.argv[1], "rb").read(); print({s: b.count(s.encode()) for s in ["単漢字…", "z「", "っch"]})' "$APPEX/Keyboard"
+          if [ "${HW_ADDON:-0}" = 1 ]; then
+            n=$(nm "$APPEX/Keyboard" 2>/dev/null | grep -c "HaniWordAltInput" || true)
+            echo "addon parts in the keyboard binary: $n symbols"
+            [ "$n" -gt 0 ] || { echo "ERROR: addon parts are not in the keyboard binary"; exit 1; }
+            .github/scripts/addon.sh seal out/azookey_test.ipa
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: azookey_test_ipa
-          path: out/azookey_test.ipa
+          path: out/azookey_test.ipa*
 
   # HaniWord: 英字の打ち分けの Rust の試験 (Windows 版の試験のうち Windows の API に関わらないもの) と、本物の表での打ち分けの例
   rust_tests:
@@ -316,10 +350,18 @@ jobs:
     if: ${{ inputs.english_tests }}
     runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
     timeout-minutes: 90
+    env:
+      HW_ADDON_KEY: ${{ secrets.HW_ADDON_KEY }}
+      HW_PACK_KEY: ${{ secrets.HW_PACK_KEY }}
     steps:
       - uses: actions/checkout@v6
         with:
           submodules: true
+
+      # HaniWord: 中身の部品は鍵があるときだけ (build と同じ)
+      - name: Add the addon parts
+        if: ${{ env.HW_ADDON_KEY != '' && env.HW_PACK_KEY != '' }}
+        run: .github/scripts/addon.sh fetch
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -363,16 +405,27 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:HaniWordEnglishTests \
             -only-testing:HaniWordLearningTests \
+            -only-testing:HaniWordAltInputTests \
             CODE_SIGNING_ALLOWED=NO > ../english_tests.log 2>&1
           status=$?
-          grep -E "error:|Test Case|HANIWORD_|\*\* TEST" ../english_tests.log | head -400
+          if [ "${HW_ADDON:-0}" = 1 ]; then
+            # 部品の試験の名前・記録は出さず数だけ。ほかの試験は今までどおり
+            grep -E "Test Case .*HaniWord(English|Learning|Typo|AutoEnglish)|HANIWORD_(TYPO|KANA)" ../english_tests.log | grep -v "HaniWordAltInput" | head -400
+            ../.github/scripts/addon.sh summary ../english_tests.log
+          else
+            grep -E "error:|Test Case|HANIWORD_|\*\* TEST" ../english_tests.log | head -400
+          fi
           exit $status
+
+      - name: Seal the test log
+        if: ${{ always() && env.HW_ADDON == '1' }}
+        run: .github/scripts/addon.sh seal english_tests.log
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: english_tests_log
-          path: english_tests.log
+          path: english_tests.log*
           if-no-files-found: warn
 
   snapshot:

@@ -28,6 +28,8 @@ final class HaniWordTypoTests: XCTestCase {
             sharedContainerURL: directory,
             textReplacer: .empty,
             specialCandidateProviders: [],
+            // キーボードで替えた列を変換するときと同じく、変換器の別の打ち間違いの直しは使わない
+            typoCorrectionMode: .disabled,
             metadata: .init(versionString: "HaniWord tests")
         )
     }
@@ -108,6 +110,9 @@ final class HaniWordTypoTests: XCTestCase {
             // o・p 以外の隣
             ("gakkoi", 5, "u", 0.45, "ガッコウ"),
             ("watashu", 6, "i", 0.45, "ワタシ"),
+            // 外来語の語末の u を真下の j に (読めない並び mj が消える j → u が、j → i より先。変換器の別の直しを重ねた候補は使わない)
+            ("doramj", 5, "u", 0.0, "ドラム"),
+            ("kurabj", 5, "u", 0.3, "クラブ"),
             // 打った読みもふつうに読める語なら (さくた: 咲太)、隣のキーの読み (さくら) の点が十分に高くないと混ぜない
             ("sakuta", 4, "r", 0.45, nil),
             // 打ち間違いでない語 (真ん中を押した) は混ぜない

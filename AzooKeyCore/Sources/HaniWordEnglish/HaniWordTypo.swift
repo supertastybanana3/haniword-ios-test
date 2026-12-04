@@ -152,10 +152,18 @@ public enum HaniWordTypo {
 
     /// ローマ字かなで読んだ字のうち、残った英字の数 (読めない並び)
     static func leftoverLatinCount(_ typed: String) -> Int {
+        Self.romanReading(typed).filter { $0.isASCII && $0.isLetter }.count
+    }
+
+    /// 打った列をローマ字かなで読んだ字
+    static func romanReading(_ typed: String) -> String {
         var composing = ComposingText()
         composing.insertAtCursorPosition(typed.lowercased(), inputStyle: .roman2kana)
-        return composing.convertTarget.filter { $0.isASCII && $0.isLetter }.count
+        return composing.convertTarget
     }
+
+    /// 締め切りを過ぎても変換して比べる替えた列の数 (読めない並びが減る替え方が 2 つ並んだときに、片方だけで終えないため)
+    public static let minimumEvaluations = 2
 
     /// 打った列 typed (touches は打鍵ごとの触れた位置。数が合わなければ位置なし) の 1 字を隣のキーに替えた列を、
     /// 読めない並びが減るもの、空間の点の高いものの順に最大 limit 個
@@ -205,10 +213,14 @@ public enum HaniWordTypo {
         }
         var best: HaniWordTypoChoice?
         for (order, alternative) in alternatives.enumerated() {
-            if let deadline, order > 0, Date() > deadline {
+            if let deadline, order >= Self.minimumEvaluations, Date() > deadline {
                 break
             }
             guard let candidate = convert(alternative.typed), candidate.text != base.text else {
+                continue
+            }
+            // 替えた列の読みそのものの変換だけを使う (変換器がさらに別の読みに直した候補 (ぐら → 庫 など) は重ねない)
+            guard HaniWordCandidates.reading(of: candidate) == HaniWordCandidates.katakana(Self.romanReading(alternative.typed)) else {
                 continue
             }
             // 替えた列の候補に英字が残るなら (読めない並び) 使わない。英単語の綴りの直しはここではしない

@@ -8,6 +8,7 @@
 
 import AzooKeyUtils
 import Foundation
+import HaniWordAltInputCore
 import KanaKanjiConverterModule
 import enum KeyboardExtensionUtils.AnyTextDocumentProxy
 import enum KeyboardExtensionUtils.HaniWordFirstKeyLog
@@ -81,13 +82,55 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
     ///   - candidate: 確定された候補。
     ///   - variableStates: 状態。
     /// HaniWord: 確定を取り消す操作 (確定した字と、後ろに入れた空白などを消してから、打ったキーの列を入れ直す)
+    /// HaniWord: 英字を打つ面に替わったら、1 段目の左のキーで選ぶ入力の道を切る (打ちかけは切ったときと同じく確定する)。日本語の面に戻っても切ったまま
+    @MainActor private func modeKFollowLanguage(variableStates: VariableStates) {
+        guard self.inputManager.modeKActive || variableStates.boolStates.isModeK,
+              !AltInputToggle.next(true, .language(variableStates.keyboardLanguage)) else {
+            return
+        }
+        _ = self.inputManager.setModeK(false)
+        variableStates.boolStates.isModeK = false
+    }
+
+    /// HaniWord: 1 段目の左のキーで選ぶ入力の道で打った字。空白は候補を選ぶ、英字・ー は打った並びに足す。
+    /// ほかの字 (句読点・記号など) は確定せずに区切りとして入力の中に残す (候補欄で選んでいた表記は、そのかたまりの表記に)
+    @MainActor private func handleModeKInput(_ text: String, variableStates: VariableStates) {
+        if text == " " {
+            guard !self.inputManager.composingText.isEmpty else {
+                self.inputManager.modeKPunctuate(text, choice: nil)
+                return
+            }
+            if self.inputManager.modeKHandleSpace() {
+                variableStates.resultModel.setSelectionRequest(.offset(1))
+            }
+            return
+        }
+        let selected = variableStates.resultModel.getSelectedCandidate()
+        if self.inputManager.modeKAccepts(text) {
+            if let selected {
+                self.notifyComplete(selected, variableStates: variableStates)
+            }
+            self.inputManager.modeKInput(text)
+        } else if let head = selected as? Candidate, self.inputManager.modeKIsHead(head) {
+            // 頭の区切りだけの候補を選んでいたら、その区切りまでを確定してから区切りの字を足す
+            self.notifyComplete(head, variableStates: variableStates)
+            self.inputManager.modeKPunctuate(text, choice: nil)
+        } else {
+            variableStates.resultModel.setSelectionRequest(nil)
+            self.inputManager.modeKPunctuate(text, choice: (selected as? Candidate)?.text)
+        }
+    }
+
     private static func commitUndoAction(_ undo: (committed: String, restore: String), extraDeleted: Int = 0) -> ActionType {
         .boolSwitch(.boolLiteral(true), trueAction: [.delete(undo.committed.count + extraDeleted), .input(undo.restore)], falseAction: [])
     }
 
     override func notifyComplete(_ candidate: any ResultViewItemData, variableStates: VariableStates) {
         if let candidate = candidate as? Candidate {
-            self.inputManager.complete(candidate: candidate)
+            // HaniWord: 1 段目の左のキーで選ぶ入力の道では、選んだかたまりだけを替えて入力中の全部を確定する (頭の区切りだけの候補は、その区切りまで)
+            if !self.inputManager.modeKSelect(candidate) {
+                self.inputManager.complete(candidate: candidate)
+            }
             self.registerActions(candidate.actions.map(\.action), variableStates: variableStates)
             // HaniWord: 候補を押して確定した直後も「取り消す」を出す
             if let undo = self.inputManager.takeCommitUndo() {
@@ -185,7 +228,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             self.trackpadCursor.reset()
             if columns != 0 {
                 self.registerActions([.moveCursor(columns)], variableStates: variableStates)
-            } else if lines != 0 && self.inputManager.liveConversionManager.enabled {
+            } else if lines != 0 && (self.inputManager.liveConversionManager.enabled || self.inputManager.modeKActive) {
                 self.registerActions([.moveCursor(lines)], variableStates: variableStates)
             }
             return
@@ -218,6 +261,20 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
                 input = text
             }
 
+            // HaniWord: 1 段目の左のキー (切り替え) と、その入力の道で打った字
+            if text == HaniWordModeKKey.text {
+                variableStates.boolStates.isModeK = self.inputManager.setModeK(!self.inputManager.modeKActive)
+                break
+            }
+            self.modeKFollowLanguage(variableStates: variableStates)
+            if self.inputManager.modeKActive != variableStates.boolStates.isModeK {
+                variableStates.boolStates.isModeK = self.inputManager.setModeK(variableStates.boolStates.isModeK)
+            }
+            if self.inputManager.modeKActive, !simpleInsert {
+                self.handleModeKInput(input, variableStates: variableStates)
+                self.shiftStateOff(variableStates: variableStates)
+                break
+            }
             if input == " ", !simpleInsert, variableStates.resultModel.getSelectedCandidate() == nil,
                let actions = self.inputManager.commitWithSpaceKey() {
                 // HaniWord: ふつうの空白キー (次候補キーを使わない設定) でも、英字だけを打っているときは打ち終えた区切りで英字のまま確定して
@@ -341,6 +398,13 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             self.inputManager.replaceLastCharacters(table: table, requireSetResult: requireSetResult, inputStyle: variableStates.inputStyle)
 
         case let .selectCandidate(selection):
+            // HaniWord: 1 段目の左のキーで選ぶ入力の道では、候補ができるのを待ってから選ぶ
+            if self.inputManager.modeKActive, !self.inputManager.composingText.isEmpty {
+                if self.inputManager.modeKHandleSpace() {
+                    variableStates.resultModel.setSelectionRequest(selection)
+                }
+                break
+            }
             // HaniWord: 次候補を初めて押したとき (まだ候補を選んでいない)、打ち終えたときの区切りで英字を入れ直してから選ぶ
             if case .offset = selection, variableStates.resultModel.getSelectedCandidate() == nil {
                 _ = self.inputManager.finishAutoEnglish()
@@ -435,6 +499,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             }
             // MARK: 言語を更新する
             self.inputManager.setKeyboardLanguage(variableStates.keyboardLanguage)
+            self.modeKFollowLanguage(variableStates: variableStates)
             // MARK: Replacementの更新をする
             if !variableStates.tabManager.existentialTab().replacementTarget.isEmpty {
                 self.inputManager.updateTextReplacementCandidates(left: left, center: center, right: right, target: variableStates.tabManager.existentialTab().replacementTarget)

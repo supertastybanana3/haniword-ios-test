@@ -231,7 +231,11 @@ public struct KeyboardView<Extension: ApplicationSpecificKeyboardViewExtension>:
             CustomKeyboardView<Extension>(custard: settingAppliedFlickCustard(.flickNumberSymbols))
         case .qwerty_hira:
             if Design.usesNativePadMetrics(context: variableStates.layoutContext) {
-                CustomKeyboardView<Extension>(custard: isPadLandscape ? .qwertyJapanesePadLandscape : .qwertyJapanesePad)
+                if variableStates.boolStates.isModeK {
+                    CustomKeyboardView<Extension>(custard: isPadLandscape ? .qwertyJapanesePadLandscapeModeK : .qwertyJapanesePadModeK)
+                } else {
+                    CustomKeyboardView<Extension>(custard: isPadLandscape ? .qwertyJapanesePadLandscape : .qwertyJapanesePad)
+                }
             } else {
                 CustomKeyboardView<Extension>(custard: .qwertyJapanese)
             }

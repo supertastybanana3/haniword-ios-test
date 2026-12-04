@@ -65,6 +65,8 @@ public final class VariableStates: ObservableObject {
         public var isShifted = false
         /// iPad の純正の、空白キーの長押しのトラックパッドの間
         public var isNativePadTrackpadActive = false
+        /// 1 段目の左の切り替えのキーで選ぶ入力の道がオンか
+        public var isModeK = false
 
         static let isCapsLockedKey = "isCapsLocked"
         public static let isShiftedKey = "isShifted"

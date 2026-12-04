@@ -32,7 +32,7 @@ let package = Package(
         .library(
             name: "KeyboardExtensionUtils",
             // HaniWord: 英字の打ち分け (HaniWordEnglish)・学習の守り (HaniWordLearning)・分野辞書 (HaniWordDomains) もキーボードの拡張にだけ入れる
-            targets: ["KeyboardExtensionUtils", "HaniWordEnglish", "HaniWordLearning", "HaniWordDomains"]
+            targets: ["KeyboardExtensionUtils", "HaniWordEnglish", "HaniWordLearning", "HaniWordDomains", "HaniWordAltInputCore", "HaniWordAltInput"]
         ),
         .library(
             name: "CustardKit",
@@ -129,6 +129,35 @@ let package = Package(
                 "AzooKeyUtils",
                 "KeyboardExtensionUtils",
                 .product(name: "SwiftUtils", package: "AzooKeyKanaKanjiConverter"),
+                .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"),
+            ],
+            swiftSettings: swiftSettings
+        ),
+        // HaniWord: 日本語の配列の 1 段目の左のキーで切り替える入力の道の口 (HaniWordAltInputCore) と、その中身 (HaniWordAltInput)。
+        // この repo の HaniWordAltInput は中身の無い既定の物 (作る物が無く、キーを押しても何もしない)。組み立てで中身を差し入れることがある
+        .target(
+            name: "HaniWordAltInputCore",
+            dependencies: [
+                .product(name: "KanaKanjiConverterModule", package: "AzooKeyKanaKanjiConverter"),
+            ],
+            swiftSettings: swiftSettings
+        ),
+        .target(
+            name: "HaniWordAltInput",
+            dependencies: [
+                "HaniWordAltInputCore",
+                "HaniWordEnglish",
+                .product(name: "SwiftUtils", package: "AzooKeyKanaKanjiConverter"),
+                .product(name: "KanaKanjiConverterModule", package: "AzooKeyKanaKanjiConverter"),
+            ],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "HaniWordAltInputTests",
+            dependencies: [
+                "HaniWordAltInput",
+                "HaniWordAltInputCore",
+                "HaniWordEnglish",
                 .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"),
             ],
             swiftSettings: swiftSettings

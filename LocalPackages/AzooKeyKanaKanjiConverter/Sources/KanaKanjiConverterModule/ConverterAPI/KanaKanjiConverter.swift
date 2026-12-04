@@ -509,6 +509,16 @@ public final class KanaKanjiConverter {
         return result
     }
 
+    /// HaniWord (iPad): 学習の覚えと利用者辞書の語 (別の入力の道の格子に足す)。覚えは options の学習の設定が覚えを使うときだけ
+    public func haniwordStoredWords(options: ConvertRequestOptions, maxCount: Int = 20000) -> (learned: [DicdataElement], user: [DicdataElement]) {
+        self.dicdataStoreState.updateIfRequired(options: options)
+        let store = self.converter.dicdataStore
+        return (
+            store.haniwordStoredEntries(identifier: "memory", maxCount: maxCount, state: self.dicdataStoreState),
+            store.haniwordStoredEntries(identifier: "user", maxCount: maxCount, state: self.dicdataStoreState)
+        )
+    }
+
     /// HaniWord (iPad): いま引いている分野辞書の名前 (updateDomainDictionaries で置いたもののうち、名前として使えるもの)
     public var domainDictionaryIdentifiers: [String] {
         self.dicdataStoreState.domainIdentifiers

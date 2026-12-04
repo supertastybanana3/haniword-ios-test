@@ -28,7 +28,7 @@ enum ZenzError: LocalizedError {
 ///
 /// `llama_backend_free()` は現在 MPI 用の後始末にしか使われないため、モデルや
 /// コンテキストより先に解放される可能性があるプロセス終了時の明示解放は行わない。
-private enum ZenzBackend {
+enum ZenzBackend {
     private static let initialized: Void = {
         llama_backend_init()
     }()
@@ -269,7 +269,7 @@ final class ZenzaiMemoizationCache: @unchecked Sendable {
 ///
 /// KV cacheなどの可変状態は`ZenzContext`側に残し、モデルの重みとvocabularyだけを
 /// 共有することで、同じモデルを利用するConverterごとの再ロードを避ける。
-private final class SharedZenzModel {
+final class SharedZenzModel {
     init(path: String) throws {
         ZenzBackend.initializeIfNeeded()
         var modelParams = llama_model_default_params()
@@ -316,7 +316,7 @@ private final class SharedZenzModel {
 ///
 /// `NSCache`にすることでメモリプレッシャー時にはモデルを解放できる。呼び出し側の
 /// `ZenzContext`もモデルを強参照するため、使用中のモデルが解放されることはない。
-private final class SharedZenzModelCache: @unchecked Sendable {
+final class SharedZenzModelCache: @unchecked Sendable {
     static let shared = SharedZenzModelCache()
 
     private init() {

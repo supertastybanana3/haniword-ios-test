@@ -452,6 +452,22 @@ public final class DicdataStore {
         return louds.prefixNodeIndices(chars: charIDs, maxDepth: depth, maxCount: maxCount)
     }
 
+    /// HaniWord (iPad): 学習の覚え ("memory"。学習を使う設定のときだけ、まだ書き込んでいない覚えも) と利用者辞書 ("user") の語を、頭から上限まで
+    package func haniwordStoredEntries(identifier: String, maxCount: Int, state: DicdataStoreState) -> [DicdataElement] {
+        var data: [DicdataElement] = []
+        if identifier == "memory" {
+            guard state.learningMemoryManager.enabled else {
+                return []
+            }
+            data = state.learningMemoryManager.temporaryPrefixMatch(charIDs: [])
+        }
+        if let louds = self.loadLOUDS(query: identifier, state: state) {
+            let indices = louds.prefixNodeIndices(nodeIndex: 1, maxDepth: 64, maxCount: maxCount)
+            data.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: identifier, indices: Set(indices), state: state))
+        }
+        return Array(data.prefix(maxCount))
+    }
+
     package func getDicdataFromLoudstxt3(identifier: String, indices: some Sequence<Int>, state: DicdataStoreState) -> [DicdataElement] {
         // Group indices by shard
         let dict = [Int: [Int]].init(grouping: indices, by: { $0 >> DictionaryBuilder.shardShift })

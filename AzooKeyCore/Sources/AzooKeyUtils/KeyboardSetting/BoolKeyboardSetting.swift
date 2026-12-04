@@ -88,6 +88,17 @@ public extension KeyboardSettingKey where Self == HaniWordTouchAdaptationSetting
     static var haniwordTouchAdaptation: Self { .init() }
 }
 
+public struct HaniWordModeKContextSetting: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "切り替えた入力で左の字を渡す"
+    public static let explanation: LocalizedStringKey = "日本語の配列の 1 段目の左のキーで切り替えた入力で、入力欄の左の字と、同じ入力の中の前のかたまりの表記を変換に渡します。オフにすると渡しません（前の形）。"
+    public static let defaultValue = true
+    public static let key: String = "haniword_k_context"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordModeKContextSetting {
+    static var haniwordModeKContext: Self { .init() }
+}
+
 public struct TypographyLetter: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "装飾英字変換"
     public static let explanation: LocalizedStringKey = "英字入力の際に\n「𝕥𝕪𝕡𝕠𝕘𝕣𝕒𝕡𝕙𝕪」のような装飾字体を候補に表示します。"

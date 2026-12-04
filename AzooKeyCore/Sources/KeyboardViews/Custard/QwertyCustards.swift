@@ -12,6 +12,9 @@ public extension Custard {
     static let qwertySymbolsPad = DefaultQwertyCustards.symbolsPad
     /// iPad の横で使う並び（4 段目の幅だけが縦と違う）
     static let qwertyJapanesePadLandscape = DefaultQwertyCustards.japanesePadLandscape
+    /// 1 段目の左の切り替えのキーをオンの色にした並び
+    static let qwertyJapanesePadModeK = DefaultQwertyCustards.japanesePadModeK
+    static let qwertyJapanesePadLandscapeModeK = DefaultQwertyCustards.japanesePadLandscapeModeK
     static let qwertyEnglishPadLandscape = DefaultQwertyCustards.englishPadLandscape
     static let qwertyNumbersPadLandscape = DefaultQwertyCustards.numbersPadLandscape
     static let qwertySymbolsPadLandscape = DefaultQwertyCustards.symbolsPadLandscape
@@ -97,6 +100,14 @@ private enum DefaultQwertyCustards {
 
     static var japanesePadLandscape: Custard {
         pad(isJapanese: true, landscape: true)
+    }
+
+    static var japanesePadModeK: Custard {
+        pad(isJapanese: true, landscape: false, modeK: true)
+    }
+
+    static var japanesePadLandscapeModeK: Custard {
+        pad(isJapanese: true, landscape: true, modeK: true)
     }
 
     static var englishPadLandscape: Custard {
@@ -250,14 +261,26 @@ private enum DefaultQwertyCustards {
         )
     }
 
-    private static func pad(isJapanese: Bool, landscape: Bool) -> Custard {
+    private static func pad(isJapanese: Bool, landscape: Bool, modeK: Bool = false) -> Custard {
         let flickCharacters = isJapanese ? padKeyFlickCharacters : padEnglishKeyFlickCharacters
         var keys: [CustardKeyPositionSpecifier: CustardInterfaceKey] = [:]
-        // 1 段目
-        keys[padPosition(0, 0, width: 2.5)] = padSpecialKey(
-            label: .systemImage("arrow.right.to.line"),
-            actions: [.directInput("\t")]
-        )
+        // 1 段目 (日本語は、左端を切り替えのキーに。オンのときは選んだ色)
+        if isJapanese {
+            keys[padPosition(0, 0, width: 2.5)] = .custom(
+                .init(
+                    design: .init(label: .systemImage("hare"), color: modeK ? .selected : .special),
+                    press_actions: [.input(HaniWordModeKKey.text)],
+                    longpress_actions: .none,
+                    variations: [],
+                    shows_tap_bubble: false
+                )
+            )
+        } else {
+            keys[padPosition(0, 0, width: 2.5)] = padSpecialKey(
+                label: .systemImage("arrow.right.to.line"),
+                actions: [.directInput("\t")]
+            )
+        }
         for (index, letter) in ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"].enumerated() {
             keys[padPosition(2.5 + 2 * Double(index), 0)] = padLetterKey(letter, flickCharacters: flickCharacters)
         }
@@ -307,7 +330,7 @@ private enum DefaultQwertyCustards {
             actions: [.dismissKeyboard]
         )
         return Custard(
-            identifier: (isJapanese ? "japanese_qwerty_pad" : "english_qwerty_pad") + (landscape ? "_landscape" : ""),
+            identifier: (isJapanese ? "japanese_qwerty_pad" : "english_qwerty_pad") + (landscape ? "_landscape" : "") + (modeK ? "_k" : ""),
             language: isJapanese ? .ja_JP : .en_US,
             input_style: isJapanese ? .roman2kana : .direct,
             metadata: .init(
@@ -815,4 +838,9 @@ private enum DefaultQwertyCustards {
             )
         )
     }
+}
+
+/// 1 段目の左の切り替えのキーが入れる印 (キーボードの動作の側で受け取り、字としては入れない)
+public enum HaniWordModeKKey {
+    public static let text = "\u{F8F0}"
 }

@@ -49,6 +49,29 @@ final class HaniWordLearningConversionTests: XCTestCase {
         func value(_ key: String) -> Bool? { lock.lock(); defer { lock.unlock() }; return items[key] }
     }
 
+    /// 別の入力の道の格子に足す語: 学習した語 (まだ書き込んでいない覚えも) を返す。学習を使わない設定では返さない
+    func testStoredWordsForAlternateInput() throws {
+        let dir = try self.temporaryDirectory("HaniWordStoredWords")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        _ = converter.requestCandidates(composing("かくう"), options: options(memory: dir))
+        converter.stopComposition()
+        XCTAssertFalse(converter.haniwordStoredWords(options: options(memory: dir)).learned.contains { $0.word == "架宇語" })
+        let made = Candidate(
+            text: "架宇語",
+            value: -10,
+            composingCount: .inputCount(4),
+            lastMid: MIDData.一般.mid,
+            data: [DicdataElement(word: "架宇語", ruby: "カウゴ", cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -10)]
+        )
+        converter.updateLearningData(made)
+        let stored = converter.haniwordStoredWords(options: options(memory: dir))
+        XCTAssertTrue(stored.learned.contains { $0.word == "架宇語" && $0.ruby == "カウゴ" }, "\(stored.learned.map(\.word))")
+        var off = options(memory: dir)
+        off.learningType = .nothing
+        XCTAssertTrue(converter.haniwordStoredWords(options: off).learned.isEmpty)
+    }
+
     /// 学習の守り (DicdataStore.learnedElementGuard) が真を返した学習の要素は、格子に入らない (Windows 版の学習の効きすぎの L2)
     func testLearnedElementGuardKeepsRiskyLearnedElementsOut() throws {
         let dir = try self.temporaryDirectory("HaniWordLearnGuard")

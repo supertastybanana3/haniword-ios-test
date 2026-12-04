@@ -34,6 +34,11 @@ struct ZenzaiSettingView: View {
                 Text("ユーザ辞書や学習については十分に動作しない場合があります。")
                 Text("入力誤り訂正についても現在サポートしていません。")
             }
+
+            // HaniWord: 試しの切り替え
+            Section(header: Text("試し")) {
+                BoolSettingView(.haniwordModeKContext)
+            }
         }
         .onAppear {
             effort.reload()
