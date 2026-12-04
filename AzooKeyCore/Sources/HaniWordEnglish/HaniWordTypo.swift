@@ -128,6 +128,8 @@ public struct HaniWordTypoAlternative: Sendable, Equatable {
     public var spatial: Double
     /// ローマ字かなで読んだときに残る英字 (読めない並び) が、元の列より何字減るか
     public var readableGain: Int
+    /// 日本語にまれな並び (じぇ・ふぃ など) が、元の列より何か所減るか
+    public var rareGain: Int = 0
 }
 
 /// 隣のキーの打ち間違いの候補を選んだ結果
@@ -155,6 +157,14 @@ public enum HaniWordTypo {
         Self.romanReading(typed).filter { $0.isASCII && $0.isLetter }.count
     }
 
+    /// 読める並びのうち、日本語にまれな所の数: ローマ字かなで読んだ字の、小さい ぁぃぅぇぉ (じぇ・ふぃ・うぃ など) の数
+    static func rareCount(_ typed: String) -> Int {
+        Self.romanReading(typed).filter { "ぁぃぅぇぉ".contains($0) }.count
+    }
+
+    /// 読める並びのまれな所が減る替え方は、比べる数をここまで広げる
+    public static let maxAlternativesWithRare = 8
+
     /// 打った列をローマ字かなで読んだ字
     static func romanReading(_ typed: String) -> String {
         var composing = ComposingText()
@@ -174,6 +184,7 @@ public enum HaniWordTypo {
         }
         let positions: [HaniWordTouchPoint?] = touches.count == characters.count ? touches : [HaniWordTouchPoint?](repeating: nil, count: characters.count)
         let originalLeftover = Self.leftoverLatinCount(typed)
+        let originalRare = Self.rareCount(typed)
         var result: [HaniWordTypoAlternative] = []
         var seen: Set<String> = [typed]
         for (index, character) in characters.enumerated() where character.isASCII && character.isLetter {
@@ -189,19 +200,26 @@ public enum HaniWordTypo {
                     continue
                 }
                 let gain = originalLeftover - Self.leftoverLatinCount(text)
-                result.append(HaniWordTypoAlternative(typed: text, index: index, from: character, to: neighbor, spatial: spatial, readableGain: gain))
+                let rareGain = originalRare > 0 ? originalRare - Self.rareCount(text) : 0
+                result.append(HaniWordTypoAlternative(typed: text, index: index, from: character, to: neighbor, spatial: spatial, readableGain: gain, rareGain: rareGain))
             }
         }
+        // 読めない並びが減る物 → 読める並びのまれな所 (じぇ など) が減る物 → 空間の点の高い物。まれな所が減る物があるときは、比べる数を広げる
+        // (混ぜる閾値はふつうのまま。正しく打った外来語 (じぇっと など) は変換の点で残る)
         result.sort { lhs, rhs in
             if lhs.readableGain != rhs.readableGain {
                 return lhs.readableGain > rhs.readableGain
+            }
+            if lhs.rareGain != rhs.rareGain {
+                return lhs.rareGain > rhs.rareGain
             }
             if lhs.spatial != rhs.spatial {
                 return lhs.spatial > rhs.spatial
             }
             return lhs.index < rhs.index
         }
-        return Array(result.prefix(limit))
+        let rareFixes = result.filter { $0.readableGain >= 0 && $0.rareGain > 0 }.count
+        return Array(result.prefix(rareFixes > 0 ? max(limit, min(Self.maxAlternativesWithRare, rareFixes + 1)) : limit))
     }
 
     /// alternatives を convert (打った列を辞書だけで変換した 1 番目の候補) で比べ、元の列 original より十分よい 1 つ。無ければ nil。

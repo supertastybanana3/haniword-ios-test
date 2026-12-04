@@ -80,6 +80,15 @@ final class HaniWordTypoTests: XCTestCase {
 
     func testAlternativesPreferReadableAndNearTouches() {
         let model = HaniWordSpatialModel.standard(landscape: false)
+        // 全部読める列でも、まれな並び (じぇ) が無くなる替え方を先に。真ん中を押していても候補に入る
+        XCTAssertEqual(HaniWordTypo.rareCount("tojei"), 1)
+        XCTAssertEqual(HaniWordTypo.rareCount("tokei"), 0)
+        let rare = HaniWordTypo.alternatives(typed: "tojei", touches: [], model: model)
+        XCTAssertTrue(rare.contains { $0.typed == "tokei" }, "\(rare.map(\.typed))")
+        XCTAssertGreaterThan(rare.first?.rareGain ?? 0, 0)
+        XCTAssertLessThanOrEqual(rare.count, HaniWordTypo.maxAlternativesWithRare)
+        // まれな並びの無い列は今までどおり 4 つまで
+        XCTAssertLessThanOrEqual(HaniWordTypo.alternatives(typed: "tokei", touches: [], model: model).count, HaniWordTypo.maxAlternatives)
         // 位置が無くても、読めない並び (kp) が読めるようになる替え方 (p → o) が先
         let plain = HaniWordTypo.alternatives(typed: "kpre", touches: [], model: model)
         XCTAssertEqual(plain.first?.typed, "kore", "\(plain.map(\.typed))")
@@ -113,6 +122,12 @@ final class HaniWordTypoTests: XCTestCase {
             // 外来語の語末の u を真下の j に (読めない並び mj が消える j → u が、j → i より先。変換器の別の直しを重ねた候補は使わない)
             ("doramj", 5, "u", 0.0, "ドラム"),
             ("kurabj", 5, "u", 0.3, "クラブ"),
+            // 全部読めるが日本語にまれな並び (じぇ) がある: その所を替える替え方を先に比べる
+            ("tojei", 2, "k", 0.2, "トケイ"),
+            ("jeikaku", 0, "k", 0.2, "ケイカク"),
+            // 正しく打った外来語のまれな並びは替えない
+            ("jetto", 0, "k", 0.0, nil),
+            ("purojekuto", 4, "k", 0.0, nil),
             // 打った読みもふつうに読める語なら (さくた: 咲太)、隣のキーの読み (さくら) の点が十分に高くないと混ぜない
             ("sakuta", 4, "r", 0.45, nil),
             // 打ち間違いでない語 (真ん中を押した) は混ぜない
