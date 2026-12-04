@@ -80,6 +80,8 @@ final class InputManager {
     private var altInputDynamicWords: [DicdataElement] = []
     /// HaniWord: 変換器に渡した分野辞書の名前 (本体アプリの設定の「分野辞書」から作ったもの。替わったときだけ渡し直す)
     private var appliedDomainIdentifiers: [String]?
+    /// HaniWord: 送り仮名の本則の形の、辞書の語の引き (読み・表記・左右の品詞 → 語。変換の間は覚えておく)
+    private var okuriganaMemo: [String: DicdataElement?] = [:]
 
     enum ConversionStage {
         /// 打ったとき (段取りがオンなら辞書だけ)
@@ -1405,6 +1407,10 @@ final class InputManager {
         conversion.mainResults = HaniWordLearningGuard.promotingDroppedLearnedCandidates(conversion.mainResults, reading: inputData.convertTarget)
         // HaniWord: 打った読みにちょうど合う絵文字を一覧の 3 番目に (iPad の純正は 2〜3 番目に絵文字を混ぜる。1 番目・2 番目は変えない)
         HaniWordEmojiCandidates.promote(&conversion.mainResults, reading: inputData.convertTarget)
+        // HaniWord: 送り仮名の本則の形 (祭り) を許容の形 (祭) より前に。許容の形はすぐ後ろに残す (独り立ちの語だけ、AI ありの道にも)
+        conversion.mainResults = HaniWordOkurigana.reordering(conversion.mainResults, reading: HaniWordCandidates.katakana(inputData.convertTarget)) { ruby, word, lcid, rcid in
+            self.okuriganaLookup(ruby: ruby, word: word, lcid: lcid, rcid: rcid)
+        }
         let results = conversion
         if !useAI {
             self.draftResults = results.mainResults
@@ -1843,6 +1849,26 @@ extension InputManager {
         if let url = Self.touchAdaptationURL, FileManager.default.fileExists(atPath: url.path) {
             try? FileManager.default.removeItem(at: url)
         }
+    }
+}
+
+// MARK: - HaniWord: 送り仮名の本則の形の、辞書の語の引き
+extension InputManager {
+    /// 読み (カタカナ) 全体を辞書だけで変換して 1 語になる、その表記・左右の品詞の語。無ければ nil
+    @MainActor func okuriganaLookup(ruby: String, word: String, lcid: Int, rcid: Int) -> DicdataElement? {
+        let key = "\(ruby)\t\(word)\t\(lcid)\t\(rcid)"
+        if let hit = self.okuriganaMemo[key] {
+            return hit
+        }
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(ruby.toHiragana(), inputStyle: .direct)
+        let found = self.kanaKanjiConverter.requestCandidates(composing, options: self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: false)).mainResults
+            .first { $0.data.count == 1 && $0.data[0].ruby == ruby && $0.data[0].word == word && $0.data[0].lcid == lcid && $0.data[0].rcid == rcid }?.data.first
+        if self.okuriganaMemo.count >= 256 {
+            self.okuriganaMemo.removeAll()
+        }
+        self.okuriganaMemo[key] = found
+        return found
     }
 }
 

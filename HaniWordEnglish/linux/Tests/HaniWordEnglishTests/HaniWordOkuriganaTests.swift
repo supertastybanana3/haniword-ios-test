@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Tests/HaniWordEnglishTests/HaniWordOkuriganaTests.swift

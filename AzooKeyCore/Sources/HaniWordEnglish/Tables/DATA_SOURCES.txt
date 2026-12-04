@@ -22,3 +22,4 @@ HaniWord の英字の打ち分けが読む表の出典 (HaniWord の Windows 版
   日本語版ウィキペディアの本文 (wikimedia/wikipedia 20231101.ja。2023-11-01 のダンプで、元は CC BY-SA 3.0 / GFDL、
   https://huggingface.co/datasets/wikimedia/wikipedia) を UniDic (unidic-lite) の読みで数えた回数。回数だけで本文は含みません。
   表は、CC BY-SA 3.0 の 4(b) (同じ許諾要素の後の版) により CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。
+- okurigana_honsoku.tsv (送り仮名の本則の形と許容の形の組): 送り仮名の付け方 (昭和 48 年内閣告示) と常用漢字表の訓をもとに、azooKey の辞書の語から作成 (HaniWord の Windows 版と同じ表)。
