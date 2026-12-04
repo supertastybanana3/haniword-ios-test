@@ -1674,7 +1674,10 @@ extension InputManager {
         var keys = Array(self.autoEnglish.typed)
         if let typo = self.typoChoice, candidate == typo.candidate, self.autoEnglish.typed == typo.typed {
             self.autoEnglish.overrideTyped(typo.choice.alternative.typed)
-            keys = Array(typo.choice.alternative.typed)
+            // 入れ替えの型は、どの打鍵もそのキーを押していたので、打鍵への合わせは打った列のまま
+            if typo.choice.alternative.kind == .substitution {
+                keys = Array(typo.choice.alternative.typed)
+            }
         }
         guard byUser, consumesAll, self.autoEnglish.valid, Self.touchAdaptationEnabled, keys.count == self.typoTouches.count else {
             self.pendingAdaptation = []

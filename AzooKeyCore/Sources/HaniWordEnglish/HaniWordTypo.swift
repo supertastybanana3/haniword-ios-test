@@ -130,6 +130,17 @@ public struct HaniWordTypoAlternative: Sendable, Equatable {
     public var readableGain: Int
     /// 日本語にまれな並び (じぇ・ふぃ など) が、元の列より何か所減るか
     public var rareGain: Int = 0
+    /// 替え方の型
+    public var kind: Kind = .substitution
+
+    public enum Kind: Sendable, Equatable {
+        /// 1 字を隣のキーに替える
+        case substitution
+        /// 隣どうしの 2 字を入れ替える (ai ↔ ia など)
+        case swap
+        /// 同じ段 (a・i・u・e・o) の続く 2 つのかなの、頭の字 (k・sh など) を入れ替える (1 字とばし)
+        case headSwap
+    }
 }
 
 /// 隣のキーの打ち間違いの候補を選んだ結果
@@ -157,9 +168,75 @@ public enum HaniWordTypo {
         Self.romanReading(typed).filter { $0.isASCII && $0.isLetter }.count
     }
 
-    /// 読める並びのうち、日本語にまれな所の数: ローマ字かなで読んだ字の、小さい ぁぃぅぇぉ (じぇ・ふぃ・うぃ など) の数
+    /// 読める並びのうち、日本語にまれな所の数: ローマ字かなで読んだ字の、小さい ぁぃぅぇぉ (じぇ・ふぃ・うぃ など) と ぢ・ゔ の数
     static func rareCount(_ typed: String) -> Int {
-        Self.romanReading(typed).filter { "ぁぃぅぇぉ".contains($0) }.count
+        Self.romanReading(typed).filter { "ぁぃぅぇぉぢゔ".contains($0) }.count
+    }
+
+    /// 入れ替えの重さ (空間の点の代わり)。隣どうしの入れ替えは、隣のキーの真ん中を押したときの置き換えと同じ。1 字とばしは少し重く、同じ手の別の指の組はさらに重く
+    public static let swapWeight = -5.7
+    public static let headSwapWeight = -6.2
+    public static let sameHandPenalty = -1.0
+    /// 置き換えの数の外で比べる入れ替えの型の数
+    public static let maxSwapExtras = 2
+
+    /// 標準の指の割り当て (手, 指)。左手は 0、右手は 1。指は小指 0・薬指 1・中指 2・人差し指 3
+    static func finger(_ c: Character) -> (hand: Int, finger: Int)? {
+        switch c {
+        case "q", "a", "z": return (0, 0)
+        case "w", "s", "x": return (0, 1)
+        case "e", "d", "c": return (0, 2)
+        case "r", "f", "v", "t", "g", "b": return (0, 3)
+        case "y", "h", "n", "u", "j", "m": return (1, 3)
+        case "i", "k": return (1, 2)
+        case "o", "l": return (1, 1)
+        case "p": return (1, 0)
+        default: return nil
+        }
+    }
+
+    static func isKanaClose(_ c: Character) -> Bool {
+        "aeiou".contains(c)
+    }
+
+    /// 打った列のかなの区切り: 頭の字の所 (start ..< close) と、かなを閉じる字 (aiueo) の位置。っ (同じ字を 2 つ)・ん の後ろのかなは、前のかなと続かない (adjacent が false)
+    static func kanaUnits(_ characters: [Character]) -> [(start: Int, close: Int, adjacent: Bool)] {
+        var units: [(start: Int, close: Int, adjacent: Bool)] = []
+        var i = 0
+        var previousClose = -2
+        while i < characters.count {
+            let c = characters[i]
+            guard c.isASCII, c.isLetter, c.isLowercase else {
+                previousClose = -2
+                i += 1
+                continue
+            }
+            if Self.isKanaClose(c) {
+                units.append((i, i, previousClose == i - 1))
+                previousClose = i
+                i += 1
+                continue
+            }
+            let clusterStart = i
+            while i < characters.count, characters[i].isASCII, characters[i].isLetter, characters[i].isLowercase, !Self.isKanaClose(characters[i]) {
+                i += 1
+            }
+            guard i < characters.count, Self.isKanaClose(characters[i]) else {
+                previousClose = -2
+                continue
+            }
+            var start = clusterStart
+            var adjacent = previousClose == clusterStart - 1
+            if i - start >= 2, characters[start] == characters[start + 1] || (characters[start] == "n" && characters[start + 1] != "y") {
+                // っ (kk) や ん (nk) のあとのかな
+                start += 1
+                adjacent = false
+            }
+            units.append((start, i, adjacent))
+            previousClose = i
+            i += 1
+        }
+        return units
     }
 
     /// 読める並びのまれな所が減る替え方は、比べる数をここまで広げる
@@ -204,6 +281,44 @@ public enum HaniWordTypo {
                 result.append(HaniWordTypoAlternative(typed: text, index: index, from: character, to: neighbor, spatial: spatial, readableGain: gain, rareGain: rareGain))
             }
         }
+        // 入れ替えの型: 隣どうしの 2 字 (同じ指の組は出さない)・同じ段の続く 2 つのかなの頭の字 (2 字の頭は入れ替えた列がそのまま読めるときだけ)
+        func appendSwap(_ replaced: [Character], index: Int, kind: HaniWordTypoAlternative.Kind, weight: Double) {
+            let text = String(replaced)
+            guard seen.insert(text).inserted else {
+                return
+            }
+            let gain = originalLeftover - Self.leftoverLatinCount(text)
+            let rareGain = originalRare > 0 ? originalRare - Self.rareCount(text) : 0
+            result.append(HaniWordTypoAlternative(typed: text, index: index, from: characters[index], to: replaced[index], spatial: weight, readableGain: gain, rareGain: rareGain, kind: kind))
+        }
+        for index in 0 ..< max(0, characters.count - 1) {
+            let a = characters[index]
+            let b = characters[index + 1]
+            guard a != b, a.isASCII, a.isLowercase, b.isASCII, b.isLowercase, let fa = Self.finger(a), let fb = Self.finger(b), fa != fb else {
+                continue
+            }
+            var replaced = characters
+            replaced.swapAt(index, index + 1)
+            appendSwap(replaced, index: index, kind: .swap, weight: Self.swapWeight + (fa.hand == fb.hand ? Self.sameHandPenalty : 0))
+        }
+        let units = Self.kanaUnits(characters)
+        for k in 0 ..< max(0, units.count - 1) {
+            let first = units[k]
+            let second = units[k + 1]
+            guard second.adjacent, characters[first.close] == characters[second.close], first.start < first.close, second.start < second.close else {
+                continue
+            }
+            let c1 = Array(characters[first.start ..< first.close])
+            let c2 = Array(characters[second.start ..< second.close])
+            guard c1 != c2 else {
+                continue
+            }
+            let replaced = Array(characters[0 ..< first.start]) + c2 + [characters[first.close]] + c1 + Array(characters[second.close...])
+            if (c1.count >= 2 || c2.count >= 2) && Self.leftoverLatinCount(String(replaced)) > 0 {
+                continue
+            }
+            appendSwap(replaced, index: first.start, kind: .headSwap, weight: Self.headSwapWeight)
+        }
         // 読めない並びが減る物 → 読める並びのまれな所 (じぇ など) が減る物 → 空間の点の高い物。まれな所が減る物があるときは、比べる数を広げる
         // (混ぜる閾値はふつうのまま。正しく打った外来語 (じぇっと など) は変換の点で残る)
         result.sort { lhs, rhs in
@@ -216,10 +331,20 @@ public enum HaniWordTypo {
             if lhs.spatial != rhs.spatial {
                 return lhs.spatial > rhs.spatial
             }
-            return lhs.index < rhs.index
+            // 同じ重さなら入れ替えの型を先に (真ん中を押した置き換えと同じ重さのとき)
+            if (lhs.kind == .substitution) != (rhs.kind == .substitution) {
+                return lhs.kind != .substitution
+            }
+            if lhs.index != rhs.index {
+                return lhs.index < rhs.index
+            }
+            return lhs.typed < rhs.typed
         }
         let rareFixes = result.filter { $0.readableGain >= 0 && $0.rareGain > 0 }.count
-        return Array(result.prefix(rareFixes > 0 ? max(limit, min(Self.maxAlternativesWithRare, rareFixes + 1)) : limit))
+        let count = rareFixes > 0 ? max(limit, min(Self.maxAlternativesWithRare, rareFixes + 1)) : limit
+        // 入れ替えの型は、読めない並びを増やさない物を 2 つまで、置き換えの数の外でも比べる (触れた位置の点が無いので、置き換えに押し出されないように)
+        let swaps = result.dropFirst(count).filter { $0.kind != .substitution && $0.readableGain >= 0 }.prefix(Self.maxSwapExtras)
+        return Array(result.prefix(count)) + swaps
     }
 
     /// alternatives を convert (打った列を辞書だけで変換した 1 番目の候補) で比べ、元の列 original より十分よい 1 つ。無ければ nil。

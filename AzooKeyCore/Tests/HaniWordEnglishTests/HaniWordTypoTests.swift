@@ -86,13 +86,29 @@ final class HaniWordTypoTests: XCTestCase {
         let rare = HaniWordTypo.alternatives(typed: "tojei", touches: [], model: model)
         XCTAssertTrue(rare.contains { $0.typed == "tokei" }, "\(rare.map(\.typed))")
         XCTAssertGreaterThan(rare.first?.rareGain ?? 0, 0)
-        XCTAssertLessThanOrEqual(rare.count, HaniWordTypo.maxAlternativesWithRare)
+        XCTAssertLessThanOrEqual(rare.count, HaniWordTypo.maxAlternativesWithRare + HaniWordTypo.maxSwapExtras)
+        // 入れ替えの型
+        let swaps = HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model, limit: 40)
+        XCTAssertTrue(swaps.contains { $0.typed == "kaisha" && $0.kind == .swap }, "\(swaps.map(\.typed))")
+        XCTAssertTrue(HaniWordTypo.alternatives(typed: "tatenomo", touches: [], model: model, limit: 40).contains { $0.typed == "tatemono" && $0.kind == .headSwap })
+        // 同じ指の組 (k と i) は入れ替えない。っ・ん をはさんだかなは続かない
+        XCTAssertFalse(HaniWordTypo.alternatives(typed: "kita", touches: [], model: model, limit: 40).contains { $0.typed == "ikta" })
+        XCTAssertFalse(HaniWordTypo.alternatives(typed: "kanka", touches: [], model: model, limit: 40).contains { $0.kind == .headSwap })
+        XCTAssertFalse(HaniWordTypo.alternatives(typed: "kakka", touches: [], model: model, limit: 40).contains { $0.kind == .headSwap })
+        // 2 字の頭 (sh など) は入れ替えた列がそのまま読めるときだけ
+        XCTAssertTrue(HaniWordTypo.alternatives(typed: "shiki", touches: [], model: model, limit: 40).contains { $0.typed == "kishi" })
+        // 左右をまたぐ組は同じ手の組より軽い
+        XCTAssertEqual(swaps.first { $0.typed == "kaisha" }?.spatial, HaniWordTypo.swapWeight)
+        // ぢ もまれな並び
+        XCTAssertEqual(HaniWordTypo.rareCount("hanadi"), 1)
         // まれな並びの無い列は今までどおり 4 つまで
-        XCTAssertLessThanOrEqual(HaniWordTypo.alternatives(typed: "tokei", touches: [], model: model).count, HaniWordTypo.maxAlternatives)
+        XCTAssertLessThanOrEqual(HaniWordTypo.alternatives(typed: "tokei", touches: [], model: model).count, HaniWordTypo.maxAlternatives + HaniWordTypo.maxSwapExtras)
+        // 置き換えに押し出されず、入れ替えの型も比べる
+        XCTAssertTrue(HaniWordTypo.alternatives(typed: "tatenomo", touches: [], model: model).contains { $0.typed == "tatemono" })
         // 位置が無くても、読めない並び (kp) が読めるようになる替え方 (p → o) が先
         let plain = HaniWordTypo.alternatives(typed: "kpre", touches: [], model: model)
         XCTAssertEqual(plain.first?.typed, "kore", "\(plain.map(\.typed))")
-        XCTAssertLessThanOrEqual(plain.count, HaniWordTypo.maxAlternatives)
+        XCTAssertLessThanOrEqual(plain.count, HaniWordTypo.maxAlternatives + HaniWordTypo.maxSwapExtras)
         // 読める並びどうしでは、境目に近い打鍵の替え方が先
         let touched = HaniWordTypo.alternatives(typed: "sakuta", touches: self.touches("sakuta", index: 4, toward: "r", amount: 0.5), model: model)
         XCTAssertEqual(touched.first?.typed, "sakura", "\(touched.map { "\($0.typed) \($0.spatial)" })")
@@ -125,6 +141,12 @@ final class HaniWordTypoTests: XCTestCase {
             // 全部読めるが日本語にまれな並び (じぇ) がある: その所を替える替え方を先に比べる
             ("tojei", 2, "k", 0.2, "トケイ"),
             ("jeikaku", 0, "k", 0.2, "ケイカク"),
+            // 入れ替えの型: 隣どうしの 2 字 (ia → ai、左右の手をまたぐ組)・同じ段の続く 2 つのかなの頭の字 (のも → もの)
+            ("kiasha", 1, "u", 0.0, "カイシャ"),
+            ("tatenomo", 4, "m", 0.0, "タテモノ"),
+            // 正しく打った列は入れ替えない
+            ("kaisha", 1, "u", 0.0, nil),
+            ("tatemono", 4, "n", 0.0, nil),
             // 正しく打った外来語のまれな並びは替えない
             ("jetto", 0, "k", 0.0, nil),
             ("purojekuto", 4, "k", 0.0, nil),
