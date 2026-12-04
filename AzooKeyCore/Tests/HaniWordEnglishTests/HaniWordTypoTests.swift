@@ -227,6 +227,8 @@ final class HaniWordTypoTests: XCTestCase {
         var total = 0
         // 足す字の違う替え方どうしの差 (正しく直る物・違う字を足す物)。差の線を替えたときの数を出すため
         var margins: [(margin: Double, right: Bool)] = []
+        // 1 字足す型を使わないとき (前の形) の数: 正しく直る・違う語・出さない
+        var before = (fixed: 0, wrong: 0, none: 0)
         var changedCorrect: [String] = []
         for (word, reading) in words {
             // 正しく打った列: 1 字足す替え方は出ず、選ぶ物も前と同じ
@@ -253,6 +255,15 @@ final class HaniWordTypoTests: XCTestCase {
                     margins.append((ranked[0].1 - ranked[1].1, ranked[0].2 == reading))
                 }
                 let got = choice.map { HaniWordCandidates.reading(of: $0.candidate) }
+                let old = HaniWordTypo.choose(original: typed, alternatives: HaniWordTypo.alternatives(typed: typed, touches: [], model: model), convert: convert)
+                    .map { HaniWordCandidates.reading(of: $0.candidate) }
+                if old == reading {
+                    before.fixed += 1
+                } else if old != nil {
+                    before.wrong += 1
+                } else {
+                    before.none += 1
+                }
                 print("HANIWORD_TYPO_INS \(typed) base=\(convert(typed).map { "\($0.text)(\(String(format: "%.1f", Double($0.value))))" } ?? "-") ins=\(values) -> \(choice.map { "\($0.alternative.typed) \($0.candidate.text) \($0.alternative.kind) gain=\(String(format: "%.1f", $0.gain))" } ?? "nil")")
                 if got == reading {
                     fixed += 1
@@ -267,7 +278,7 @@ final class HaniWordTypoTests: XCTestCase {
                 }
             }
         }
-        print("HANIWORD_TYPO_INS_SUMMARY total=\(total) fixed=\(fixed) wrong_insertion=\(wrong.count) wrong_other=\(otherWrong) none=\(none)")
+        print("HANIWORD_TYPO_INS_SUMMARY total=\(total) fixed=\(fixed) wrong_insertion=\(wrong.count) wrong_other=\(otherWrong) none=\(none) before_fixed=\(before.fixed) before_wrong=\(before.wrong) before_none=\(before.none)")
         for line in [2.0, 3.0, 4.0, 6.0, 8.0] {
             print("HANIWORD_TYPO_INS_MARGIN \(line) right=\(margins.filter { $0.margin >= line && $0.right }.count) wrong=\(margins.filter { $0.margin >= line && !$0.right }.count) of=\(margins.count)")
         }
