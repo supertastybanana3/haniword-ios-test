@@ -245,9 +245,17 @@ public enum HaniWordTypo {
 
     /// 打った列をローマ字かなで読んだ字
     static func romanReading(_ typed: String) -> String {
+        Self.composing(typed).convertTarget
+    }
+
+    /// 打ったキーの列を、ふつうの入力と同じ形で入力中の字にする (記号のキーはふつうの入力と同じ記号の形に。- のキーは ー)
+    public static func composing(_ keys: String) -> ComposingText {
         var composing = ComposingText()
-        composing.insertAtCursorPosition(typed.lowercased(), inputStyle: .roman2kana)
-        return composing.convertTarget
+        for key in keys.lowercased() {
+            let text = String(key)
+            composing.insertAtCursorPosition(key.isASCII && key.isLetter ? text : HaniWordAutoEnglish.keySymbolForm(text), inputStyle: .roman2kana)
+        }
+        return composing
     }
 
     /// 締め切りを過ぎても変換して比べる替えた列の数 (読めない並びが減る替え方が 2 つ並んだときに、片方だけで終えないため)
@@ -266,7 +274,8 @@ public enum HaniWordTypo {
         var result: [HaniWordTypoAlternative] = []
         var seen: Set<String> = [typed]
         for (index, character) in characters.enumerated() where character.isASCII && character.isLetter {
-            for neighbor in HaniWordKeyLayout.neighbors(of: character) {
+            // 隣のキーのうち英字だけを相手にする (- などの記号のキーは打ち間違いの元にしない)
+            for neighbor in HaniWordKeyLayout.neighbors(of: character) where neighbor.isASCII && neighbor.isLetter {
                 guard let spatial = model.logLikelihoodRatio(key: character, other: neighbor, touch: positions[index]),
                       spatial >= Self.minimumSpatial else {
                     continue

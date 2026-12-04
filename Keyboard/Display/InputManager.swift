@@ -1770,8 +1770,8 @@ extension InputManager {
         let started = Date()
         // 調べる時間は 150ms まで (読みの近い替え方から順に調べ、過ぎたら残りはやめる)
         let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: started.addingTimeInterval(0.15)) { keys in
-            var composing = ComposingText()
-            composing.insertAtCursorPosition(keys.lowercased(), inputStyle: .roman2kana)
+            // ふつうの入力と同じ形で入力中の字にする (- のキーは ー)
+            let composing = HaniWordTypo.composing(keys)
             let results = self.kanaKanjiConverter.requestCandidates(composing, options: options).mainResults
             return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
         }
