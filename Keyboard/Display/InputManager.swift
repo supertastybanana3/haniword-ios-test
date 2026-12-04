@@ -386,7 +386,8 @@ final class InputManager {
 
     /// 検索結果の更新
     func getSearchResult(query: String, target: [ConverterBehaviorSemantics.ReplacementTarget]) -> [any ResultViewItemData] {
-        let results = self.textReplacer.getSearchResult(query: query, target: target)
+        // HaniWord: 検索欄の字に加えて入力中の読み (ライブ変換で漢字になっていても引ける) でも引き、打ちかけの語も前方一致で出す
+        let results = self.textReplacer.getHaniWordSearchResult(queries: [query, self.composingText.convertTarget], target: target)
         return results
     }
 
@@ -1362,6 +1363,8 @@ final class InputManager {
         }
         // HaniWord: 学習の守りで格子に入れなかった学習の語 (まれな難読語など) を、一覧の 2 番目に (1 番目は変えない。Windows 版と同じ)
         conversion.mainResults = HaniWordLearningGuard.promotingDroppedLearnedCandidates(conversion.mainResults, reading: inputData.convertTarget)
+        // HaniWord: 打った読みにちょうど合う絵文字を一覧の 3 番目に (iPad の純正は 2〜3 番目に絵文字を混ぜる。1 番目・2 番目は変えない)
+        HaniWordEmojiCandidates.promote(&conversion.mainResults, reading: inputData.convertTarget)
         let results = conversion
         if !useAI {
             self.draftResults = results.mainResults

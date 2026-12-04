@@ -28,30 +28,23 @@ struct EmojiTabResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: V
             context: variableStates.layoutContext
         ) * 0.8
     }
-    private var searchBarDesign: InKeyboardSearchBar<Extension>.Configuration {
-        .init(placeholder: "絵文字を検索", theme: theme)
-    }
-    @State private var searchQuery = ""
     @State private var showResults = false
 
     var body: some View {
         HStack {
             TabBarButton<Extension>()
             if !showResults {
-                // 見た目だけ表示しておいて、実際はoverlayのボタンになっている
-                InKeyboardSearchBar(text: $searchQuery, configuration: searchBarDesign)
-                    .overlay {
-                        Rectangle()
-                            .fill(Color.background.opacity(0.001))
-                            .onTapGesture {
-                                self.action.registerActions([
-                                    .moveTab(.system(.user_japanese)),
-                                    .setUpsideComponent(.search([.emoji])),
-                                ], variableStates: variableStates)
-                            }
-                    }
-                    .padding(.trailing, 5)
-                    .matchedGeometryEffect(id: "SearchBar", in: namespace)
+                // HaniWord: 検索欄の見た目のボタン。前は本物の検索欄 (UIKit の入力欄) の上に SwiftUI の押す面を重ねていたが、
+                // その位置の指は UIKit の入力欄が受ける (iPad のシミュレーターの hitTest で確かめた)。絵文字の面のまま入力欄が編集を始めて、
+                // 検索の画面へ進まない・打った字の行き先が入れ替わる元になる
+                EmojiSearchFieldButton<Extension>(height: searchBarHeight) {
+                    self.action.registerActions([
+                        .moveTab(.system(.user_japanese)),
+                        .setUpsideComponent(.search([.emoji])),
+                    ], variableStates: variableStates)
+                }
+                .padding(.trailing, 5)
+                .matchedGeometryEffect(id: "SearchBar", in: namespace)
             } else {
                 KeyboardBarButton<Extension>(label: .systemImage("magnifyingglass")) {
                     self.action.registerActions([
@@ -110,6 +103,40 @@ struct EmojiTabResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: V
 
     private func pressed(candidate: any ResultViewItemData) {
         self.action.notifyComplete(candidate, variableStates: variableStates)
+    }
+}
+
+/// 絵文字の検索欄の見た目 (虫眼鏡と「絵文字を検索」) をしたボタン。押すと検索の画面へ
+private struct EmojiSearchFieldButton<Extension: ApplicationSpecificKeyboardViewExtension>: View {
+    let height: CGFloat
+    let action: () -> Void
+    @Environment(Extension.Theme.self) private var theme
+
+    init(height: CGFloat, action: @escaping () -> Void) {
+        self.height = height
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                Text("絵文字を検索")
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: max(12, height * 0.42)))
+            .foregroundStyle(theme.resultTextColor.color.opacity(0.6))
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(theme.prominentBackgroundColor)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("絵文字を検索"))
     }
 }
 

@@ -189,6 +189,9 @@ let package = Package(
                 "AzooKeyUtils",
                 "CustardKit",
                 "KeyboardViews",
+                // HaniWord: 絵文字の検索欄の試験 (NativePadEmojiTests) で、キーボードの表示 (DisplayedTextManager) と検索の表 (TextReplacer) を使う
+                "KeyboardExtensionUtils",
+                .product(name: "KanaKanjiConverterModule", package: "AzooKeyKanaKanjiConverter"),
             ],
             swiftSettings: swiftSettings
         ),

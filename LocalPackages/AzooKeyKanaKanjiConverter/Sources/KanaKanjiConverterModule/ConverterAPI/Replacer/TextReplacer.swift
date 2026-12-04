@@ -103,6 +103,54 @@ public struct TextReplacer: Sendable {
         }
     }
 
+    /// HaniWord (iPad): 絵文字の検索欄の検索。純正の検索欄のように打ちかけの語でも出す (前方一致)。
+    /// - 問い合わせは複数 (検索欄の字と、入力中の読み)。ライブ変換で漢字になった字で引けなくても、読みで引ける
+    /// - 末尾の打ちかけのローマ字 (ねk の k) は外して引く
+    /// - 並びは、ちょうど合う語の絵文字 → 前方一致の語が短い順。同じ絵文字は 1 回だけ
+    public func getHaniWordSearchResult(queries: [String], target: [ConverterBehaviorSemantics.ReplacementTarget], limit: Int = 120) -> [SearchResultItem] {
+        guard target.contains(.emoji) else {
+            return []
+        }
+        var normalizedQueries: [String] = []
+        for query in queries {
+            let normalized = Self.normalizedSearchQuery(query)
+            if !normalized.isEmpty && !normalizedQueries.contains(normalized) {
+                normalizedQueries.append(normalized)
+            }
+        }
+        var seen: Set<String> = []
+        var results: [SearchResultItem] = []
+        func append(_ emojis: [String], query: String) {
+            for emoji in emojis where !seen.contains(emoji) && results.count < limit {
+                seen.insert(emoji)
+                results.append(SearchResultItem(query: query, text: emoji))
+            }
+        }
+        for query in normalizedQueries {
+            append(self.emojiSearchDict[query] ?? [], query: query)
+        }
+        for query in normalizedQueries {
+            let keys = self.emojiSearchDict.keys
+                .filter { $0.count > query.count && $0.hasPrefix(query) }
+                .sorted { ($0.count, $0) < ($1.count, $1) }
+            for key in keys {
+                append(self.emojiSearchDict[key] ?? [], query: query)
+            }
+        }
+        return results
+    }
+
+    /// 検索の問い合わせを、表の見出しの形 (ひらがな・小文字) にする。日本語の後ろに残った打ちかけのローマ字は外す
+    static func normalizedSearchQuery(_ query: String) -> String {
+        var query = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().toHiragana()
+        if query.contains(where: { !$0.isASCII }) {
+            while let last = query.last, last.isASCII, last.isLetter {
+                query.removeLast()
+            }
+        }
+        return query
+    }
+
     public struct SearchResultItem: Sendable, Equatable, Hashable {
         public var query: String
         public var text: String

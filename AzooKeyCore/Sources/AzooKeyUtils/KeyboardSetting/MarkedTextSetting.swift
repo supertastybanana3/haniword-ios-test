@@ -30,7 +30,7 @@ public struct MarkedTextSettingKey: KeyboardSettingKey {
 
     public static let title: LocalizedStringKey = "入力中のテキストを保護 (試験版)"
     public static let explanation: LocalizedStringKey = "入力中のテキストを保護し、Webアプリなどでの入力において挙動を安定させます。\n試験的機能のため、仕様の変更、不具合などが発生する可能性があります。"
-    // HaniWord の iPad の版は既定でオン（未確定の字に OS の印が付く。無料の署名では本体の設定が拡張に届かないことがある、12-03 実機）
+    // HaniWord の iPad の版は既定でオン（未確定の字に OS の印が付く）
     public static let defaultValue: Value = .enabled
     public static let key: String = "marked_text_setting_beta"
 }

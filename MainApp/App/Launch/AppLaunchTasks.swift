@@ -32,5 +32,7 @@ enum AppLaunchTasks {
             print(error)
         }
         UserDictionaryMigrationRunner.runIfNeeded()
+        // HaniWord: 変換の候補に絵文字を出す辞書を、まだ書き出していなければ書き出す
+        HaniWordEmojiDictionaryMaintenance.runIfNeeded()
     }
 }

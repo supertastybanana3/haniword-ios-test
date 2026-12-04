@@ -35,6 +35,10 @@ struct KeyPressGestureModifier: ViewModifier {
     var flick: KeyPressHandlers
     var linear: KeyPressHandlers
     var onCancelled: () -> Void
+    /// HaniWord: 離したときに指がほかの字のキーの上にあれば、そのキーを押したことにする (iPad の純正の「shift から字へ滑らせて大文字」)
+    var slidesToKeyOnRelease = false
+    /// HaniWord: ほかのキーから滑ってきた指で押されてよいか (字のキー)
+    var acceptsSlideIn = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -44,6 +48,8 @@ struct KeyPressGestureModifier: ViewModifier {
                 ImmediateKeyGesture(
                     // 押せる面 (キーの間の空きの半分まで広げたもの) の中での、キーの中心の位置
                     keyCenter: CGPoint(x: hitSize.width / 2 - hitOffset.width, y: hitSize.height / 2 - hitOffset.height),
+                    slidesToKeyOnRelease: slidesToKeyOnRelease,
+                    acceptsSlideIn: acceptsSlideIn,
                     onChanged: { value in
                         flick.onChanged(value)
                         linear.onChanged(value)
@@ -90,6 +96,8 @@ import UIKit
 @available(iOS 18.0, *)
 struct ImmediateKeyGesture: UIViewRepresentable {
     var keyCenter: CGPoint = .zero
+    var slidesToKeyOnRelease = false
+    var acceptsSlideIn = false
     var onChanged: (KeyPressValue) -> Void
     var onEnded: () -> Void
     var onCancelled: () -> Void
@@ -102,6 +110,8 @@ struct ImmediateKeyGesture: UIViewRepresentable {
 
     func updateUIView(_ view: TouchSurface, context: Context) {
         view.recognizer.keyCenter = keyCenter
+        view.recognizer.slidesToKeyOnRelease = slidesToKeyOnRelease
+        view.recognizer.acceptsSlideIn = acceptsSlideIn
         view.recognizer.onChanged = onChanged
         view.recognizer.onEnded = onEnded
         view.recognizer.onCancelled = onCancelled
@@ -136,6 +146,8 @@ struct ImmediateKeyGesture: UIViewRepresentable {
         var onEnded: (() -> Void)?
         var onCancelled: (() -> Void)?
         var keyCenter: CGPoint = .zero
+        var slidesToKeyOnRelease = false
+        var acceptsSlideIn = false
         private var trackedTouch: UITouch?
         private var startLocation: CGPoint = .zero
 
@@ -174,8 +186,41 @@ struct ImmediateKeyGesture: UIViewRepresentable {
                 return
             }
             trackedTouch = nil
+            // HaniWord: shift から字のキーへ滑らせて離したら、その字のキーを押したことにする (shift を離す前に入れるので大文字になる)
+            if slidesToKeyOnRelease {
+                self.tapKeyUnderReleasedTouch(touch)
+            }
             onEnded?()
             state = .ended
+        }
+
+        private func tapKeyUnderReleasedTouch(_ touch: UITouch) {
+            guard let view, let window = view.window else {
+                return
+            }
+            guard !view.bounds.contains(touch.location(in: view)) else {
+                return
+            }
+            let point = touch.location(in: window)
+            var hit = window.hitTest(point, with: nil)
+            while let current = hit, !(current is TouchSurface) {
+                hit = current.superview
+            }
+            guard let surface = hit as? TouchSurface, surface !== view, surface.recognizer.acceptsSlideIn else {
+                return
+            }
+            surface.recognizer.tapProgrammatically(at: point, in: window)
+        }
+
+        /// 滑ってきた指で押されたことにする (押して離す)
+        fileprivate func tapProgrammatically(at windowPoint: CGPoint, in window: UIWindow) {
+            guard trackedTouch == nil, let view else {
+                return
+            }
+            let local = view.convert(windowPoint, from: window)
+            let fromKeyCenter = CGPoint(x: local.x - keyCenter.x, y: local.y - keyCenter.y)
+            onChanged?(KeyPressValue(time: Date(), startLocation: windowPoint, location: windowPoint, fromKeyCenter: fromKeyCenter))
+            onEnded?()
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {

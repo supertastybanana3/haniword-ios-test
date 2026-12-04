@@ -44,8 +44,23 @@ struct UnifiedGeneralKeyModel<Extension: ApplicationSpecificKeyboardViewExtensio
         self.shouldUppercaseForEnglish = shouldUppercaseForEnglish
     }
 
-    func pressActions(variableStates _: VariableStates) -> [ActionType] {
-        centerPress
+    func pressActions(variableStates: VariableStates) -> [ActionType] {
+        if let shifted = shiftedPunctuation(states: variableStates) {
+            return shifted.actions
+        }
+        return centerPress
+    }
+
+    /// HaniWord: 英語の面で shift が入っているとき、「!,」「?.」は上の字だけを見せ、押すと上の字 (純正の英語の shift、kb_v09)
+    private func shiftedPunctuation(states: VariableStates) -> (text: String, actions: [ActionType])? {
+        guard colorRole == .normal,
+              states.keyboardLanguage == .en_US,
+              states.boolStates.isShifted || states.boolStates.isCapsLocked,
+              case let .symbols(symbols) = labelType, symbols.count == 2,
+              let bottom = flickMap[.bottom], case let .text(text) = bottom.label, text == symbols[0] else {
+            return nil
+        }
+        return (text, bottom.pressActions)
     }
     func longPressActions(variableStates _: VariableStates) -> LongpressActionType {
         centerLongpress
@@ -127,6 +142,9 @@ struct UnifiedGeneralKeyModel<Extension: ApplicationSpecificKeyboardViewExtensio
             return .center
         case .normal:
             break
+        }
+        if let shifted = shiftedPunctuation(states: variableStates) {
+            return .letter(main: shifted.text, hint: nil)
         }
         if case let .symbols(symbols) = labelType, symbols.count == 2 {
             return .stacked(top: symbols[0], bottom: symbols[1])

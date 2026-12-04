@@ -499,6 +499,11 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                     // lifecycle handles started and double-press tracking
                     self.lifecycle.state = .started(now)
                     self.lifecycle.doublePress.update(touchDownDate: now)
+                    // HaniWord: 押した瞬間を自分で受けるキー (iPad の純正の shift) は、長押しも 2 回押しも見ない
+                    if self.model.handlesPressLifecycle(variableStates: variableStates) {
+                        self.model.pressBegan(variableStates: variableStates, at: now)
+                        return
+                    }
                     let firesOnTouchDown = self.model.firesOnTouchDown(variableStates: variableStates)
                     if firesOnTouchDown {
                         self.action.registerActions(self.model.pressActions(variableStates: variableStates), variableStates: variableStates)
@@ -598,6 +603,13 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                 self.isSuggesting = false
                 self.lifecycle.longPressTask?.cancel()
                 self.lifecycle.longPressTask = nil
+                if self.model.handlesPressLifecycle(variableStates: variableStates) {
+                    if self.lifecycle.state.isActive {
+                        self.model.pressEnded(variableStates: variableStates, at: endDate)
+                    }
+                    self.lifecycle.reset(preserveDoublePress: true)
+                    return
+                }
                 switch self.lifecycle.state {
                 case .idle:
                     break
@@ -660,6 +672,9 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
     }
 
     private func cancelPress() {
+        if self.lifecycle.state.isActive, self.model.handlesPressLifecycle(variableStates: variableStates) {
+            self.model.pressEnded(variableStates: variableStates, at: Date())
+        }
         if self.variableStates.boolStates.isNativePadTrackpadActive {
             self.variableStates.boolStates.isNativePadTrackpadActive = false
         }
@@ -829,7 +844,9 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
             // 触れた位置は、先に呼ばれる flick の側で覚える (字のキーの入力は flick の onEnded で起きる)
             flick: self.recordingNativePadTouch(flickGesture),
             linear: qwertyGesture,
-            onCancelled: cancelPress
+            onCancelled: cancelPress,
+            slidesToKeyOnRelease: self.model.handlesPressLifecycle(variableStates: variableStates),
+            acceptsSlideIn: usesNativePadMetrics && !self.model.usesSpecialPressedColor(variableStates: variableStates)
         ))
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)

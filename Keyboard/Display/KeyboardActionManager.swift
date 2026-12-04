@@ -167,7 +167,8 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
     }
 
     @MainActor private func shiftStateOff(variableStates: VariableStates) {
-        variableStates.boolStates[VariableStates.BoolStates.isShiftedKey] = false
+        // HaniWord: 1 回押しは戻す。shift を押したまま打っている間は大文字を続ける (iPad の純正と同じ。HaniWordShiftKey)
+        variableStates.shiftKeyDidType()
     }
 
     @MainActor private func doAction(_ action: ActionType, requireSetResult: Bool = true, variableStates: VariableStates) {

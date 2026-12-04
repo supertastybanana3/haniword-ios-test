@@ -13,8 +13,25 @@ struct QwertyShiftKeyModel<Extension: ApplicationSpecificKeyboardViewExtension>:
         }
     }
 
-    func longPressActions(variableStates _: VariableStates) -> LongpressActionType {
-        .init(start: [.setBoolState(VariableStates.BoolStates.isCapsLockedKey, .toggle)])
+    func longPressActions(variableStates: VariableStates) -> LongpressActionType {
+        // HaniWord: iPad の純正は長押しで固定にしない (押したまま字を打てる)
+        if variableStates.usesNativeShiftBehavior {
+            return .none
+        }
+        return .init(start: [.setBoolState(VariableStates.BoolStates.isCapsLockedKey, .toggle)])
+    }
+
+    /// HaniWord: iPad では押した瞬間に入れ、離したときに押したまま打ったかで戻す (HaniWordShiftKey)
+    func handlesPressLifecycle(variableStates: VariableStates) -> Bool {
+        variableStates.usesNativeShiftBehavior
+    }
+
+    @MainActor func pressBegan(variableStates: VariableStates, at time: Date) {
+        variableStates.shiftKeyTouchDown(at: time)
+    }
+
+    @MainActor func pressEnded(variableStates: VariableStates, at time: Date) {
+        variableStates.shiftKeyTouchUp(at: time)
     }
 
     func doublePressActions(variableStates: VariableStates) -> [ActionType] {

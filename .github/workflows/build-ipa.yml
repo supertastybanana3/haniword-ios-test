@@ -192,7 +192,7 @@ jobs:
           set +e
           swift test -c release --package-path LocalPackages/AzooKeyKanaKanjiConverter > converter_tests.log 2>&1
           status=$?
-          grep -E "error:|Test Case .*(failed|HaniWord|ZShortcut|LearningOrder)|Executed|failed" converter_tests.log | head -300
+          grep -E "error:|Test Case .*(failed|HaniWord|ZShortcut|LearningOrder)|Executed|failed|HANIWORD_EMOJI" converter_tests.log | head -300
           exit $status
 
       - uses: actions/upload-artifact@v4
@@ -267,6 +267,30 @@ jobs:
         with:
           name: learning_tests_log
           path: learning_tests.log
+          if-no-files-found: warn
+
+  # HaniWord: キーボードの画面に結びつかない決まり (shift の状態の移り方) の試験を Linux で
+  keyboard_logic_tests:
+    if: ${{ !inputs.snapshots && !inputs.english_tests }}
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: swift test (LocalPackages/HaniWordKeyboardLogicLinux)
+        run: |
+          set +e
+          swift test --package-path LocalPackages/HaniWordKeyboardLogicLinux > keyboard_logic_tests.log 2>&1
+          status=$?
+          grep -E "error:|Test Case|Executed|failed" keyboard_logic_tests.log | head -100
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: keyboard_logic_tests_log
+          path: keyboard_logic_tests.log
           if-no-files-found: warn
 
   # HaniWord: 英字の打ち分けの入口 (Swift) を、キーボードの拡張と同じ流れで iPad のシミュレーターで試す (表は Bundle.module、変換器は既定の辞書)
@@ -375,11 +399,14 @@ jobs:
             -configuration Release ENABLE_TESTABILITY=YES \
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:AzooKeyUtilsTests/NativePadSnapshotTests \
+            -only-testing:AzooKeyUtilsTests/NativePadEmojiTests \
+            -only-testing:AzooKeyUtilsTests/HaniWordShiftStatesTests \
             -only-testing:KeyboardViewsTests/KeyboardLayoutTests \
+            -only-testing:KeyboardViewsTests/HaniWordShiftKeyTests \
             -resultBundlePath TestResults/snapshot.xcresult \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > TestResults/snapshot.log 2>&1 || echo "xcodebuild test failed"
-          grep -E "error:|Test Case|\*\* TEST" TestResults/snapshot.log | head -40 || true
+          grep -E "error:|Test Case|\*\* TEST|HANIWORD_EMOJI" TestResults/snapshot.log | head -120 || true
           ls -la snapshots
 
       - name: Export attachments when files were not written

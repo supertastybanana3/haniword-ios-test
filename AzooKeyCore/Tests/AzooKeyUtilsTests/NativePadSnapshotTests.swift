@@ -100,6 +100,16 @@ final class NativePadSnapshotTests: XCTestCase {
         try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_trackpad") { states in
             states.boolStates.isNativePadTrackpadActive = true
         }
+        // HaniWord: shift の 1 回押し (塗った矢印) と固定 (下線つき)。純正の英語の shift は kb_v09_en_shift.png
+        try await render(tab: .qwerty_abc, style: .light, name: "pad_abc_shift") { states in
+            states.boolStates.isShifted = true
+        }
+        try await render(tab: .qwerty_abc, style: .light, name: "pad_abc_capslock") { states in
+            states.boolStates.isCapsLocked = true
+        }
+        try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_shift") { states in
+            states.boolStates.isShifted = true
+        }
     }
 
     func testRenderNativePadKeyboardsLandscape() async throws {

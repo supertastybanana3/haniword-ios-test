@@ -57,7 +57,7 @@ public extension KeyboardSettingKey where Self == LiveConversionInputMode {
 public struct EnableZenzai: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "Zenzaiを有効化"
     public static let explanation: LocalizedStringKey = "高度な変換アルゴリズム「Zenzai」を利用します。"
-    // HaniWord の iPad の版は既定でオン（無料の署名では本体の設定が拡張に届かず、AI の変換と前の文脈が切れたままだった、12-03）
+    // HaniWord の iPad の版は既定でオン
     public static let defaultValue = true
     public static let key: String = "enable_zenzai"
 }

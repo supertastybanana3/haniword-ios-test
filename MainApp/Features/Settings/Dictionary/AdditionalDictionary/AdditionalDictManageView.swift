@@ -86,6 +86,11 @@ final class AdditionalDictManager: ObservableObject {
         var additionalSystemDictionaries: [AdditionalSystemDictionarySetting.SystemDictionaryType] = []
         var blockTargets: [String] = []
 
+        // HaniWord: 新しく入れたとき (前の形の設定 additional_dict も無いとき) は、前の形から移さずに既定 (絵文字はオン) を使う。
+        // 前は前の形の空の設定から移して、絵文字をオフにした設定を書いていた (変換の候補に絵文字が出なかった)
+        if !AdditionalSystemDictionarySettingKey.available && UserDefaults.standard.object(forKey: "additional_dict") == nil {
+            AdditionalSystemDictionarySettingKey.value = AdditionalSystemDictionarySettingKey.defaultValue
+        }
         // MARK: AdditionalSystemDictionarySettingKeyが存在する場合はこれを優先する
         // MARK: この処理はv2.4系まで維持し、v2.5系以降は削除する。マイグレーションに成功しない可能性があるが、この設定はそれほど深刻ではないので、あまり考えずにやってしまってよい。
         if AdditionalSystemDictionarySettingKey.available {

@@ -154,6 +154,9 @@ public final class VariableStates: ObservableObject {
     // Bool値の変数はここにまとめる
     @Published public var boolStates = BoolStates()
 
+    /// HaniWord: shift の押し方 (押したまま・2 回押し) の記録。大文字にするかは boolStates に書く (VariableStates+HaniWordShift.swift)
+    public var shiftKey = HaniWordShiftKey()
+
     // 片手モードの実行時、キーボードの幅はinterfaceSizeによって決定できる。
     @Published private(set) public var containerWidth: CGFloat = 0
     @Published public var interfaceSize: CGSize = .zero

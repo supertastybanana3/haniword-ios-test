@@ -10,6 +10,28 @@ import KeyboardThemes
 import SwiftUI
 import SwiftUtils
 
+/// 絵文字の面の表の置き場
+@MainActor
+enum EmojiTabResources {
+    /// HaniWord: 試験で差し替える (シミュレーターの試験の Bundle.main には絵文字の表が無い)
+    static var genreFileURLOverride: URL?
+
+    static func genreFileURL() -> URL {
+        if let genreFileURLOverride {
+            return genreFileURLOverride
+        }
+        // 読み込むファイルはバージョンごとに変更する必要がある
+        if #available(iOS 26.4, *) {
+            return Bundle.main.bundleURL.appendingPathComponent("emoji_genre_E17.0.txt", isDirectory: false)
+        } else if #available(iOS 18.4, *) {
+            return Bundle.main.bundleURL.appendingPathComponent("emoji_genre_E16.0.txt", isDirectory: false)
+        } else {
+            // in this case, always satisfies #available(iOS 17.4, *)
+            return Bundle.main.bundleURL.appendingPathComponent("emoji_genre_E15.1.txt", isDirectory: false)
+        }
+    }
+}
+
 @MainActor
 struct EmojiTab<Extension: ApplicationSpecificKeyboardViewExtension>: View {
     @EnvironmentObject private var variableStates: VariableStates
@@ -211,16 +233,7 @@ struct EmojiTab<Extension: ApplicationSpecificKeyboardViewExtension>: View {
     }
 
     private static func getEmojis(keyboardInternalSettingManager: KeyboardInternalSettingManager) -> [Genre: [EmojiData]] {
-        let fileURL: URL
-        // 読み込むファイルはバージョンごとに変更する必要がある
-        if #available(iOS 26.4, *) {
-            fileURL = Bundle.main.bundleURL.appendingPathComponent("emoji_genre_E17.0.txt", isDirectory: false)
-        } else if #available(iOS 18.4, *) {
-            fileURL = Bundle.main.bundleURL.appendingPathComponent("emoji_genre_E16.0.txt", isDirectory: false)
-        } else {
-            // in this case, always satisfies #available(iOS 17.4, *)
-            fileURL = Bundle.main.bundleURL.appendingPathComponent("emoji_genre_E15.1.txt", isDirectory: false)
-        }
+        let fileURL = EmojiTabResources.genreFileURL()
         let genres: [String: Genre] = [
             "Symbols": .symbols,
             "Flags": .flags,
@@ -264,6 +277,13 @@ struct EmojiTab<Extension: ApplicationSpecificKeyboardViewExtension>: View {
             $0.map {
                 getEmojiDataItem(for: $0, replacements: replacements)
             }
+        }
+    }
+
+    /// 試験用: 面に並ぶ絵文字の数 (ジャンルごと)
+    static func emojiCountsForTesting(keyboardInternalSettingManager: KeyboardInternalSettingManager) -> [String: Int] {
+        getEmojis(keyboardInternalSettingManager: keyboardInternalSettingManager).reduce(into: [:]) { result, item in
+            result[String(describing: item.key)] = item.value.count
         }
     }
 

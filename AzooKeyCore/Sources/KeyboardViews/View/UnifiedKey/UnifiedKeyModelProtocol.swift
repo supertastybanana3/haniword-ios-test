@@ -48,6 +48,11 @@ public protocol UnifiedKeyModelProtocol<Extension> {
     // 長押しでトラックパッドになるか（iPad の純正の空白キー）
     @MainActor func usesTrackpad(variableStates: VariableStates) -> Bool
 
+    // HaniWord: 押した瞬間と離した瞬間を自分で受けるか（iPad の純正の shift）。true なら pressActions・2 回押し・長押しは使わない
+    @MainActor func handlesPressLifecycle(variableStates: VariableStates) -> Bool
+    @MainActor func pressBegan(variableStates: VariableStates, at time: Date)
+    @MainActor func pressEnded(variableStates: VariableStates, at time: Date)
+
     // Capabilities for policy decisions
     @MainActor func hasFlickVariations(variableStates: VariableStates) -> Bool
     @MainActor func hasLinearVariations(variableStates: VariableStates) -> Bool
@@ -62,6 +67,9 @@ public extension UnifiedKeyModelProtocol {
     @MainActor func usesSpecialPressedColor(variableStates _: VariableStates) -> Bool { false }
     @MainActor func firesOnTouchDown(variableStates _: VariableStates) -> Bool { false }
     @MainActor func usesTrackpad(variableStates _: VariableStates) -> Bool { false }
+    @MainActor func handlesPressLifecycle(variableStates _: VariableStates) -> Bool { false }
+    @MainActor func pressBegan(variableStates _: VariableStates, at _: Date) {}
+    @MainActor func pressEnded(variableStates _: VariableStates, at _: Date) {}
     @MainActor func nativePadLabelPlacement(variableStates: VariableStates) -> NativePadLabelPlacement {
         usesSpecialPressedColor(variableStates: variableStates) ? .corner : .center
     }
