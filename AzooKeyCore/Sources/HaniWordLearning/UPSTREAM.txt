@@ -10,7 +10,7 @@ c046b59bc5ff547b04536d2e8c3291670c07ac28  learn_guard.swift
     この 8 行を足したものを Windows 版に戻しても、Windows 版の組み立て (HANIWORD_IPAD を定義しない) は前と同じ。
 b39403046a81145e020bcfd1e876a1e17672659c  learning_admission.swift (手を加えない)
 6e480a3b1bce7b47414a18803b9b012c32688532  literal_symbols.swift の 3〜15 行 (isLiteralSymbol) -> symbol_words.swift
-80e3e70db5b62b0db2385b9d684ab413b24a51c7  azookey_server.swift の 774〜788 行 (isSymbolOnlyWord・isSymbolOnlyElement) -> symbol_words.swift
+80e3e70db5b62b0db2385b9d684ab413b24a51c7  azookey_server.swift の 774〜788 行 (isSymbolOnlyWord・isSymbolOnlyElement) と 672〜676 行 (hiraganaToKatakana) -> symbol_words.swift
     Windows 版で変換サーバーがしていること (起動のときの installLearnGuard、確定のときの learn_segments・learnOne の looksLikeSecret と
     learningAdmission) は、iPad 版では HaniWordLearningGuard.swift (iPad 版のために書いたもの) がする。
 

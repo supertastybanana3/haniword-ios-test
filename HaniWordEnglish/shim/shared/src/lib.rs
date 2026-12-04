@@ -135,3 +135,26 @@ impl AppConfig {
         config
     }
 }
+
+/// path が読めない (UTF-8 でない・readable が false) なら <名前>.broken-<日時> へ移し、移した先のファイル名を返す。
+/// 無ければ・読めれば Ok(None)。開けない (I/O の失敗) ときは Err。Windows 版の shared::keep_unreadable と同じ (日時は UTC の秒)
+pub fn keep_unreadable(path: &std::path::Path, readable: impl Fn(&str) -> bool) -> std::io::Result<Option<String>> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if std::str::from_utf8(&bytes).is_ok_and(|text| readable(text)) {
+        return Ok(None);
+    }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut target = path.with_file_name(format!("{name}.broken-{stamp}"));
+    let mut suffix = 2;
+    while target.exists() {
+        target = path.with_file_name(format!("{name}.broken-{stamp}_{suffix}"));
+        suffix += 1;
+    }
+    std::fs::rename(path, &target)?;
+    Ok(Some(target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))
+}

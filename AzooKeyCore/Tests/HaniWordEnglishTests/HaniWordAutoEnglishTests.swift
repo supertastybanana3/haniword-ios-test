@@ -153,12 +153,13 @@ final class HaniWordAutoEnglishTests: XCTestCase {
     }
 
     /// 大文字で始めたときの打ち分け (12-03 の報告「大文字を入力するとその先小文字で打っても英字判定される」)。
-    /// 答えは Windows 版の Rust (haniword-main の auto_english、HaniWordEnglish の examples/plan) の答えそのもの。
-    /// iPad の流れが Windows 版と同じ答えになることを確かめる (Watashi・Kよう・Anok は Windows 版でも同じ。直すかは Windows 版の決まりの話)
+    /// 答えは Windows 版の Rust (写し元は HaniWordEnglish/UPSTREAM.txt の commit。HaniWordEnglish の examples/plan) の答えそのもの。
+    /// iPad の流れが Windows 版と同じ答えになることを確かめる (Watashi・Kよう は Windows 版でも同じ。直すかは Windows 版の決まりの話)。
+    /// Anoktoume は 0.1.1 の写しでは Anokとうめ、0.1.2 の候補の写し (大文字 1 字 + 助詞 + 1 字の変数の直し) からは Aのkとうめ
     func testUppercaseStartMatchesWindows() {
         var mismatches: [String] = []
         for (keys, windows) in [
-            ("Tokyoniiku", "Tokyoにいく"), ("Aniiku", "Aにいく"), ("Iphonewotsukau", "Iphoneをつかう"), ("Anoktoume", "Anokとうめ"),
+            ("Tokyoniiku", "Tokyoにいく"), ("Aniiku", "Aにいく"), ("Iphonewotsukau", "Iphoneをつかう"), ("Anoktoume", "Aのkとうめ"),
             ("Bgatadashii", "Bがただしい"), ("Xwomotomeru", "Xをもとめる"), ("Pythondekaku", "Pythonでかく"), ("Watashiha", "Watashiは"),
             ("Kyouhaiitenki", "Kようはいいてんき"),
         ] {
@@ -169,6 +170,13 @@ final class HaniWordAutoEnglishTests: XCTestCase {
             }
         }
         XCTAssertTrue(mismatches.isEmpty, mismatches.joined(separator: "\n"))
+    }
+
+    /// 2 字の略語のすぐ後ろに、ローマ字として読める並びが続く形 (Windows 版の 0.1.2 の候補の 2〜3 字の略語の決まり)。
+    /// 0.1.1 の写しでは略語が小文字のまま (tvばんぐみ) か、後ろまで英字の並びに読まれていた
+    func testShortAbbreviationThenKana() {
+        XCTAssertEqual(self.typed("tvbangumi").convertTarget, "TVばんぐみ")
+        XCTAssertEqual(self.typed("tvdemiru").convertTarget, "TVでみる")
     }
 
     /// 英字だけを空白で確定したあとの次の入力 (rare＋空白のあと earthwosaikutusuruk が並び全体で英字に見えた件の、iPad 側の分)。
@@ -194,6 +202,91 @@ final class HaniWordAutoEnglishTests: XCTestCase {
         print("HANIWORD_AFTER_SPACE " + steps.joined(separator: " → "))
         XCTAssertTrue(steps.contains("earthをさいくつするk"), steps.joined(separator: " → "))
         XCTAssertFalse(steps.contains("earthwosaikutusuruk"), steps.joined(separator: " → "))
+        HaniWordAutoEnglish.forgetContext()
+    }
+
+    /// ふつうの空白キー (次候補キーを使わない設定。iPad の版の既定) で英文を打つ流れ。英文の行を空白で区切って打ち、最後の語に「。」キーを付けて
+    /// Enter で確定、改行、大文字で始まる語＋空白、打ちかけの子音で終わる語 (better) ＋空白。
+    /// 前は空白キーがふつうの確定 (enter) だけで、打ち終えたときの区切りでの入れ直しも、英語の文の続きの知らせ (spaced) も無く、
+    /// better は打っている間も確定も べってr だった (HANIWORD_SPACE_OLD の行)。直したあとは InputManager.commitWithSpaceKey と同じ順
+    /// (finishForSpace → 英字だけなら英字のまま確定を spaced で知らせて半角の空白、ほかはふつうの確定と空白)
+    func testPlainSpaceKeyFinishesEnglishWords() {
+        struct Session {
+            var english = HaniWordAutoEnglish()
+            var composing = ComposingText()
+            var document = ""
+        }
+        // InputManager.input と同じ順に 1 字ずつ (入力の始まりには、文書のキャレットの前の字を渡す)
+        func typeKeys(_ keys: String, _ session: inout Session) -> [String] {
+            var steps: [String] = []
+            for c in keys {
+                let key = String(c)
+                let textBefore: String? = session.composing.isEmpty ? session.document : nil
+                if !session.english.scriptInput(key, composingText: &session.composing, textBefore: textBefore) {
+                    session.english.willInput(key, inputStyle: .roman2kana, composingText: session.composing, textBefore: textBefore)
+                    session.composing.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: .roman2kana)
+                    session.english.didInput(composingText: &session.composing)
+                }
+                steps.append(session.composing.convertTarget)
+            }
+            return steps
+        }
+        func commit(_ session: inout Session, spaced: Bool, trailingSpace: Bool) -> String {
+            let text = session.composing.convertTarget
+            session.english.didComplete(text: text, remaining: ComposingText(), byUser: true, spaced: spaced)
+            session.document += text + (trailingSpace ? " " : "")
+            session.composing = ComposingText()
+            return text
+        }
+        // 直したあとの空白キー (InputManager.commitWithSpaceKey)
+        func spaceKey(_ session: inout Session) -> String {
+            if session.english.finishForSpace(composingText: &session.composing) {
+                return commit(&session, spaced: true, trailingSpace: true)
+            }
+            return commit(&session, spaced: false, trailingSpace: true)
+        }
+        // 前の空白キー (ふつうの確定と空白だけ)
+        func oldSpaceKey(_ session: inout Session) -> String {
+            commit(&session, spaced: false, trailingSpace: true)
+        }
+        func run(_ space: (inout Session) -> String, label: String) -> (lastSteps: [String], committed: [String], document: String) {
+            HaniWordAutoEnglish.forgetContext()
+            var session = Session()
+            var committed: [String] = []
+            for word in ["will", "meet", "again"] {
+                _ = typeKeys(word, &session)
+                committed.append(space(&session))
+            }
+            _ = typeKeys("soon。", &session)
+            committed.append(commit(&session, spaced: false, trailingSpace: false))
+            session.document += "\n"
+            _ = typeKeys("So", &session)
+            committed.append(space(&session))
+            let lastSteps = typeKeys("better", &session)
+            committed.append(space(&session))
+            print("HANIWORD_SPACE\(label) better: \(lastSteps.joined(separator: " → ")) | committed \(committed) | \(session.document.debugDescription)")
+            HaniWordAutoEnglish.forgetContext()
+            return (lastSteps, committed, session.document)
+        }
+        let old = run(oldSpaceKey, label: "_OLD")
+        let fixed = run(spaceKey, label: "")
+        XCTAssertEqual(fixed.committed, ["will", "meet", "again", "soon.", "So", "better"], "\(fixed) (前の流れ: \(old))")
+        XCTAssertEqual(fixed.document, "will meet again soon.\nSo better ")
+        // 英文の続き (英字を空白で確定した) なので、打っている間から英字
+        XCTAssertEqual(fixed.lastSteps.last, "better", fixed.lastSteps.joined(separator: " → "))
+
+        // 英語の文の続きでない (文書の頭) ときも、打っている間は べってr、空白キーで打ち終えて英字のまま確定する
+        HaniWordAutoEnglish.forgetContext()
+        var session = Session()
+        let steps = typeKeys("better", &session)
+        XCTAssertEqual(steps.last, "べってr", steps.joined(separator: " → "))
+        XCTAssertEqual(spaceKey(&session), "better")
+        XCTAssertEqual(session.document, "better ")
+        // 日本語は英字にしない (ふつうの確定と空白)
+        HaniWordAutoEnglish.forgetContext()
+        session = Session()
+        _ = typeKeys("sushi", &session)
+        XCTAssertEqual(spaceKey(&session), "すし")
         HaniWordAutoEnglish.forgetContext()
     }
 

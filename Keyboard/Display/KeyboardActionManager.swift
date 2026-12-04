@@ -188,7 +188,15 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
                 input = text
             }
 
-            if variableStates.resultModel.getSelectedCandidate() != nil, self.inputManager.numberContinuesAfterSelection(input) {
+            if input == " ", !simpleInsert, variableStates.resultModel.getSelectedCandidate() == nil,
+               let actions = self.inputManager.commitWithSpaceKey() {
+                // HaniWord: ふつうの空白キー (次候補キーを使わない設定) でも、英字だけを打っているときは打ち終えた区切りで英字のまま確定して
+                // 半角の空白 (べってr → better。次候補キーの道と同じ。Windows 版の Space)
+                self.registerActions(actions, variableStates: variableStates)
+                if let undo = self.inputManager.takeCommitUndo() {
+                    undoAction = Self.commitUndoAction(undo, extraDeleted: 1)
+                }
+            } else if variableStates.resultModel.getSelectedCandidate() != nil, self.inputManager.numberContinuesAfterSelection(input) {
                 // HaniWord: 2。 を次候補で選んでから数字を打ったら、確定せずに入力に戻して小数点・桁区切りに (2.5。Windows 版と同じ)
                 variableStates.resultModel.setSelectionRequest(nil)
                 self.inputManager.input(text: input, requireSetResult: requireSetResult, simpleInsert: simpleInsert, inputStyle: variableStates.inputStyle)

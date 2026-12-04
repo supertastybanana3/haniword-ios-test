@@ -1,11 +1,11 @@
 # 出どころ: HaniWord の Windows 版のリポジトリ
-commit: 9ba17c4e0ef1dcf6dc25b9e87913311e2272d957
-subject: HaniWord 0.1.1
-date: 2026-11-25 08:57:24 +0900
+commit: 077ddc10b2ca38865223a9475782edf6a0a1dfc8
+subject: Merge branch 'c/constraintfast' into r/rc013-c1204
+date: 2026-12-04 06:52:58 +0900
 
 # upstream/engine/ <- crates/client/src/engine/ (patches/non_windows.patch を当てたもの)
-4ea5bbc2ba7d4fef7fe4f47922cd264696995b6b  auto_english.rs
-a7b392503197d17124c2cfe612cc10980f2070c3  romaji_style.rs
+cb7956a9f14f88a5053e927f322b126427dbe1f5  auto_english.rs
+6eac9378a61554c162fa48d7b7a443ac6503b7b1  romaji_style.rs
 4debbbe3c4cb3af384a19bb0afc920955b4bb162  romaji_table.rs
 e6ccae9c55407dda20843542b14386926e88accd  next_word.rs
 32a81662f35076a90a0378c9d9387511f8820de2  next_word_fixture.hwn
@@ -33,6 +33,6 @@ c1ac90c66bf14566a37af2c71d039754d3d9e08d  initial_words.txt
 562ec7df17753481162f2b993e2dbd47cea77b2f  ENGLISH_CONTEXT_COPYRIGHT.txt
 e49dc1664903f5ece9819a88ea920d65337d37ae  SCOWL_COPYRIGHT.txt
 
-7e2f597bd70241df92818577e45ef2546e741f62  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)
+9eb2c005fb058a7c052f13235c15a50a9ed56a98  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)
 
 # shim/shared/src/next_word_language_files.rs <- crates/shared/src/lib.rs の NEXT_WORD_LANGUAGE_FILES

@@ -2,7 +2,8 @@ import Foundation
 import KanaKanjiConverterModule
 
 // HaniWord の Windows 版の変換サーバー (server-swift/Sources/azookey-server) から、学習の守りが使う関数だけを手を加えずに写したもの。
-// isLiteralSymbol: literal_symbols.swift の 3〜15 行、isSymbolOnlyWord・isSymbolOnlyElement: azookey_server.swift の 774〜788 行。
+// isLiteralSymbol: literal_symbols.swift の 3〜15 行、isSymbolOnlyWord・isSymbolOnlyElement: azookey_server.swift の 774〜788 行、
+// hiraganaToKatakana: azookey_server.swift の 672〜676 行。
 // 出どころの commit と blob は ../UPSTREAM.txt
 
 func isLiteralSymbol(_ character: Character) -> Bool {
@@ -33,4 +34,10 @@ func isSymbolOnlyWord(_ word: String) -> Bool {
 /// かなの読みに対する、辞書の記号だけの語 (読みが記号そのものの語は除く)
 func isSymbolOnlyElement(_ e: DicdataElement) -> Bool {
     e.word != e.ruby && isSymbolOnlyWord(e.word) && e.ruby.unicodeScalars.contains { (0x30A1...0x30FA).contains($0.value) }
+}
+
+func hiraganaToKatakana(_ text: String) -> String {
+    String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
+        (0x3041...0x3096).contains(scalar.value) ? Unicode.Scalar(scalar.value + 0x60)! : scalar
+    }))
 }

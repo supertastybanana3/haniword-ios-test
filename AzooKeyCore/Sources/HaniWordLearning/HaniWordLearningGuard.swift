@@ -105,6 +105,30 @@ public enum HaniWordLearningGuard {
         return !looksLikeSecret(previousText) && !looksLikeSecret(predictionText) && !looksLikeSecret(previousText + predictionText)
     }
 
+    /// 学習の守りで格子に入れなかった学習の語 (まれな難読語・助詞の読みの 1 字の漢字) を、候補の一覧の 2 番目に上げる (1 番目は変えない)。
+    /// Windows 版の droppedLearnedForList ＋ promotingDroppedLearned と同じ (覚えたのにどこにも見えないと「学習が効かない」と見えるため)。
+    /// reading は打った読み (ひらがな)。その頭に合う外した語で始まる候補が 3 番目より後ろにあれば 2 番目へ (2 番目までにあればそのまま)
+    public static func promotingDroppedLearnedCandidates(_ candidates: [Candidate], reading: String) -> [Candidate] {
+        guard learnGuardEnabled, candidates.count > 2 else { return candidates }
+        let dropped = learnGuardDropped.words(matching: hiraganaToKatakana(reading))
+        guard !dropped.isEmpty else { return candidates }
+        let texts = candidates.map(\.text)
+        let promoted = promotingDroppedLearned(texts, dropped: dropped)
+        guard promoted != texts, promoted.count > 1,
+              let from = candidates.indices.first(where: { $0 >= 2 && candidates[$0].text == promoted[1] }) else {
+            return candidates
+        }
+        var result = candidates
+        let moved = result.remove(at: from)
+        result.insert(moved, at: 1)
+        return result
+    }
+
+    /// 学習を忘れたとき、外した学習の語の覚え (一覧の 2 番目に上げる語) も消す (Windows 版は学習をまっさらにしたときに消す)
+    public static func forgetDroppedLearned() {
+        learnGuardDropped.clear()
+    }
+
     /// iPad の OS のユーザ辞書 (テキスト置換) と連絡先の名前は、利用者が登録した語として扱う (Windows 版の単語登録の語と同じ印 isUserRegistered)。
     /// Zenzai は先頭のトークンを学習した語と同じ優先 (×3) で判断し、2 つ目以降は表記どおり通す。登録した語を含む確定は学習に書かない
     public static func markingUserRegistered(_ dicdata: [DicdataElement]) -> [DicdataElement] {

@@ -342,6 +342,15 @@ public struct HaniWordAutoEnglish: Sendable {
         return composingText != before
     }
 
+    /// 入力中にふつうの空白キー (次候補キーを使わない設定。iPad の版の既定) を押したとき、確定の前に呼ぶ。
+    /// 次候補キーの道 (finish → englishOnlyAtBoundary) と同じく、打ち終えたときの区切りで入れ直し (べってr → better・きょうはとだy → きょうはtoday)、
+    /// 英字だけになったら true。true なら呼び出し側は英字のまま確定して didComplete に spaced: true を渡し、半角の空白を入れる
+    /// (英語の文の続きと数える。Windows 版の Space と同じ)。false なら呼び出し側はふつうに確定して空白を入れる
+    public mutating func finishForSpace(composingText: inout ComposingText) -> Bool {
+        _ = self.finish(composingText: &composingText)
+        return self.englishOnlyAtBoundary(composingText: composingText)
+    }
+
     /// 候補を選んだ・確定したあとに呼ぶ。remaining は確定のあとに残った入力中の文字列、byUser は利用者の選びによる確定か
     /// (キーボードを閉じた・アプリが書き換えた・ライブ変換が頭の文節を確定したときは false。学習しない)。
     /// selectedCandidate は候補欄の候補を押して選んだか (Enter・空白の確定は false)。

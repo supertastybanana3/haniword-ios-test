@@ -61,6 +61,26 @@ final class HaniWordLearningGuardTests: XCTestCase {
         XCTAssertEqual((1 ... 4).map { _ in HaniWordLearningGuard.admit(arrow) }, [false, false, false, false])
     }
 
+    /// 学習の守りで外した学習の語は、一覧の 2 番目に上がる (1 番目は変えない)
+    func testDroppedLearnedWordComesSecondInTheList() throws {
+        waitForTables()
+        HaniWordLearningGuard.forgetDroppedLearned()
+        let guard_ = try XCTUnwrap(DicdataStore.learnedElementGuard)
+        let list = ["思考を", "試行を", "嗜好を", "歯垢を"].map { candidate(element($0, "シコウヲ")) }
+        // まだ外していなければそのまま
+        XCTAssertEqual(HaniWordLearningGuard.promotingDroppedLearnedCandidates(list, reading: "しこうを").map(\.text), ["思考を", "試行を", "嗜好を", "歯垢を"])
+        // 学習の 歯垢 を外す (難読語の一覧のまれな側) と、歯垢 で始まる候補が 2 番目に
+        XCTAssertTrue(guard_(element("歯垢", "シコウ", .isLearned), { _, _ in false }))
+        XCTAssertEqual(HaniWordLearningGuard.promotingDroppedLearnedCandidates(list, reading: "しこうを").map(\.text), ["思考を", "歯垢を", "試行を", "嗜好を"])
+        // 2 番目までにあればそのまま、読みの頭が合わなければそのまま
+        let near = ["思考を", "歯垢を", "試行を"].map { candidate(element($0, "シコウヲ")) }
+        XCTAssertEqual(HaniWordLearningGuard.promotingDroppedLearnedCandidates(near, reading: "しこうを").map(\.text), ["思考を", "歯垢を", "試行を"])
+        XCTAssertEqual(HaniWordLearningGuard.promotingDroppedLearnedCandidates(list, reading: "かがく").map(\.text), ["思考を", "試行を", "嗜好を", "歯垢を"])
+        // 学習を忘れたら上げない
+        HaniWordLearningGuard.forgetDroppedLearned()
+        XCTAssertEqual(HaniWordLearningGuard.promotingDroppedLearnedCandidates(list, reading: "しこうを").map(\.text), ["思考を", "試行を", "嗜好を", "歯垢を"])
+    }
+
     func testUserRegisteredWordsAreMarkedAndNotLearned() {
         waitForTables()
         let marked = HaniWordLearningGuard.markingUserRegistered([element("青空堂", "アオゾラドウ", .isFromUserDictionary)])

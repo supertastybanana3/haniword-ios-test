@@ -1073,6 +1073,7 @@ final class InputManager {
 
     @MainActor func forgetMemory(_ candidate: Candidate) {
         self.kanaKanjiConverter.forgetMemory(candidate)
+        HaniWordLearningGuard.forgetDroppedLearned()
     }
 
     @MainActor func importDynamicUserDictionary(_ userDictionary: [DicdataElement]) {
@@ -1146,6 +1147,29 @@ final class InputManager {
     @MainActor func commitEnglishWithSpaceIfNeeded() -> [ActionType]? {
         guard !self.isSelected, self.keyboardLanguage == .ja_JP, HaniWordAutoEnglish.isEnabled,
               self.autoEnglish.englishOnlyAtBoundary(composingText: self.composingText) else {
+            return nil
+        }
+        self.autoEnglishSpacedCommit = true
+        let actions = self.enter()
+        self.autoEnglishSpacedCommit = false
+        self.input(text: " ", simpleInsert: true, inputStyle: .direct)
+        return actions
+    }
+
+    /// HaniWord: 入力中にふつうの空白キー (次候補キーを使わない設定。iPad の版の既定) を押したとき。打ち終えたときの区切りで英字を入れ直し
+    /// (べってr → better)、英字だけなら英字のまま確定して半角の空白を入れ、英語の文の続きと知らせる (次候補キーの道と同じ。Windows 版の Space)。
+    /// 入れたら確定の動作を返す。nil なら呼び出し側がふつうに空白を入れる (入れ直した字のライブ変換で確定して空白)。
+    /// 前は空白キーがふつうの確定だけで、英単語の打ちかけ (べってr) がそのまま確定され、英文を空白で続けても英語の文と数えなかった
+    @MainActor func commitWithSpaceKey() -> [ActionType]? {
+        guard !self.isSelected, !self.composingText.isEmpty, self.keyboardLanguage == .ja_JP, HaniWordAutoEnglish.isEnabled else {
+            return nil
+        }
+        let before = self.composingText
+        let englishOnly = self.autoEnglish.finishForSpace(composingText: &self.composingText)
+        if self.composingText != before {
+            self.setResult()
+        }
+        guard englishOnly else {
             return nil
         }
         self.autoEnglishSpacedCommit = true
@@ -1287,6 +1311,8 @@ final class InputManager {
             // HaniWord: 英字になった所の「かな」「カタカナ」を、英字のままの候補の次に (Windows 版の無変換・F6・F7 の代わり)
             self.autoEnglish.insertKanaAlternatives(&conversion.mainResults, composingText: inputData)
         }
+        // HaniWord: 学習の守りで格子に入れなかった学習の語 (まれな難読語など) を、一覧の 2 番目に (1 番目は変えない。Windows 版と同じ)
+        conversion.mainResults = HaniWordLearningGuard.promotingDroppedLearnedCandidates(conversion.mainResults, reading: inputData.convertTarget)
         let results = conversion
         if !useAI {
             self.draftResults = results.mainResults
