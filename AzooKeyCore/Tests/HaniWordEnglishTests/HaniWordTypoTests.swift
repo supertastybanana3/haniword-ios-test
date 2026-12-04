@@ -304,11 +304,11 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertEqual(store.crossIntervals?.count, 600)
         // 隣どうしの入れ替えの重さに足す (両方の時刻があるとき)
         let model = HaniWordSpatialModel.standard(landscape: false)
-        func times(_ gap: Double) -> [Date?] {
+        func gapTimes(_ gap: Double) -> [Date?] {
             (0 ..< 6).map { t0.addingTimeInterval(Double($0) * 0.2 + ($0 >= 2 ? gap - 0.2 : 0)) }
         }
         func swapTiming(_ gap: Double) -> Double? {
-            HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model, times: times(gap), timing: timing)
+            HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model, times: gapTimes(gap), timing: timing)
                 .first { $0.kind == .swap && $0.typed == "kaisha" }?.timing
         }
         XCTAssertEqual(swapTiming(0.12), HaniWordKeyTiming.shortBonus)
@@ -321,7 +321,7 @@ final class HaniWordTypoTests: XCTestCase {
             return Candidate(text: reading, value: value, composingCount: .inputCount(keys.count), lastMid: 0, data: [DicdataElement(word: reading, ruby: reading, cid: 1285, mid: 0, value: value)])
         }
         func chosen(_ gap: Double?) -> String? {
-            let alternatives = gap.map { HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model, times: times($0), timing: timing) }
+            let alternatives = gap.map { HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model, times: gapTimes($0), timing: timing) }
                 ?? HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model)
             return HaniWordTypo.choose(original: "kiasha", alternatives: alternatives, convert: convert)?.alternative.typed
         }
