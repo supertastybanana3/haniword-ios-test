@@ -70,6 +70,8 @@ import KanaKanjiConverterModule
     func noteCommitted(_ candidate: Candidate)
     /// 学習を消したとき (この道がキーボードの中に覚えた物も消す)
     func forgetLearned()
+    /// 変換を待たずに、今見えている字のまま確定する (キーボードを下げるときなど)
+    func commitShown()
 }
 
 /// 入力の道のオン・オフの移り方

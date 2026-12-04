@@ -861,7 +861,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         }
         let a_wholeText = a_left + a_center + a_right
         // ライブ変換を行っていて入力中の場合、まずは確定してから話を進める
-        if !self.inputManager.composingText.isEmpty && !self.inputManager.isSelected && self.inputManager.liveConversionManager.enabled && hasSomethingChanged {
+        if !self.inputManager.composingText.isEmpty && !self.inputManager.isSelected && (self.inputManager.liveConversionManager.enabled || self.inputManager.modeKActive) && hasSomethingChanged {
             debug("in live conversion, user did change something: \((a_left, a_center, a_right)) \((b_left, b_center, b_right))")
             if a_wholeText.isEmpty {
                 debug("it seems that the action is submission. just ignore it.")

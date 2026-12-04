@@ -603,6 +603,10 @@ final class InputManager {
         debug("closeKeyboard: キーボードが閉じます")
         self.kanaKanjiConverter.commitUpdateLearningData()
         self.kanaKanjiConverter.updateUserDictionaryURL(Self.sharedContainerURL, forceReload: true)
+        // HaniWord: 1 段目の左のキーで選ぶ入力の道は、変換を待たずに今見えている字のまま確定する (下げたあとに確定がずれないように)
+        if self.modeKActive, !self.composingText.isEmpty {
+            self.altInputHandler?.commitShown()
+        }
         self.displayedTextManager.closeKeyboard()
         self.autoEnglishClosing = true
         _ = self.enter()
@@ -627,6 +631,11 @@ final class InputManager {
         // まだ変換していないかたまりがあれば、変換してから確定する
         if self.modeKActive, shouldModifyDisplayedText, let handler = self.altInputHandler {
             handler.enter()
+            return []
+        }
+        // 入力欄の側で字が替わった (別の所を触った など) ときは、見えている字のまま入力を終える (打った字そのものを確定・学習しない)
+        if self.modeKActive, !shouldModifyDisplayedText {
+            self.stopComposition()
             return []
         }
         var candidate: Candidate
@@ -1136,8 +1145,8 @@ final class InputManager {
         if self.composingText.isEmpty {
             return displayCursorBarAutomatically ? [.setCursorBar(.on)] : []
         }
-        // ライブ変換有効
-        if liveConversionEnabled {
+        // ライブ変換有効 (HaniWord: 1 段目の左のキーで選ぶ入力の道も、入力中の並びの中を動かさない。入力は入力欄の側の替わりとして終える)
+        if liveConversionEnabled || self.modeKActive {
             return displayCursorBarAutomatically ? [.setCursorBar(.on)] : []
         }
         let actualCount = composingText.moveCursorFromCursorPosition(count: count)
