@@ -625,7 +625,9 @@ final class InputManager {
         self.autoEnglishClosing = false
     }
 
-    /// HaniWord: 中に入力中の字が無ければ、文書に残った下線の字を外す (キーボードを出した時・直に字を入れる前・新しい入力の前)
+    /// HaniWord: 中に入力中の字が無ければ、文書に残った下線の字を外す (キーボードを出した時・直に字を入れる前だけ)。
+    /// 新しい入力の最初の字の前には呼ばない: 外す知らせが入力欄に遅れて届くと、そのすぐあとに置いた最初の字の下線を確定してしまい、
+    /// 頭の字が確定したまま残って同じ字から始まる入力が続いた (1 字目の英字が残る・かなが二重になる)
     @MainActor func unmarkStaleMarkedText() {
         guard self.composingText.isEmpty, !self.isSelected else {
             return
@@ -763,10 +765,6 @@ final class InputManager {
         }
         let touch = HaniWordTouchRecorder.take()
         let startsComposition = self.composingText.isEmpty
-        if startsComposition {
-            // HaniWord: 新しい入力の最初の字の前に、文書に残った下線の字を外す (新しい未確定の字が置き換えて消さないように)
-            self.unmarkStaleMarkedText()
-        }
         if autoEnglishOn {
             let textBefore = self.composingText.isEmpty ? self.getSurroundingText().leftText : nil
             self.autoEnglish.willInput(keyText, inputStyle: inputStyle, composingText: self.composingText, textBefore: textBefore)

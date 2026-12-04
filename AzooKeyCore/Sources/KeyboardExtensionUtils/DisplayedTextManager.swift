@@ -33,6 +33,8 @@ final public class DisplayedTextManager {
 
     /// marked textの有効化状態
     private(set) var isMarkedTextEnabled: Bool
+    /// HaniWord: キーボードが自分で文書に下線の字 (marked text) を置いているか。置いたら立て、確定・下線を外す・閉じるで下ろす
+    private(set) public var hasOwnMarkedText = false
     private var proxy: (any UITextDocumentProxy)? {
         switch preferredTextProxy {
         case .main: return displayedTextProxy
@@ -93,6 +95,7 @@ final public class DisplayedTextManager {
 
     public func closeKeyboard() {
         self.ikTextFieldProxy = nil
+        self.hasOwnMarkedText = false
     }
 
     /// 入力を停止する
@@ -107,6 +110,7 @@ final public class DisplayedTextManager {
         } else {
             // Do nothing
         }
+        self.hasOwnMarkedText = false
         self.composingText = .init()
         self.displayedLiveConversionText = nil
     }
@@ -115,7 +119,8 @@ final public class DisplayedTextManager {
     /// キーボードを下げて戻したあと、文書には下線の字が残っていても中は空になっていて、続く改行や字がその下線の字を置き換えて消していた。
     /// UITextDocumentProxy は下線の有無を読めないので、中が空のときに念のため呼ぶ (下線が無ければ何も起きない見込み)
     @MainActor public func unmarkStaleMarkedText() {
-        guard self.isMarkedTextEnabled, self.composingText.isEmpty, self.displayedLiveConversionText == nil else {
+        // 自分で下線の字を置いている間は呼ばない (自分の下線の字を確定してしまう)
+        guard self.isMarkedTextEnabled, !self.hasOwnMarkedText, self.composingText.isEmpty, self.displayedLiveConversionText == nil else {
             return
         }
         self.observeExpectedEdit(label: "unmarkText (stale)") {
@@ -163,6 +168,7 @@ final public class DisplayedTextManager {
         let before = self.observedTextState()
         HaniWordFirstKeyLog.note("setMarkedText len=\(text.count) proxy=\(self.proxy == nil ? "nil" : "ok") before=\(before.map { HaniWordFirstKeyLog.shape(left: $0.left, center: $0.center, right: $0.right) } ?? "nil")")
         self.proxy?.setMarkedText(text, selectedRange: NSRange(location: cursorPosition, length: 0))
+        self.hasOwnMarkedText = !text.isEmpty
         let after = before.map {
             self.observedStateByApplyingMarkedText(text, selectedRange: NSRange(location: cursorPosition, length: 0), to: $0)
         }
@@ -205,6 +211,8 @@ final public class DisplayedTextManager {
         self.observeExpectedEdit(label: "insertText(\(text))") {
             self.proxy?.insertText(text)
         }
+        // 下線の字があれば、入れた字がそれを置き換える
+        self.hasOwnMarkedText = false
         self.textChangedCount += 1
     }
 
