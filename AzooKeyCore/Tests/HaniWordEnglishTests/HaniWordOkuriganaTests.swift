@@ -39,9 +39,13 @@ final class HaniWordOkuriganaTests: XCTestCase {
         // あとが助詞でない (数字・記号) は替えない
         XCTAssertNil(HaniWordOkurigana.preferring([self.element("祭", "マツリ", noun), self.element("1", "1", 1295)], pairs: self.pairs, lookup: self.lookup))
         XCTAssertNil(HaniWordOkurigana.preferring([self.element("「", "「", 5), self.element("祭", "マツリ", noun), self.element("」", "」", 5)], pairs: self.pairs, lookup: self.lookup))
-        // 学習した語・辞書に本則の形が無いときは替えない
+        // 学習した語は替えない
         XCTAssertNil(HaniWordOkurigana.preferring([self.element("祭", "マツリ", noun, learned: true)], pairs: self.pairs, lookup: self.lookup))
-        XCTAssertNil(HaniWordOkurigana.preferring([self.element("祭", "マツリ", noun)], pairs: self.pairs) { _, _, _, _ in nil })
+        // 同じ品詞の本則の形が辞書に無くても、表を正にして、品詞・値・読みのまま表記だけ替える
+        let without = HaniWordOkurigana.preferring([self.element("祭", "マツリ", noun)], pairs: self.pairs) { _, _, _, _ in nil }
+        XCTAssertEqual(without?.map(\.word), ["祭り"])
+        XCTAssertEqual(without?.first?.lcid, noun)
+        XCTAssertEqual(without?.first?.ruby, "マツリ")
     }
 
     func testReordering() {
@@ -54,6 +58,54 @@ final class HaniWordOkuriganaTests: XCTestCase {
         // すでに本則の形がある・読みが入力全体でないときは替えない
         XCTAssertEqual(HaniWordOkurigana.reordering([candidate("祭り"), candidate("祭")], reading: "マツリ", pairs: self.pairs, lookup: self.lookup).map(\.text), ["祭り", "祭"])
         XCTAssertEqual(HaniWordOkurigana.reordering(list, reading: "マツリガ", pairs: self.pairs, lookup: self.lookup).map(\.text), ["祭", "まつり", "マツリ"])
+    }
+
+    /// 本物の辞書で: 表の組のうち、許容の形の語はあるが同じ品詞の本則の形が無い組を数える。
+    /// あわせて、学習に 終 が入っていても 終わり を 1 回選べば 終わり が上になるか
+    func testTableAgainstDictionaryAndLearning() throws {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_okurigana_table_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func options(_ learning: LearningType) -> ConvertRequestOptions {
+            ConvertRequestOptions(
+                N_best: 30, requireJapanesePrediction: .disabled, requireEnglishPrediction: .disabled, keyboardLanguage: .ja_JP,
+                learningType: learning, memoryDirectoryURL: directory, sharedContainerURL: directory, textReplacer: .empty,
+                specialCandidateProviders: [], typoCorrectionMode: .disabled, metadata: nil
+            )
+        }
+        var noAllowed = 0
+        var missing: [String] = []
+        for (key, standard) in HaniWordOkurigana.pairs.sorted(by: { $0.key < $1.key }) {
+            let parts = key.split(separator: "\t").map(String.init)
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(parts[0].toHiragana(), inputStyle: .direct)
+            let words = converter.requestCandidates(composing, options: options(.nothing)).mainResults.compactMap { $0.data.count == 1 ? $0.data[0] : nil }
+            guard let allowed = words.first(where: { $0.word == parts[1] && $0.ruby == parts[0] }) else {
+                noAllowed += 1
+                continue
+            }
+            if !words.contains(where: { $0.word == standard && $0.ruby == parts[0] && $0.lcid == allowed.lcid && $0.rcid == allowed.rcid }) {
+                missing.append("\(parts[1])→\(standard)")
+            }
+        }
+        print("HANIWORD_OKURI_TABLE pairs=\(HaniWordOkurigana.pairs.count) no_allowed=\(noAllowed) missing_same_pos=\(missing.count) \(missing)")
+        converter.stopComposition()
+
+        // 学習: 終 を 2 回、そのあと 終わり を 1 回選ぶ
+        var composing = ComposingText()
+        composing.insertAtCursorPosition("おわり", inputStyle: .direct)
+        let list = converter.requestCandidates(composing, options: options(.inputAndOutput)).mainResults
+        let allowed = try XCTUnwrap(list.first { $0.text == "終" && $0.data.count == 1 })
+        let standard = try XCTUnwrap(list.first { $0.text == "終わり" && $0.data.count == 1 })
+        converter.updateLearningData(allowed)
+        converter.updateLearningData(allowed)
+        converter.stopComposition()
+        let afterAllowed = converter.requestCandidates(composing, options: options(.inputAndOutput)).mainResults.prefix(3).map(\.text)
+        converter.updateLearningData(standard)
+        converter.stopComposition()
+        let afterStandard = converter.requestCandidates(composing, options: options(.inputAndOutput)).mainResults.prefix(3).map(\.text)
+        print("HANIWORD_OKURI_LEARN after_allowed=\(afterAllowed) after_standard_once=\(afterStandard)")
     }
 
     /// 本物の辞書で: まつり・おわり を辞書だけで変換した 1 番と、並べ直したあとの 1 番を記録する

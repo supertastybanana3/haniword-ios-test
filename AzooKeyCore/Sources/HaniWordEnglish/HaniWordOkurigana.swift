@@ -1,7 +1,8 @@
 //
 //  HaniWordOkurigana.swift
 //  HaniWord: 送り仮名の付け方 (内閣告示) の本則の形を、送り仮名を省いた許容の形より前に出す (祭 → 祭り・終 → 終わり など)。
-//  辞書の語の単位で、同じ読み・同じ品詞の本則の形が辞書にあるときだけ替える。許容の形の語が独り立ちしている所だけ
+//  辞書の語の単位で替える。表を正にし、同じ読み・同じ品詞の本則の形が辞書に無いとき (iPad の辞書は版が違う) も、許容の形の語の品詞・値・読みのまま
+//  表記だけを本則の形にする。許容の形の語が独り立ちしている所だけ
 //  (入力全体がその語、またはあとが助詞か入力の終わりで前が名詞でない。〜宛・問1・「取」 のような所は替えない)。
 //  学習した語・登録した語は替えない。許容の形は候補の一覧のすぐ後ろに残す
 //
@@ -47,7 +48,7 @@ public enum HaniWordOkurigana {
     }
 
     /// 語の並びのうち、独り立ちの許容の形を本則の形に替えた並び (替える所が無ければ nil)。
-    /// data は入力全体を覆う候補の語の並び。lookup は (読み, 本則の形, 左, 右) → 同じ読み・同じ品詞の辞書の語
+    /// data は入力全体を覆う候補の語の並び。lookup は (読み, 本則の形, 左, 右) → 同じ読み・同じ品詞の辞書の語 (あれば意味の番号をそれに。無くても替える)
     public static func preferring(_ data: [DicdataElement], pairs: [String: String] = pairs,
                                   lookup: (_ ruby: String, _ word: String, _ lcid: Int, _ rcid: Int) -> DicdataElement?) -> [DicdataElement]? {
         var out = data
@@ -61,12 +62,11 @@ public enum HaniWordOkurigana {
             // 独り立ち: あとが助詞か入力の終わり、かつ前が名詞でない (〜宛 のような接尾の使い方は替えない)
             let nextOK = i == data.count - 1 || Self.isParticle(data[i + 1].lcid)
             let previousOK = i == 0 || !Self.isNoun(data[i - 1].rcid)
-            guard nextOK, previousOK,
-                  let found = lookup(e.ruby, standard, e.lcid, e.rcid), found.word == standard, found.ruby == e.ruby,
-                  found.lcid == e.lcid, found.rcid == e.rcid else {
+            guard nextOK, previousOK else {
                 continue
             }
-            out[i] = DicdataElement(word: standard, ruby: e.ruby, lcid: e.lcid, rcid: e.rcid, mid: found.mid, value: e.value())
+            let found = lookup(e.ruby, standard, e.lcid, e.rcid).flatMap { $0.word == standard && $0.ruby == e.ruby && $0.lcid == e.lcid && $0.rcid == e.rcid ? $0 : nil }
+            out[i] = DicdataElement(word: standard, ruby: e.ruby, lcid: e.lcid, rcid: e.rcid, mid: found?.mid ?? e.mid, value: e.value())
             changed = true
         }
         return changed ? out : nil
