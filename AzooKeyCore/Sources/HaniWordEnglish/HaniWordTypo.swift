@@ -248,12 +248,23 @@ public enum HaniWordTypo {
         Self.composing(typed).convertTarget
     }
 
-    /// 打ったキーの列を、ふつうの入力と同じ形で入力中の字にする (記号のキーはふつうの入力と同じ記号の形に。- のキーは ー)
+    /// 打ったキーの列を、ふつうの入力と同じ形で入力中の字にする (記号のキーはふつうの入力と同じ記号の形に)。
+    /// - のキーは ー (数字のすぐ後ろは - のまま。2-3 など)
     public static func composing(_ keys: String) -> ComposingText {
         var composing = ComposingText()
+        var previous: Character?
         for key in keys.lowercased() {
             let text = String(key)
-            composing.insertAtCursorPosition(key.isASCII && key.isLetter ? text : HaniWordAutoEnglish.keySymbolForm(text), inputStyle: .roman2kana)
+            let form: String
+            if key.isASCII && key.isLetter {
+                form = text
+            } else if key == "-" {
+                form = previous.map { $0.isASCII && $0.isNumber } == true ? "-" : "ー"
+            } else {
+                form = HaniWordAutoEnglish.keySymbolForm(text)
+            }
+            composing.insertAtCursorPosition(form, inputStyle: .roman2kana)
+            previous = key
         }
         return composing
     }

@@ -101,6 +101,7 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertEqual(swaps.first { $0.typed == "kaisha" }?.spatial, HaniWordTypo.swapWeight)
         // - のキーはふつうの入力と同じく ー に。替えた列にも - を残さず、- を相手にしない
         XCTAssertEqual(HaniWordTypo.romanReading("ke-ki"), "けーき")
+        XCTAssertEqual(HaniWordTypo.romanReading("2-3"), "2-3")
         let long = HaniWordTypo.alternatives(typed: "ke-ji", touches: [], model: model, limit: 40)
         XCTAssertFalse(long.isEmpty)
         XCTAssertTrue(long.allSatisfy { !HaniWordTypo.romanReading($0.typed).contains("-") }, "\(long.map(\.typed))")
