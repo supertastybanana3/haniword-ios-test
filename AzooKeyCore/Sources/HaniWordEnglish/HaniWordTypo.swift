@@ -132,6 +132,8 @@ public struct HaniWordTypoAlternative: Sendable, Equatable {
     public var rareGain: Int = 0
     /// 替え方の型
     public var kind: Kind = .substitution
+    /// 打鍵の間の時間による重さの足し (隣どうしの入れ替えだけ。比べる順には使わず、点にだけ足す)
+    public var timing: Double = 0
 
     public enum Kind: Sendable, Equatable {
         /// 1 字を隣のキーに替える
@@ -416,14 +418,14 @@ public enum HaniWordTypo {
             }
         }
         // 入れ替えの型: 隣どうしの 2 字 (同じ指の組は出さない)・同じ段の続く 2 つのかなの頭の字 (2 字の頭は入れ替えた列がそのまま読めるときだけ)
-        func appendSwap(_ replaced: [Character], index: Int, kind: HaniWordTypoAlternative.Kind, weight: Double) {
+        func appendSwap(_ replaced: [Character], index: Int, kind: HaniWordTypoAlternative.Kind, weight: Double, timing: Double = 0) {
             let text = String(replaced)
             guard seen.insert(text).inserted else {
                 return
             }
             let gain = originalLeftover - Self.leftoverLatinCount(text)
             let rareGain = originalRare > 0 ? originalRare - Self.rareCount(text) : 0
-            result.append(HaniWordTypoAlternative(typed: text, index: index, from: characters[index], to: replaced[index], spatial: weight, readableGain: gain, rareGain: rareGain, kind: kind))
+            result.append(HaniWordTypoAlternative(typed: text, index: index, from: characters[index], to: replaced[index], spatial: weight, readableGain: gain, rareGain: rareGain, kind: kind, timing: timing))
         }
         for index in 0 ..< max(0, characters.count - 1) {
             let a = characters[index]
@@ -438,7 +440,7 @@ public enum HaniWordTypo {
             if let timing, times.count == characters.count, let t0 = times[index], let t1 = times[index + 1] {
                 timed = timing.adjustment(milliseconds: t1.timeIntervalSince(t0) * 1000, crossHands: fa.hand != fb.hand)
             }
-            appendSwap(replaced, index: index, kind: .swap, weight: Self.swapWeight + (fa.hand == fb.hand ? Self.sameHandPenalty : 0) + timed)
+            appendSwap(replaced, index: index, kind: .swap, weight: Self.swapWeight + (fa.hand == fb.hand ? Self.sameHandPenalty : 0), timing: timed)
         }
         let units = Self.kanaUnits(characters)
         for k in 0 ..< max(0, units.count - 1) {
@@ -525,7 +527,7 @@ public enum HaniWordTypo {
                 continue
             }
             let conversionGain = Double(candidate.value) - Double(base.value)
-            let gain = conversionGain + alternative.spatial
+            let gain = conversionGain + alternative.spatial + alternative.timing
             if alternative.kind == .insertion {
                 insertionValues.append(Double(candidate.value))
                 if insertionBest.map({ gain > $0.gain }) ?? true {

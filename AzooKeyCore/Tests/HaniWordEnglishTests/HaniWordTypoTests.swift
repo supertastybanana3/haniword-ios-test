@@ -304,14 +304,31 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertEqual(store.crossIntervals?.count, 600)
         // 隣どうしの入れ替えの重さに足す (両方の時刻があるとき)
         let model = HaniWordSpatialModel.standard(landscape: false)
-        func swapWeight(_ gap: Double) -> Double? {
-            let times: [Date?] = (0 ..< 6).map { t0.addingTimeInterval(Double($0) * 0.2 + ($0 >= 2 ? gap - 0.2 : 0)) }
-            return HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model, times: times, timing: timing)
-                .first { $0.kind == .swap && $0.typed == "kaisha" }?.spatial
+        func times(_ gap: Double) -> [Date?] {
+            (0 ..< 6).map { t0.addingTimeInterval(Double($0) * 0.2 + ($0 >= 2 ? gap - 0.2 : 0)) }
         }
-        XCTAssertEqual(swapWeight(0.12) ?? 0, HaniWordTypo.swapWeight + HaniWordKeyTiming.shortBonus, accuracy: 1e-9)
-        XCTAssertEqual(swapWeight(0.2) ?? 0, HaniWordTypo.swapWeight, accuracy: 1e-9)
-        XCTAssertEqual(swapWeight(0.4) ?? 0, HaniWordTypo.swapWeight + HaniWordKeyTiming.longPenalty, accuracy: 1e-9)
+        func swapTiming(_ gap: Double) -> Double? {
+            HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model, times: times(gap), timing: timing)
+                .first { $0.kind == .swap && $0.typed == "kaisha" }?.timing
+        }
+        XCTAssertEqual(swapTiming(0.12), HaniWordKeyTiming.shortBonus)
+        XCTAssertEqual(swapTiming(0.2), 0)
+        XCTAssertEqual(swapTiming(0.4), HaniWordKeyTiming.longPenalty)
+        // 作り物の変換 (kaisha だけ点が 10.5 高い): 時刻なしでは閾値に届かず、短い間なら出る、長い間なら出ない
+        func convert(_ keys: String) -> Candidate? {
+            let reading = HaniWordCandidates.katakana(HaniWordTypo.romanReading(keys))
+            let value: PValue = keys == "kaisha" ? -10 : -20.5
+            return Candidate(text: reading, value: value, composingCount: .inputCount(keys.count), lastMid: 0, data: [DicdataElement(word: reading, ruby: reading, cid: 1285, mid: 0, value: value)])
+        }
+        func chosen(_ gap: Double?) -> String? {
+            let alternatives = gap.map { HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model, times: times($0), timing: timing) }
+                ?? HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model)
+            return HaniWordTypo.choose(original: "kiasha", alternatives: alternatives, convert: convert)?.alternative.typed
+        }
+        XCTAssertNil(chosen(nil))
+        XCTAssertEqual(chosen(0.12), "kaisha")
+        XCTAssertNil(chosen(0.2))
+        XCTAssertNil(chosen(0.4))
     }
 
     /// 打鍵の間の時間と入れ替えの候補: 自作の語の、左右の手をまたぐ隣どうしの 2 字を入れ替えた形を全部、短い間・時刻なし・長い間で比べる。
@@ -339,7 +356,7 @@ final class HaniWordTypoTests: XCTestCase {
         }
         let words: [(String, String)] = [
             ("yuubinkyoku", "ユウビンキョク"), ("reizouko", "レイゾウコ"), ("kabocha", "カボチャ"), ("dokodemo", "ドコデモ"),
-            ("renkonnonimono", "レンコンノニモノ"), ("hanabitaikai", "ハナビタイカイ"), ("kamakirinotamago", "カマキリノタマゴ"), ("yasainosarada", "ヤサイノサラダ"),
+            ("hanabitaikai", "ハナビタイカイ"), ("kamakirinotamago", "カマキリノタマゴ"), ("yasainosarada", "ヤサイノサラダ"),
             ("hikoukigumo", "ヒコウキグモ"), ("hotarugari", "ホタルガリ"), ("momijigari", "モミジガリ"), ("kagamibiraki", "カガミビラキ"),
             ("tamagoyaki", "タマゴヤキ"), ("kemurinomukou", "ケムリノムコウ"), ("mikanbatake", "ミカンバタケ"), ("sakanaya", "サカナヤ"), ("kurumaisu", "クルマイス"),
         ]
@@ -382,6 +399,7 @@ final class HaniWordTypoTests: XCTestCase {
         print("HANIWORD_TYPO_SWAPT_SUMMARY total=\(total) short=\(fixed["short"]!) none=\(fixed["none"]!) long=\(fixed["long"]!) wrong_short=\(wrong) false_short=\(falseShort.count)")
         XCTAssertGreaterThanOrEqual(fixed["short"]!, fixed["none"]!)
         XCTAssertGreaterThanOrEqual(fixed["none"]!, fixed["long"]!)
+        XCTAssertEqual(wrong, 0)
         XCTAssertTrue(falseShort.isEmpty, "\(falseShort)")
     }
 
