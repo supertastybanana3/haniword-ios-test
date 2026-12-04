@@ -102,7 +102,7 @@ final class HaniWordTypoTests: XCTestCase {
         // - のキーはふつうの入力と同じく ー に。替えた列にも - を残さず、- を相手にしない
         XCTAssertEqual(HaniWordTypo.romanReading("ke-ki"), "けーき")
         XCTAssertEqual(HaniWordTypo.romanReading("2-3"), "2-3")
-        let long = HaniWordTypo.alternatives(typed: "ke-ji", touches: [], model: model, limit: 40)
+        let long = HaniWordTypo.alternatives(typed: "ke-ku", touches: [], model: model, limit: 40)
         XCTAssertFalse(long.isEmpty)
         XCTAssertTrue(long.allSatisfy { !HaniWordTypo.romanReading($0.typed).contains("-") }, "\(long.map(\.typed))")
         XCTAssertFalse(long.contains { $0.to == "-" || $0.from == "-" })
@@ -151,8 +151,8 @@ final class HaniWordTypoTests: XCTestCase {
             // 入れ替えの型: 隣どうしの 2 字 (ia → ai、左右の手をまたぐ組)・同じ段の続く 2 つのかなの頭の字 (のも → もの)
             ("kiasha", 1, "u", 0.0, "カイシャ"),
             ("tatenomo", 4, "m", 0.0, "タテモノ"),
-            // ー を含む語: 候補に - が出ない (け-じ → ケーキ)
-            ("ke-ji", 3, "k", 0.45, "ケーキ"),
+            // ー を含む語: 候補に - が出ない (けーく → ケーキ。け-じ は ケージ と読めるので使わない)
+            ("ke-ku", 4, "i", 0.45, "ケーキ"),
             // 正しく打った列は入れ替えない
             ("kaisha", 1, "u", 0.0, nil),
             ("tatemono", 4, "n", 0.0, nil),
