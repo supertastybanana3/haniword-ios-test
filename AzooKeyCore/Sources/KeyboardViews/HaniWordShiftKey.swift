@@ -23,8 +23,8 @@ public struct HaniWordShiftKey: Sendable, Equatable {
     }
 
     /// 1 回目を離してから 2 回目を押すまでの、2 回押しと見なす長さ (秒)。
-    /// 純正の値は公開の資料で確かめられていない (推)。UIKit の 2 回のタップと同じくらいの長さにした
-    public static let doubleTapInterval: TimeInterval = 0.35
+    /// 純正の実機 (iPadOS 27.2) では、離してから 0.15 秒で押すと固定、0.25 秒では固定にならず外れた (12-05 の実測)。その間の 0.2 秒を線にする
+    public static let doubleTapInterval: TimeInterval = 0.2
 
     public private(set) var mode: Mode = .off
     /// 今 shift を押しているか

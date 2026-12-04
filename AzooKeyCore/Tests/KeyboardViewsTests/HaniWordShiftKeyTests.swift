@@ -38,9 +38,9 @@ final class HaniWordShiftKeyTests: XCTestCase {
         var shift = HaniWordShiftKey()
         shift.touchDown(at: at(0))
         shift.touchUp(at: at(0.08))
-        shift.touchDown(at: at(0.25))
+        shift.touchDown(at: at(0.23))
         XCTAssertEqual(shift.mode, .locked)
-        shift.touchUp(at: at(0.33))
+        shift.touchUp(at: at(0.31))
         XCTAssertEqual(shift.mode, .locked)
         for _ in 0..<5 {
             shift.didType()
@@ -50,6 +50,20 @@ final class HaniWordShiftKeyTests: XCTestCase {
         XCTAssertEqual(shift.mode, .off)
         shift.touchUp(at: at(3.1))
         XCTAssertEqual(shift.mode, .off)
+    }
+
+    /// 純正の実測 (12-05): 離してから 0.15 秒で押すと固定、0.25 秒では固定にならない
+    func testDoubleTapIntervalMatchesNativeMeasurement() {
+        var fast = HaniWordShiftKey()
+        fast.touchDown(at: at(0))
+        fast.touchUp(at: at(0.06))
+        fast.touchDown(at: at(0.06 + 0.15))
+        XCTAssertEqual(fast.mode, .locked)
+        var slow = HaniWordShiftKey()
+        slow.touchDown(at: at(0))
+        slow.touchUp(at: at(0.06))
+        slow.touchDown(at: at(0.06 + 0.25))
+        XCTAssertNotEqual(slow.mode, .locked)
     }
 
     /// 2 回目が遅ければ固定にせず、1 回押しの解除

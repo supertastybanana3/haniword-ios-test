@@ -35,6 +35,10 @@ final public class DisplayedTextManager {
     private(set) var isMarkedTextEnabled: Bool
     /// HaniWord: キーボードが自分で文書に下線の字 (marked text) を置いているか。置いたら立て、確定・下線を外す・閉じるで下ろす
     private(set) public var hasOwnMarkedText = false
+    /// HaniWord: 最後に自分で下線の字を書いたときの、書く前の文書の形と時刻。
+    /// iPadOS 27 の UITextDocumentProxy は、入力中の左の文脈に下線の字を含めない (12-05 の実機の記録)。そのため、入力中にも
+    /// 変化の知らせを送る入力欄では、自分の下線の字の書き込みの知らせが「前と後が同じで、書く前の形のまま」で届く
+    private(set) public var lastOwnMarkedWrite: (state: ObservedTextState, at: Date)?
     private var proxy: (any UITextDocumentProxy)? {
         switch preferredTextProxy {
         case .main: return displayedTextProxy
@@ -96,6 +100,7 @@ final public class DisplayedTextManager {
     public func closeKeyboard() {
         self.ikTextFieldProxy = nil
         self.hasOwnMarkedText = false
+        self.lastOwnMarkedWrite = nil
     }
 
     /// 入力を停止する
@@ -111,6 +116,7 @@ final public class DisplayedTextManager {
             // Do nothing
         }
         self.hasOwnMarkedText = false
+        self.lastOwnMarkedWrite = nil
         self.composingText = .init()
         self.displayedLiveConversionText = nil
     }
@@ -169,6 +175,7 @@ final public class DisplayedTextManager {
         HaniWordFirstKeyLog.note("setMarkedText len=\(text.count) proxy=\(self.proxy == nil ? "nil" : "ok") before=\(before.map { HaniWordFirstKeyLog.shape(left: $0.left, center: $0.center, right: $0.right) } ?? "nil")")
         self.proxy?.setMarkedText(text, selectedRange: NSRange(location: cursorPosition, length: 0))
         self.hasOwnMarkedText = !text.isEmpty
+        self.lastOwnMarkedWrite = text.isEmpty ? nil : before.map { ($0, Date()) }
         let after = before.map {
             self.observedStateByApplyingMarkedText(text, selectedRange: NSRange(location: cursorPosition, length: 0), to: $0)
         }
@@ -213,6 +220,7 @@ final public class DisplayedTextManager {
         }
         // 下線の字があれば、入れた字がそれを置き換える
         self.hasOwnMarkedText = false
+        self.lastOwnMarkedWrite = nil
         self.textChangedCount += 1
     }
 
@@ -423,6 +431,29 @@ final public class DisplayedTextManager {
     @MainActor
     public func consumeExpectedEdit(before: ObservedTextState, after: ObservedTextState) -> ExpectedEditTracker.Consumption {
         self.expectedEditTracker.consume(before: before, after: after)
+    }
+
+    /// HaniWord: 届いた知らせが、自分の下線の字の書き込みの知らせ (iPadOS 27 の形: 前と後が同じで、左は下線の字を含まない書く前の形のまま) か。
+    /// 欄が下線の字を確定したときは左が下線の字の分だけ増えるので、この形にはならない。
+    /// 左に下線の字を含める欄 (前の形) では、自分の書き込みの知らせは ExpectedEditTracker の覚えと合うので、ここには来ない
+    @MainActor
+    public func isEchoOfOwnMarkedText(before: ObservedTextState, after: ObservedTextState) -> Bool {
+        guard self.isMarkedTextEnabled, self.hasOwnMarkedText, let last = self.lastOwnMarkedWrite else {
+            return false
+        }
+        return before == after && after == last.state && after.center.isEmpty
+    }
+
+    /// HaniWord: 今見せている下線の字 (ライブ変換の字か、入力中の読み)
+    @MainActor
+    public var shownMarkedText: String {
+        self.displayedLiveConversionText ?? self.composingText.convertTarget
+    }
+
+    /// HaniWord: 最後に自分で下線の字を書いてからの時間 (ms、記録用)
+    @MainActor
+    public var millisecondsSinceOwnMarkedWrite: Int? {
+        self.lastOwnMarkedWrite.map { Int(Date().timeIntervalSince($0.at) * 1000) }
     }
 
     @MainActor

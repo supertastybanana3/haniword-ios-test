@@ -24,12 +24,33 @@ final class HaniWordKeyFlickTests: XCTestCase {
         XCTAssertEqual(HaniWordKeyFlick.progress(dx: 0, dy: 80, threshold: threshold), 1)
     }
 
-    /// 途中で戻す: しきい値を越えたあと上へ戻せば、元の字 (引き具合も戻る)
-    func testPullBackCancels() {
+    /// 途中で戻す: しきい値を越えたあと上へ戻せば、引き具合も戻る
+    func testPullBackProgress() {
         let path: [(Double, Double)] = [(0, 10), (0, 30), (0, 18), (0, 4)]
         let commits = path.map { HaniWordKeyFlick.commits(dx: $0.0, dy: $0.1, threshold: threshold) }
         XCTAssertEqual(commits, [false, true, false, false])
         XCTAssertEqual(HaniWordKeyFlick.progress(dx: 0, dy: 4, threshold: threshold), 0.16, accuracy: 1e-9)
+    }
+
+    /// 純正の実測 (12-05、iPadOS 27.2。画素は pt の 2 倍): 台本の動きをそのまま当てる
+    func testNativeMeasurement() {
+        let pt = { (px: Double) in px / 2 }
+        // f2: w を下へ 10〜80px は元の字、110px で上の字
+        for px in [10.0, 20, 30, 40, 50, 60, 70, 80] {
+            XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(0, pt(px))]), .original, "\(px)px")
+        }
+        XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(0, pt(110))]), .flicked)
+        // f5: 90px はどの速さでも元の字
+        XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(0, pt(45)), (0, pt(90))]), .original)
+        // f3: 110px 引いて押した所へ戻す・55px まで戻す → 取り消し。30px で止めてから 110px → 上の字
+        XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(0, pt(110)), (0, pt(0))]), .cancelled)
+        XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(0, pt(110)), (0, pt(55))]), .cancelled)
+        XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(0, pt(30)), (0, pt(110))]), .flicked)
+        // f4: 斜め (±80, 80) と (120, 60) は元の字、(−40, 110) は上の字
+        XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(pt(80), pt(80))]), .original)
+        XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(pt(-80), pt(80))]), .original)
+        XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(pt(120), pt(60))]), .original)
+        XCTAssertEqual(HaniWordKeyFlick.outcome(path: [(pt(-40), pt(110))]), .flicked)
     }
 
     /// 斜め: 横の動きが縦の 1.5 倍までは下へ引いたと見なす。それより横なら元の字。上へは何もしない

@@ -12,6 +12,7 @@ import HaniWordAltInputCore
 import KanaKanjiConverterModule
 import enum KeyboardExtensionUtils.AnyTextDocumentProxy
 import enum KeyboardExtensionUtils.HaniWordFirstKeyLog
+import enum KeyboardExtensionUtils.HaniWordHostEventLog
 import struct KeyboardExtensionUtils.ObservedTextState
 import struct KeyboardExtensionUtils.TextChangeContext
 import KeyboardViews
@@ -680,19 +681,31 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             self.registerActions(action.start, variableStates: variableStates)
             let repeatStartDate = Date()
             let deletesByWord = variableStates.layoutIdiom == .pad && action.repeat == [.delete(1)]
+            // 次に繰り返す時刻。1 回の処理 (入力中の削除は変換をし直す) に時間がかかっても、決まった速さで繰り返す (処理のあとに決まった長さを待つと遅くなる)
+            var nextFire = repeatStartDate
             while !Task.isCancelled, !action.repeat.isEmpty {
-                // iPad の純正: 削除の繰り返しは毎秒 10 字、押して約 2.6 秒（繰り返しの始めから約 2.1 秒）からは語の単位で約 0.375 秒おき
+                let elapsed = Date().timeIntervalSince(repeatStartDate)
+                // iPad の純正: 押して約 2.6 秒（繰り返しの始めから約 2.1 秒）からは語の単位で約 0.375 秒おき
                 if deletesByWord,
-                   Date().timeIntervalSince(repeatStartDate) >= Self.wordDeleteStartInterval,
+                   elapsed >= Self.wordDeleteStartInterval,
                    let length = self.previousWordLengthForRepeatDelete() {
                     action.repeat.first?.feedback(variableStates: variableStates, extension: AzooKeyKeyboardViewExtension.self)
                     self.registerActions([.delete(length)], variableStates: variableStates)
+                    nextFire = Date().addingTimeInterval(0.375)
                     try await Task.sleep(nanoseconds: 0_375_000_000)
                     continue
                 }
                 action.repeat.first?.feedback(variableStates: variableStates, extension: AzooKeyKeyboardViewExtension.self)
                 self.registerActions(action.repeat, variableStates: variableStates)
-                try await Task.sleep(nanoseconds: 0_100_000_000)
+                nextFire = nextFire.addingTimeInterval(deletesByWord ? Self.deleteRepeatInterval(elapsed: elapsed) : 0.1)
+                let wait = nextFire.timeIntervalSinceNow
+                if wait > 0 {
+                    try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                } else {
+                    // 遅れている: 待たずに続ける (遅れを取り戻しすぎないよう、次の時刻は今から数える)
+                    nextFire = Date()
+                    await Task.yield()
+                }
             }
         }
         self.tasks.append((type: action, task: task))
@@ -700,6 +713,13 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
 
     /// 削除の繰り返しが語の単位に替わるまでの時間（繰り返しの始めから）
     private static let wordDeleteStartInterval: TimeInterval = 2.1
+
+    /// HaniWord: iPad の削除の繰り返しの間隔。押し続けると速くなる (はじめの 1 秒は毎秒 10 字、そのあと毎秒 20 字)。
+    /// 純正の実機 (12-05、iPadOS 27.2): 入力中の 12 字のあとに確定済みの字を 8 字ほど、2.0 秒で 20 字ほど消した。
+    /// 確定済みの字は 3.5 秒で 41 字ほど (語の単位を含む)。毎秒 10 字のままでは 2.0 秒で 16 字にしかならない
+    static func deleteRepeatInterval(elapsed: TimeInterval) -> TimeInterval {
+        elapsed < 1.0 ? 0.1 : 0.05
+    }
 
     /// 削除の繰り返しで語の単位で消すときの、カーソルの前の 1 語の字数。
     /// 変換中（未確定の字がある）・選択中・前に字が無いときは nil（1 字ずつ消す）。
@@ -743,6 +763,33 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
                 return nil
             }
             return task
+        }
+    }
+
+    /// HaniWord: 入力中に入力欄の側で選択 (カーソル) が替わった (文の別の所・下線の字の中を指で叩いた)。純正と同じく、見えている字のまま確定する。
+    /// 12-05 の実機 (iPadOS 27.2・メモ): 入力中に叩くと下線の字が画面から消え、textDidChange は来ず、次の打鍵で下線の字が丸ごと入り直していた。
+    /// iPadOS 27 では左の文脈に下線の字が入らないので、左が「最後に書く前の左＋下線の字」なら欄が確定済み (中を空にするだけ)、
+    /// そうでなければ欄が下線の字を取り消したか持ったまま (見えている字を確定として入れる。下線の字があれば置き換わる)。
+    /// 自分の書き込みのすぐあとの知らせ (300ms 未満) は、自分の書き込みの続きの見込みが高いので何もしない
+    @MainActor func notifyHostSelectionDidChange(left: String, center: String, right: String, variableStates: VariableStates) {
+        let displayedTextManager = self.inputManager.displayedTextManager
+        guard !self.inputManager.composingText.isEmpty, !self.inputManager.isSelected, displayedTextManager.hasOwnMarkedText,
+              let last = displayedTextManager.lastOwnMarkedWrite else {
+            return
+        }
+        let sinceOwnWrite = displayedTextManager.millisecondsSinceOwnMarkedWrite ?? 0
+        let shown = displayedTextManager.shownMarkedText
+        HaniWordHostEventLog.note("selectionDidChange composingLen=\(self.inputManager.composingText.convertTarget.count) shownLen=\(shown.count) dLeft=\(left.count - last.state.left.count) dRight=\(right.count - last.state.right.count) center=\(center.count) sinceOwnWriteMs=\(sinceOwnWrite)")
+        guard #available(iOS 27.0, *), sinceOwnWrite >= 300 else {
+            return
+        }
+        if left == last.state.left + shown {
+            HaniWordHostEventLog.note("path=selection host-committed")
+            _ = self.inputManager.enter(shouldModifyDisplayedText: false)
+        } else {
+            HaniWordHostEventLog.note("path=selection commit-shown")
+            let actions = self.inputManager.enter()
+            self.registerActions(actions, variableStates: variableStates)
         }
     }
 
@@ -842,6 +889,11 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             afterRight: a_right
         )
         HaniWordFirstKeyLog.note("notifySomethingDidChange expected=\(expectedEditConsumption == .noMatch ? "noMatch" : "matched") composing=\(!self.inputManager.composingText.isEmpty) before=\(HaniWordFirstKeyLog.shape(left: tempLeft, center: b_center, right: b_right)) after=\(HaniWordFirstKeyLog.shape(left: a_left, center: a_center, right: a_right))")
+        // HaniWord: 入力中に届いた知らせは、出しているあいだずっと数だけ記録する (どの欄でどの道に入るかの見分け)
+        let displayedTextManager = self.inputManager.displayedTextManager
+        if !self.inputManager.composingText.isEmpty || displayedTextManager.hasOwnMarkedText {
+            HaniWordHostEventLog.note("notify expected=\(expectedEditConsumption == .noMatch ? "noMatch" : "matched") composingLen=\(self.inputManager.composingText.convertTarget.count) ownMarked=\(displayedTextManager.hasOwnMarkedText) dLeft=\(a_left.count - tempLeft.count) dRight=\(a_right.count - b_right.count) before=\(HaniWordFirstKeyLog.shape(left: tempLeft, center: b_center, right: b_right)) after=\(HaniWordFirstKeyLog.shape(left: a_left, center: a_center, right: a_right)) sinceOwnWriteMs=\(displayedTextManager.millisecondsSinceOwnMarkedWrite.map(String.init) ?? "nil")")
+        }
         switch expectedEditConsumption {
         case .matched(let hasMoreEdits):
             self.textChangeContext.didConsumeExpectedEdit(
@@ -856,6 +908,16 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         // 終了時に変更前のコンテキストをクリアする
         defer {
             self.textChangeContext.reset()
+        }
+
+        // HaniWord: 自分の下線の字の書き込みの知らせ (iPadOS 27 の形。左は下線の字を含まず、前と後が同じ) は、入力を終えずに読み捨てる。
+        // 入力中にも知らせを送る欄で、この知らせを「欄の側の変化」と読んで入力を終え、打ち始めの字が確定して残っていた (12-05 の実機の記録からの見立て)
+        if displayedTextManager.isEchoOfOwnMarkedText(
+            before: ObservedTextState(left: tempLeft, center: b_center, right: b_right),
+            after: ObservedTextState(left: a_left, center: a_center, right: a_right)
+        ) {
+            HaniWordHostEventLog.note("path=own-marked-echo")
+            return
         }
 
         // iOS16以降左側の文字列の設計が変わったので、adjustする
@@ -877,6 +939,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
                 return
             }
             HaniWordFirstKeyLog.note("host change while composing: end composition (enter without modifying)")
+            HaniWordHostEventLog.note("path=A1 end-composition")
             _ = self.inputManager.enter(shouldModifyDisplayedText: false)
         }
 
@@ -940,6 +1003,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             @KeyboardSetting(.markedTextSetting) var markedTextSetting
             if markedTextSetting != .disabled, !self.inputManager.composingText.isEmpty {
                 debug("user operation id: 2.5")
+                HaniWordHostEventLog.note("path=2.5 stop-composition")
                 self.inputManager.stopComposition()
                 return
             }

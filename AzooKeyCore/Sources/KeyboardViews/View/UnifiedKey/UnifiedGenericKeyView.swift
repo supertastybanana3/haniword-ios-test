@@ -415,8 +415,16 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                         }
                     }
                 case .linearVariations:
-                    // Flickハンドラでは特に処理しない
-                    break
+                    // HaniWord: iPad のキーフリック。長押しのアクセントの一覧が出たあとでも、しきい値まで下へ引けば上の字 (純正の実測 12-05: a を 0.7 秒押してから下へ → @)
+                    if self.usesNativePadKeyFlick,
+                       HaniWordKeyFlick.commits(dx: Double(value.location.x - startLocation.x), dy: Double(value.location.y - startLocation.y), threshold: HaniWordKeyFlick.threshold) {
+                        self.lifecycle.lockedOutcome = nil
+                        self.qwertySuggestType = nil
+                        self.flickSuggestType = .flick(.bottom)
+                        self.isSuggesting = true
+                        self.nativePadFlickProgress = 1
+                        self.lifecycle.state = .flickOneSuggested(.bottom, Date())
+                    }
                 }
             },
             onEnded: {
@@ -698,7 +706,8 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
     private func updateNativePadKeyFlick(startLocation: CGPoint, location: CGPoint) {
         let dx = Double(location.x - startLocation.x)
         let dy = Double(location.y - startLocation.y)
-        let threshold = Double(self.model.flickSensitivity(to: .bottom))
+        // 純正の実測のしきい値 (HaniWordKeyFlick.threshold)。azooKey のフリックの感度の設定は、iPad の純正の並びの下へ引く字には当てない
+        let threshold = HaniWordKeyFlick.threshold
         if HaniWordKeyFlick.cancelsLongPress(dx: dx, dy: dy), self.lifecycle.longPressTask != nil {
             self.lifecycle.longPressTask?.cancel()
             self.lifecycle.longPressTask = nil
@@ -721,9 +730,10 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
             }
         case .flickOneSuggested:
             if progress < 1 {
-                // 途中で戻した: 元の字に戻す (離すと元の字が入る)
+                // 途中で戻した: 純正と同じく取り消し (離しても何も入らない。12-05 の実測)。見た目の引き具合は指に合わせて戻す
                 self.flickSuggestType = nil
-                self.lifecycle.state = .started(Date())
+                self.isSuggesting = false
+                self.lifecycle.state = .longPressed
             }
         default:
             break

@@ -30,8 +30,8 @@ public struct HaniWordTrackpad: Sendable {
 
     /// 押してからトラックパッドに入るまで。純正の実測 (2026-12-03 の録画、遅れを引いて約 0.44 秒)
     public static let activationDelay: TimeInterval = 0.45
-    /// ゆっくり動かしたときの 1 字あたりの指の動き (pt)。純正の比は分からない (推)。今までの 9pt と同じ
-    public static let pointsPerCharacter: Double = 9
+    /// ゆっくり動かしたときの 1 字あたりの指の動き (pt)。純正の実機 (12-05、iPadOS 27.2) でゆっくり左へ 150pt で 5 字ほど (行の頭で止まった) なので 30pt
+    public static let pointsPerCharacter: Double = 30
     /// 1 行あたりの指の動き (pt)。本文の行の高さくらい (推)
     public static let pointsPerLine: Double = 24
     /// これより遅いと加速しない (pt/秒)
@@ -114,6 +114,14 @@ public struct HaniWordCursorContext: Sendable, Equatable {
     public init(before: String, after: String) {
         self.before = before
         self.after = after
+    }
+
+    /// 行の終わり (次の改行、無ければ見えている範囲の終わり) までの字の数
+    public var charactersToLineEnd: Int {
+        if let newline = after.firstIndex(where: \.isNewline) {
+            return after.distance(from: after.startIndex, to: newline)
+        }
+        return after.count
     }
 
     /// 今の桁 (直前の改行から、見えている範囲の頭までのどちらか近いほうからの字の数)
@@ -225,18 +233,11 @@ public struct HaniWordTrackpadCursor: Sendable {
         if columns != 0 {
             goalColumn = nil
             if var context {
-                let moved = context.moveCharacters(columns)
-                utf16 += moved.utf16
-                if moved.characters != columns {
-                    // 見えている範囲の外へ: 残りは 1 字を UTF-16 の 1 つとして動かし、新しい文脈が来るまで位置は分からないものとする
-                    utf16 += columns - moved.characters
-                    self.staleRead = HaniWordCursorContext(before: readBefore, after: readAfter)
-                    self.context = nil
-                } else {
-                    self.context = context
-                }
-            } else {
-                utf16 += columns
+                // 純正と同じく、左右の動きは行の頭・終わりで止める (速く動かしても行をまたがない。12-05 の実機の実測)。
+                // 見えている範囲に改行が無ければ、見えている範囲の端まで (次の指の動きで新しい文脈を読んで続ける)
+                let limited = columns < 0 ? Swift.max(columns, -context.column) : Swift.min(columns, context.charactersToLineEnd)
+                utf16 += context.moveCharacters(limited).utf16
+                self.context = context
             }
         }
         return utf16

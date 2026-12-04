@@ -11,6 +11,7 @@ import Combine
 import Contacts
 import KanaKanjiConverterModule
 import enum KeyboardExtensionUtils.HaniWordFirstKeyLog
+import enum KeyboardExtensionUtils.HaniWordHostEventLog
 import KeyboardViews
 import SwiftUI
 import SwiftUtils
@@ -286,6 +287,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         // HaniWord: 出した直後の数打鍵の出来事の順を記録する (打ち始めの 1 字が入力中の字にならずに入る件の切り分け)
         HaniWordFirstKeyLog.start()
+        HaniWordHostEventLog.start()
         if #available(iOS 26, *) {
             let size = self.currentKeyboardViewSize()
             self.applySizeUpdate(size: size)
@@ -530,17 +532,21 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    /*
-     override func selectionWillChange(_ textInput: UITextInput?) {
-     super.selectionWillChange(textInput)
-     debug("selectionWillChange")
-     }
+    /// HaniWord: 入力欄の側で選択 (カーソル) が替わった知らせ。入力中に文の別の所・下線の字の中を指で叩いたときの見分けに使う (記録も出す)
+    override func selectionWillChange(_ textInput: (any UITextInput)?) {
+        super.selectionWillChange(textInput)
+        HaniWordFirstKeyLog.note("selectionWillChange " + HaniWordFirstKeyLog.shape(left: self.textDocumentProxy.documentContextBeforeInput, center: self.textDocumentProxy.selectedText, right: self.textDocumentProxy.documentContextAfterInput))
+    }
 
-     override func selectionDidChange(_ textInput: UITextInput?) {
-     super.selectionDidChange(textInput)
-     debug("selectionDidChange")
-     }
-     */
+    override func selectionDidChange(_ textInput: (any UITextInput)?) {
+        super.selectionDidChange(textInput)
+        let left = self.textDocumentProxy.documentContextBeforeInput ?? ""
+        let center = self.textDocumentProxy.selectedText ?? ""
+        let right = self.textDocumentProxy.documentContextAfterInput ?? ""
+        HaniWordFirstKeyLog.note("selectionDidChange " + HaniWordFirstKeyLog.shape(left: self.textDocumentProxy.documentContextBeforeInput, center: self.textDocumentProxy.selectedText, right: self.textDocumentProxy.documentContextAfterInput))
+        Self.action.notifyHostSelectionDidChange(left: left, center: center, right: right, variableStates: KeyboardViewController.variableStates)
+    }
+
     /// 引数の`textInput`は常に`nil`
     override func textWillChange(_ textInput: (any UITextInput)?) {
         super.textWillChange(textInput)

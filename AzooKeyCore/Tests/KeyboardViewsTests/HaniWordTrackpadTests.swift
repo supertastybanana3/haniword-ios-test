@@ -42,20 +42,20 @@ final class HaniWordTrackpadTests: XCTestCase {
         XCTAssertEqual(HaniWordTrackpad.gain(speed: 5_000), HaniWordTrackpad.maxGain)
     }
 
-    /// ゆっくり右へ 90pt (毎秒 60pt) は 9pt ごとに 1 字で 10 字。行は動かない
+    /// ゆっくり左へ 150pt (毎秒 60pt) は 30pt ごとに 1 字で 5 字 (純正の実機 12-05: ゆっくり左へ 300px で 5 字ほど)。行は動かない
     func testSlowHorizontalDragMovesOneCharacterPerStep() {
         var trackpad = HaniWordTrackpad()
-        trackpad.begin(x: 100, y: 50, time: t0)
-        let total = drag(&trackpad, from: (100, 50), by: (90, 0), count: 30, interval: 0.05)
-        XCTAssertEqual(total, .init(columns: 10, lines: 0))
+        trackpad.begin(x: 300, y: 50, time: t0)
+        let total = drag(&trackpad, from: (300, 50), by: (-150, 0), count: 50, interval: 0.05)
+        XCTAssertEqual(total, .init(columns: -5, lines: 0))
     }
 
-    /// 速く左へ 300pt (毎秒 1500pt) は 3 倍に加速して 100 字
+    /// 速く左へ 300pt (毎秒 1500pt) は 3 倍に加速して 30 字 (入力欄の側では行の頭で止まる)
     func testFastDragAccelerates() {
         var trackpad = HaniWordTrackpad()
         trackpad.begin(x: 500, y: 50, time: t0)
         let total = drag(&trackpad, from: (500, 50), by: (-300, 0), count: 10, interval: 0.02)
-        XCTAssertEqual(total, .init(columns: -100, lines: 0))
+        XCTAssertEqual(total, .init(columns: -30, lines: 0))
     }
 
     /// 同じ道のりでも、速いほうが遠くへ動く (加速)
@@ -75,7 +75,7 @@ final class HaniWordTrackpadTests: XCTestCase {
         trackpad.begin(x: 0, y: 100, time: t0)
         let total = drag(&trackpad, from: (0, 100), by: (300, 40), count: 30, interval: 0.1)
         XCTAssertEqual(total.lines, 0)
-        XCTAssertEqual(total.columns, 33)
+        XCTAssertEqual(total.columns, 10)
     }
 
     /// ゆっくり下へ 72pt は 3 行。上へ戻すと 3 行戻る
@@ -190,14 +190,26 @@ final class HaniWordTrackpadTests: XCTestCase {
         XCTAssertEqual(cursor.step(columns: 0, lines: 1, readBefore: before, readAfter: ""), 5)
     }
 
-    /// 見えている範囲の外へ左右に動かしたあとは、新しい文脈が来るまで上下は動かさない (位置が分からない)
-    func testBeyondVisibleRange() {
+    /// 左右は行の頭・終わりで止める (速く動かしても行をまたがない。純正の実機 12-05: 左へ 600px でも行の頭で止まった)
+    func testHorizontalStopsAtLineEdges() {
         var cursor = HaniWordTrackpadCursor()
-        XCTAssertEqual(cursor.step(columns: -5, lines: 0, readBefore: "a\nb", readAfter: ""), -5)
-        XCTAssertEqual(cursor.step(columns: 0, lines: -1, readBefore: "a\nb", readAfter: ""), 0)
-        XCTAssertEqual(cursor.step(columns: -1, lines: 0, readBefore: "a\nb", readAfter: ""), -1)
-        // 新しい文脈が来れば上下も動く
-        XCTAssertEqual(cursor.step(columns: 0, lines: 1, readBefore: "x\nyz", readAfter: "w\nlong"), 4)
+        let before = "またまた\nはひふへほ"
+        XCTAssertEqual(cursor.step(columns: -30, lines: 0, readBefore: before, readAfter: ""), -5)
+        // 行の頭からさらに左へは動かない
+        XCTAssertEqual(cursor.step(columns: -3, lines: 0, readBefore: "またまた\n", readAfter: "はひふへほ"), 0)
+        // 右へは行の終わりまで (次の行へは行かない)
+        var right = HaniWordTrackpadCursor()
+        XCTAssertEqual(right.step(columns: 20, lines: 0, readBefore: "あい", readAfter: "うえお\nかき"), 3)
+        // 上下は今までどおり行をまたぐ
+        XCTAssertEqual(right.step(columns: 0, lines: 1, readBefore: "あいうえお", readAfter: "\nかき"), 3)
+    }
+
+    /// 見えている範囲に改行が無いときは、見えている範囲の端まで (新しい文脈が来たら続ける)
+    func testHorizontalStopsAtVisibleEdge() {
+        var cursor = HaniWordTrackpadCursor()
+        XCTAssertEqual(cursor.step(columns: -5, lines: 0, readBefore: "abc", readAfter: ""), -3)
+        // 入力欄が新しい位置の文脈を返した (左にまだ字が見える)
+        XCTAssertEqual(cursor.step(columns: -2, lines: 0, readBefore: "xy", readAfter: "abc"), -2)
     }
 
     /// 1 行の欄では、上下の指の動きは何もせず、左右だけ動く

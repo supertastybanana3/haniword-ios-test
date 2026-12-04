@@ -483,6 +483,7 @@ jobs:
             -only-testing:AzooKeyUtilsTests/NativePadKeyFlickSnapshotTests \
             -only-testing:AzooKeyUtilsTests/HaniWordStaleMarkedTextTests \
             -only-testing:AzooKeyUtilsTests/HaniWordMarkedRangeTextViewTests \
+            -only-testing:AzooKeyUtilsTests/HaniWordOwnMarkedEchoTests \
             -resultBundlePath TestResults/snapshot.xcresult \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > TestResults/snapshot.log 2>&1 || echo "xcodebuild test failed"
@@ -587,6 +588,10 @@ jobs:
             -resultBundlePath e2e.xcresult > e2e_test.log 2>&1 || echo "xcodebuild test failed"
           grep -E "HANIWORD_E2E|error:|Test Case|\*\* TEST" e2e_test.log | head -400
           xcrun simctl spawn "$UDID" defaults read -g AppleKeyboards || true
+          # キーボードの記録 (入力中に欄から届いた知らせ・選択の知らせ。字の中身は出ない)
+          xcrun simctl spawn "$UDID" log show --last 90m --style compact --predicate 'subsystem == "haniword"' > e2e_keyboard_log.txt 2>/dev/null || true
+          grep -cE "HANIWORD_HOSTEVT" e2e_keyboard_log.txt || true
+          grep -E "HANIWORD_HOSTEVT|notifySomethingDidChange|selectionDidChange|host change" e2e_keyboard_log.txt | head -300 || true
           ls -la snapshots
 
       - name: Export attachments when files were not written
@@ -605,4 +610,5 @@ jobs:
             snapshots
             e2e_test.log
             e2e_build.log
+            e2e_keyboard_log.txt
           if-no-files-found: warn
