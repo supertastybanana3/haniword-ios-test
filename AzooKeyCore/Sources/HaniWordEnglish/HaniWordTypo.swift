@@ -173,9 +173,10 @@ public enum HaniWordTypo {
         Self.romanReading(typed).filter { "ぁぃぅぇぉぢゔ".contains($0) }.count
     }
 
-    /// 入れ替えの重さ (空間の点の代わり)。隣どうしの入れ替えは、隣のキーの真ん中を押したときの置き換えと同じ。1 字とばしは少し重く、同じ手の別の指の組はさらに重く
-    public static let swapWeight = -5.7
-    public static let headSwapWeight = -6.2
+    /// 入れ替えの重さ (空間の点の代わり)。隣どうしの入れ替えは、隣のキーの真ん中を押したときの置き換え (σ 0.35 で −5.66) と同じくらいで、
+    /// それよりわずかに先に比べる (真ん中を押した打鍵は置き換えより入れ替えの見込み。締め切りで後ろが比べられないことがある)。1 字とばしは少し重く、同じ手の別の指の組はさらに重く
+    public static let swapWeight = -5.6
+    public static let headSwapWeight = -6.1
     public static let sameHandPenalty = -1.0
     /// 置き換えの数の外で比べる入れ替えの型の数
     public static let maxSwapExtras = 2
