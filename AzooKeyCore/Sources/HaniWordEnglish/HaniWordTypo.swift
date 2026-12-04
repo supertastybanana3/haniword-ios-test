@@ -145,6 +145,73 @@ public struct HaniWordTypoAlternative: Sendable, Equatable {
     }
 }
 
+/// 打鍵の間の時間 (字のキーを離した時刻の差、ms) で、隣どうしの 2 字の入れ替えの重さを替える。
+/// 2 打鍵の間が短い (両手でほぼ同時に押した) ほど入れ替わりやすく、長い (順に押した) ときは入れ替わりにくいとみる。
+/// 線は利用者のふだんの打鍵の間の時間の分布から (左右の手をまたぐ組と同じ手の組で別に)。分布は端末の中だけに持ち、時間と組の別のほかは持たない
+public struct HaniWordKeyTiming: Sendable, Equatable {
+    /// 線を出すのに要る打鍵の間の数 (組の別ごと)
+    public static let minimumSamples = 200
+    /// 数える打鍵の間の上限 (これより長い間は手が止まったとみて数えない)
+    public static let maximumInterval = 2000
+    /// 25% 点以下の短い間の重さの足し・75% 点以上の長い間の重さの足し
+    public static let shortBonus = 2.0
+    public static let longPenalty = -3.0
+
+    /// 左右の手をまたぐ組・同じ手の組の打鍵の間 (ms、小さい順)
+    public var cross: [Int]
+    public var same: [Int]
+
+    public init(cross: [Int], same: [Int]) {
+        self.cross = cross.sorted()
+        self.same = same.sorted()
+    }
+
+    /// 間 milliseconds の 2 打鍵の入れ替えの重さの足し。分布の数が足りなければ 0
+    public func adjustment(milliseconds: Double, crossHands: Bool) -> Double {
+        let samples = crossHands ? self.cross : self.same
+        guard samples.count >= Self.minimumSamples, milliseconds.isFinite, milliseconds >= 0 else {
+            return 0
+        }
+        let low = Double(samples[samples.count / 4])
+        let high = Double(samples[samples.count * 3 / 4])
+        if milliseconds <= low {
+            return Self.shortBonus
+        }
+        if milliseconds >= high || milliseconds > Double(Self.maximumInterval) {
+            return Self.longPenalty
+        }
+        return 0
+    }
+
+    /// 2 字が左右の手をまたぐ組か (標準の指の割り当て)。字のキーでなければ nil
+    public static func crossHands(_ a: Character, _ b: Character) -> Bool? {
+        guard let fa = HaniWordTypo.finger(Character(a.lowercased())), let fb = HaniWordTypo.finger(Character(b.lowercased())) else {
+            return nil
+        }
+        return fa.hand != fb.hand
+    }
+
+    /// 打った列と打鍵の時刻から、続いた字の 2 打鍵の間 (ms, 左右の手をまたぐか)。時刻の無い打鍵・字のキーでない打鍵・長すぎる間は除く
+    public static func intervals(typed: String, times: [Date?]) -> [(milliseconds: Int, crossHands: Bool)] {
+        let characters = Array(typed)
+        guard characters.count == times.count, characters.count >= 2 else {
+            return []
+        }
+        var result: [(milliseconds: Int, crossHands: Bool)] = []
+        for i in 0 ..< characters.count - 1 {
+            guard let t0 = times[i], let t1 = times[i + 1], let cross = Self.crossHands(characters[i], characters[i + 1]) else {
+                continue
+            }
+            let ms = t1.timeIntervalSince(t0) * 1000
+            guard ms >= 0, ms <= Double(Self.maximumInterval) else {
+                continue
+            }
+            result.append((Int(ms.rounded()), cross))
+        }
+        return result
+    }
+}
+
 /// 隣のキーの打ち間違いの候補を選んだ結果
 public struct HaniWordTypoChoice: Sendable {
     public var alternative: HaniWordTypoAlternative
@@ -184,8 +251,9 @@ public enum HaniWordTypo {
     public static let maxSwapExtras = 2
     /// 1 字足す型の重さ (隣のキーの真ん中を押したときの置き換えと同じくらい)
     public static let insertionWeight = -5.6
-    /// 1 字足す型は、足す字の違う替え方どうしの変換の点の差がこれ以上のときだけ使う (どの字を足すかが確かなときだけ)
-    public static let insertionMargin = 2.0
+    /// 1 字足す型は、足す字の違う替え方どうしの変換の点の差がこれ以上のときだけ使う (どの字を足すかが確かなときだけ。
+    /// Windows 版で辞書の点だけで 1 字足す直しを選ぶときの差と同じ)
+    public static let insertionMargin = 6.0
     /// 比べる数の上限 (置き換え・入れ替え・1 字足す型を合わせて)
     public static let maxTotalAlternatives = 8
 
@@ -317,8 +385,9 @@ public enum HaniWordTypo {
     /// 打った列 typed (touches は打鍵ごとの触れた位置。数が合わなければ位置なし) の 1 字を隣のキーに替えた列を、
     /// 読めない並びが減るもの、空間の点の高いものの順に最大 limit 個。
     /// insertion が true なら、読めずに残った字の後ろに 1 字足す替え方も足す (insertable はその位置に足してよいか)
+    /// times は打鍵ごとの時刻 (数が合わなければ使わない)、timing は利用者の打鍵の間の分布 (隣どうしの 2 字の入れ替えの重さに足す)
     public static func alternatives(typed: String, touches: [HaniWordTouchPoint?], model: HaniWordSpatialModel, limit: Int = maxAlternatives,
-                                    insertion: Bool = false, insertable: [Bool]? = nil) -> [HaniWordTypoAlternative] {
+                                    insertion: Bool = false, insertable: [Bool]? = nil, times: [Date?] = [], timing: HaniWordKeyTiming? = nil) -> [HaniWordTypoAlternative] {
         let characters = Array(typed)
         guard !characters.isEmpty else {
             return []
@@ -364,7 +433,12 @@ public enum HaniWordTypo {
             }
             var replaced = characters
             replaced.swapAt(index, index + 1)
-            appendSwap(replaced, index: index, kind: .swap, weight: Self.swapWeight + (fa.hand == fb.hand ? Self.sameHandPenalty : 0))
+            // 2 打鍵の間の時間 (両方の時刻があるとき)
+            var timed = 0.0
+            if let timing, times.count == characters.count, let t0 = times[index], let t1 = times[index + 1] {
+                timed = timing.adjustment(milliseconds: t1.timeIntervalSince(t0) * 1000, crossHands: fa.hand != fb.hand)
+            }
+            appendSwap(replaced, index: index, kind: .swap, weight: Self.swapWeight + (fa.hand == fb.hand ? Self.sameHandPenalty : 0) + timed)
         }
         let units = Self.kanaUnits(characters)
         for k in 0 ..< max(0, units.count - 1) {
@@ -514,8 +588,35 @@ public struct HaniWordTouchAdaptation: Codable, Sendable, Equatable {
 
     public var portrait: [Sample] = []
     public var landscape: [Sample] = []
+    /// 打鍵の間の時間 (ms)。左右の手をまたぐ組と同じ手の組で別に、直近 intervalWindow 個 (字・並びは持たない)
+    public var crossIntervals: [Int]?
+    public var sameIntervals: [Int]?
+
+    public static let intervalWindow = 1000
 
     public init() {}
+
+    /// 確定した打鍵の間を 1 つ足す
+    public mutating func addInterval(milliseconds: Int, crossHands: Bool) {
+        guard milliseconds >= 0, milliseconds <= HaniWordKeyTiming.maximumInterval else {
+            return
+        }
+        var list = (crossHands ? self.crossIntervals : self.sameIntervals) ?? []
+        list.append(milliseconds)
+        if list.count > Self.intervalWindow {
+            list.removeFirst(list.count - Self.intervalWindow)
+        }
+        if crossHands {
+            self.crossIntervals = list
+        } else {
+            self.sameIntervals = list
+        }
+    }
+
+    /// 打鍵の間の分布
+    public var timing: HaniWordKeyTiming {
+        HaniWordKeyTiming(cross: self.crossIntervals ?? [], same: self.sameIntervals ?? [])
+    }
 
     /// 確定した打鍵を 1 つ足す (key はそのつもりだったキー)。キーの外れた位置・字のキーでないものは足さない
     public mutating func add(key: Character, touch: HaniWordTouchPoint, landscape: Bool) {

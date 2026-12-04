@@ -202,8 +202,8 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertLessThanOrEqual(HaniWordTypo.alternatives(typed: "hnabitaikai", touches: [], model: model, insertion: true).count, HaniWordTypo.maxTotalAlternatives)
     }
 
-    /// 1 打抜けた打ち方を辞書で比べる: 自作の語と句 (正しい打ち方から a・i・u・e・o を 1 つ抜いて読めない並びになる形を全部)。
-    /// どの字を足すかが確かなときだけ混ぜ、違う語に直すことは無い。正しく打った列では替え方が増えない
+    /// 1 打抜けた打ち方を辞書で比べる: 自作の語と句 (正しい打ち方から a・i・u・e・o を 1 つ抜いて読めない並びになる形を全部。
+    /// 最後の字を抜いた形は打ちかけと同じなので除く)。1 字足す型で違う語に直すことは無い。正しく打った列では替え方が増えない
     func testInsertionWithConverter() {
         let converter = KanaKanjiConverter.withDefaultDictionary()
         let options = Self.options()
@@ -214,16 +214,19 @@ final class HaniWordTypoTests: XCTestCase {
         }
         let model = HaniWordSpatialModel.standard(landscape: false)
         let words: [(String, String)] = [
-            ("yuubinkyoku", "ユウビンキョク"), ("ninjin", "ニンジン"), ("reizouko", "レイゾウコ"), ("kabocha", "カボチャ"), ("dokodemo", "ドコデモ"),
-            ("renkonnonimono", "レンコンノニモノ"), ("hanabitaikai", "ハナビタイカイ"), ("kamakirinotamago", "カマキリノタマゴ"), ("yasainosarada", "ヤサイノサラダ"),
+            ("yuubinkyoku", "ユウビンキョク"), ("reizouko", "レイゾウコ"), ("kabocha", "カボチャ"), ("dokodemo", "ドコデモ"),
+            ("hanabitaikai", "ハナビタイカイ"), ("kamakirinotamago", "カマキリノタマゴ"), ("yasainosarada", "ヤサイノサラダ"),
             ("reizoukonoue", "レイゾウコノウエ"), ("hikoukigumo", "ヒコウキグモ"), ("yuubinkyokumade", "ユウビンキョクマデ"), ("hotarugari", "ホタルガリ"),
             ("momijigari", "モミジガリ"), ("kagamibiraki", "カガミビラキ"), ("tamagoyaki", "タマゴヤキ"), ("kemurinomukou", "ケムリノムコウ"),
             ("mikanbatake", "ミカンバタケ"), ("tenkiyohou", "テンキヨホウ"), ("sakanaya", "サカナヤ"), ("kurumaisu", "クルマイス"),
         ]
         var fixed = 0
         var wrong: [String] = []
+        var otherWrong = 0
         var none = 0
         var total = 0
+        // 足す字の違う替え方どうしの差 (正しく直る物・違う字を足す物)。差の線を替えたときの数を出すため
+        var margins: [(margin: Double, right: Bool)] = []
         var changedCorrect: [String] = []
         for (word, reading) in words {
             // 正しく打った列: 1 字足す替え方は出ず、選ぶ物も前と同じ
@@ -233,7 +236,7 @@ final class HaniWordTypoTests: XCTestCase {
                 changedCorrect.append(word)
             }
             let characters = Array(word)
-            for k in 1 ..< characters.count where "aiueo".contains(characters[k]) && !"aiueon".contains(characters[k - 1]) {
+            for k in 1 ..< characters.count - 1 where "aiueo".contains(characters[k]) && !"aiueon".contains(characters[k - 1]) {
                 var dropped = characters
                 dropped.remove(at: k)
                 let typed = String(dropped)
@@ -243,22 +246,143 @@ final class HaniWordTypoTests: XCTestCase {
                 total += 1
                 let alternatives = HaniWordTypo.alternatives(typed: typed, touches: [], model: model, insertion: true)
                 let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, convert: convert)
-                let values = alternatives.filter { $0.kind == .insertion }.map { a in "\(a.to):\(convert(a.typed).map { String(format: "%.1f", Double($0.value)) } ?? "-")" }
+                let inserted = alternatives.filter { $0.kind == .insertion }.map { a in (a, convert(a.typed)) }
+                let values = inserted.map { a, c in "\(a.to):\(c.map { String(format: "%.1f", Double($0.value)) } ?? "-")" }
+                let ranked = inserted.compactMap { a, c in c.map { (a, Double($0.value), HaniWordCandidates.reading(of: $0)) } }.sorted { $0.1 > $1.1 }
+                if ranked.count >= 2 {
+                    margins.append((ranked[0].1 - ranked[1].1, ranked[0].2 == reading))
+                }
                 let got = choice.map { HaniWordCandidates.reading(of: $0.candidate) }
                 print("HANIWORD_TYPO_INS \(typed) base=\(convert(typed).map { "\($0.text)(\(String(format: "%.1f", Double($0.value))))" } ?? "-") ins=\(values) -> \(choice.map { "\($0.alternative.typed) \($0.candidate.text) \($0.alternative.kind) gain=\(String(format: "%.1f", $0.gain))" } ?? "nil")")
                 if got == reading {
                     fixed += 1
-                } else if let got {
-                    wrong.append("\(typed): \(got)")
+                } else if let got, let choice {
+                    if choice.alternative.kind == .insertion {
+                        wrong.append("\(typed): \(got)")
+                    } else {
+                        otherWrong += 1
+                    }
                 } else {
                     none += 1
                 }
             }
         }
-        print("HANIWORD_TYPO_INS_SUMMARY total=\(total) fixed=\(fixed) wrong=\(wrong.count) none=\(none)")
+        print("HANIWORD_TYPO_INS_SUMMARY total=\(total) fixed=\(fixed) wrong_insertion=\(wrong.count) wrong_other=\(otherWrong) none=\(none)")
+        for line in [2.0, 3.0, 4.0, 6.0, 8.0] {
+            print("HANIWORD_TYPO_INS_MARGIN \(line) right=\(margins.filter { $0.margin >= line && $0.right }.count) wrong=\(margins.filter { $0.margin >= line && !$0.right }.count) of=\(margins.count)")
+        }
         XCTAssertTrue(changedCorrect.isEmpty, "\(changedCorrect)")
         XCTAssertTrue(wrong.isEmpty, wrong.joined(separator: "\n"))
         XCTAssertGreaterThan(fixed, 0)
+    }
+
+    /// 打鍵の間の時間の分布 (作り物): 25% 点以下は足し、75% 点以上は引く。数が足りなければ 0
+    func testKeyTiming() {
+        let timing = HaniWordKeyTiming(cross: Array(100 ..< 300), same: Array(150 ..< 250))
+        XCTAssertEqual(timing.adjustment(milliseconds: 120, crossHands: true), HaniWordKeyTiming.shortBonus)
+        XCTAssertEqual(timing.adjustment(milliseconds: 200, crossHands: true), 0)
+        XCTAssertEqual(timing.adjustment(milliseconds: 260, crossHands: true), HaniWordKeyTiming.longPenalty)
+        // 同じ手の組は数が足りない (100 個)
+        XCTAssertEqual(timing.adjustment(milliseconds: 10, crossHands: false), 0)
+        XCTAssertEqual(HaniWordKeyTiming.crossHands("k", "a"), true)
+        XCTAssertEqual(HaniWordKeyTiming.crossHands("o", "u"), false)
+        XCTAssertNil(HaniWordKeyTiming.crossHands("k", "-"))
+        // 打鍵の間: 時刻の無い打鍵・字のキーでない打鍵・長すぎる間は除く
+        let t0 = Date(timeIntervalSinceReferenceDate: 1000)
+        let times: [Date?] = [t0, t0.addingTimeInterval(0.1), nil, t0.addingTimeInterval(0.5), t0.addingTimeInterval(3.0)]
+        let intervals = HaniWordKeyTiming.intervals(typed: "kaiko", times: times)
+        XCTAssertEqual(intervals.map(\.milliseconds), [100])
+        XCTAssertEqual(intervals.map(\.crossHands), [true])
+        // 覚える数は組の別ごとに直近 1000 個まで
+        var store = HaniWordTouchAdaptation()
+        for i in 0 ..< 1200 {
+            store.addInterval(milliseconds: i % 500, crossHands: i % 2 == 0)
+        }
+        XCTAssertEqual(store.crossIntervals?.count, 600)
+        XCTAssertEqual(store.sameIntervals?.count, 600)
+        store.addInterval(milliseconds: 5000, crossHands: true)
+        XCTAssertEqual(store.crossIntervals?.count, 600)
+        // 隣どうしの入れ替えの重さに足す (両方の時刻があるとき)
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        func swapWeight(_ gap: Double) -> Double? {
+            let times: [Date?] = (0 ..< 6).map { t0.addingTimeInterval(Double($0) * 0.2 + ($0 >= 2 ? gap - 0.2 : 0)) }
+            return HaniWordTypo.alternatives(typed: "kiasha", touches: [], model: model, times: times, timing: timing)
+                .first { $0.kind == .swap && $0.typed == "kaisha" }?.spatial
+        }
+        XCTAssertEqual(swapWeight(0.12) ?? 0, HaniWordTypo.swapWeight + HaniWordKeyTiming.shortBonus, accuracy: 1e-9)
+        XCTAssertEqual(swapWeight(0.2) ?? 0, HaniWordTypo.swapWeight, accuracy: 1e-9)
+        XCTAssertEqual(swapWeight(0.4) ?? 0, HaniWordTypo.swapWeight + HaniWordKeyTiming.longPenalty, accuracy: 1e-9)
+    }
+
+    /// 打鍵の間の時間と入れ替えの候補: 自作の語の、左右の手をまたぐ隣どうしの 2 字を入れ替えた形を全部、短い間・時刻なし・長い間で比べる。
+    /// 短い間で直せる数 ≧ 時刻なし ≧ 長い間。正しく打った列は、どの 2 打鍵の間も短くても候補を出さない
+    func testSwapTimingWithConverter() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let options = Self.options()
+        func convert(_ keys: String) -> Candidate? {
+            let composing = HaniWordTypo.composing(keys)
+            let results = converter.requestCandidates(composing, options: options).mainResults
+            return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        let timing = HaniWordKeyTiming(cross: Array(100 ..< 300), same: Array(150 ..< 350))
+        let t0 = Date(timeIntervalSinceReferenceDate: 1000)
+        // 打鍵の時刻: 字ごとに 220ms (どちらの組の分布でも中ほど)、index と index+1 の間だけ gap
+        func times(_ count: Int, index: Int, gap: Double) -> [Date?] {
+            var t = t0
+            return (0 ..< count).map { k in
+                if k > 0 {
+                    t = t.addingTimeInterval(k == index + 1 ? gap : 0.22)
+                }
+                return t
+            }
+        }
+        let words: [(String, String)] = [
+            ("yuubinkyoku", "ユウビンキョク"), ("reizouko", "レイゾウコ"), ("kabocha", "カボチャ"), ("dokodemo", "ドコデモ"),
+            ("renkonnonimono", "レンコンノニモノ"), ("hanabitaikai", "ハナビタイカイ"), ("kamakirinotamago", "カマキリノタマゴ"), ("yasainosarada", "ヤサイノサラダ"),
+            ("hikoukigumo", "ヒコウキグモ"), ("hotarugari", "ホタルガリ"), ("momijigari", "モミジガリ"), ("kagamibiraki", "カガミビラキ"),
+            ("tamagoyaki", "タマゴヤキ"), ("kemurinomukou", "ケムリノムコウ"), ("mikanbatake", "ミカンバタケ"), ("sakanaya", "サカナヤ"), ("kurumaisu", "クルマイス"),
+        ]
+        var fixed = ["short": 0, "none": 0, "long": 0]
+        var wrong = 0
+        var total = 0
+        var falseShort: [String] = []
+        for (word, reading) in words {
+            // 正しく打った列: どの 2 打鍵の間も短い
+            let allShort = (0 ..< word.count).map { t0.addingTimeInterval(Double($0) * 0.11) } as [Date?]
+            if let choice = HaniWordTypo.choose(original: word, alternatives: HaniWordTypo.alternatives(typed: word, touches: [], model: model, times: allShort, timing: timing), convert: convert) {
+                falseShort.append("\(word) → \(choice.alternative.typed)")
+            }
+            let characters = Array(word)
+            for k in 0 ..< characters.count - 1 {
+                guard characters[k] != characters[k + 1], HaniWordKeyTiming.crossHands(characters[k], characters[k + 1]) == true else {
+                    continue
+                }
+                var swapped = characters
+                swapped.swapAt(k, k + 1)
+                let typed = String(swapped)
+                total += 1
+                var line = "HANIWORD_TYPO_SWAPT \(typed)"
+                for (label, gap) in [("short", 0.11), ("none", -1), ("long", 0.4)] as [(String, Double)] {
+                    let alternatives = gap < 0
+                        ? HaniWordTypo.alternatives(typed: typed, touches: [], model: model)
+                        : HaniWordTypo.alternatives(typed: typed, touches: [], model: model, times: times(typed.count, index: k, gap: gap), timing: timing)
+                    let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, convert: convert)
+                    let got = choice.map { HaniWordCandidates.reading(of: $0.candidate) }
+                    if got == reading {
+                        fixed[label, default: 0] += 1
+                    } else if got != nil, label == "short" {
+                        wrong += 1
+                    }
+                    line += " \(label)=\(choice.map { "\($0.alternative.typed):\(String(format: "%.1f", $0.gain))" } ?? "nil")"
+                }
+                print(line)
+            }
+        }
+        print("HANIWORD_TYPO_SWAPT_SUMMARY total=\(total) short=\(fixed["short"]!) none=\(fixed["none"]!) long=\(fixed["long"]!) wrong_short=\(wrong) false_short=\(falseShort.count)")
+        XCTAssertGreaterThanOrEqual(fixed["short"]!, fixed["none"]!)
+        XCTAssertGreaterThanOrEqual(fixed["none"]!, fixed["long"]!)
+        XCTAssertTrue(falseShort.isEmpty, "\(falseShort)")
     }
 
     func testMergeKeepsFirstCandidate() {

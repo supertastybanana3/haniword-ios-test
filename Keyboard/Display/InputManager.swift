@@ -59,6 +59,8 @@ final class InputManager {
     private var draftResults: [Candidate] = []
     /// HaniWord: 隣のキーの打ち間違いの候補。打鍵ごとの触れた位置 (autoEnglish.typed と同じ並び)、縦か横か
     private var typoTouches: [HaniWordTouchPoint?] = []
+    /// 打鍵ごとの時刻 (字のキーを離した時刻。typoTouches と同じ並び。端末の中だけで使う)
+    private var typoTimes: [Date?] = []
     private var typoLandscape = false
     private var typoTask: Task<Void, Never>?
     /// 今の入力で混ぜた打ち間違いの候補 (作った打った列・選び・候補欄に出した候補)
@@ -69,6 +71,8 @@ final class InputManager {
     private var shownResults: [Candidate] = []
     /// 利用者の打鍵への合わせ: 確定したがまだ消されていない打鍵 (次の入力が始まったら足す)
     private var pendingAdaptation: [(key: Character, touch: HaniWordTouchPoint, landscape: Bool)] = []
+    /// 同じく、確定した打鍵の間の時間 (ms, 左右の手をまたぐか)
+    private var pendingIntervals: [(milliseconds: Int, crossHands: Bool)] = []
     private var touchAdaptationStore: HaniWordTouchAdaptation?
     private var touchAdaptationUnsaved = 0
     /// 候補欄で「直」の印を付ける候補 (打ち間違いの候補)
@@ -839,6 +843,7 @@ final class InputManager {
         guard !self.composingText.isEmpty else {
             // HaniWord: 確定した字を消した: その確定の打鍵は利用者の打鍵への合わせに使わない
             self.pendingAdaptation = []
+            self.pendingIntervals = []
             self.displayedTextManager.deleteBackward(count: convertTargetCount)
             return
         }
@@ -850,6 +855,7 @@ final class InputManager {
         }
         // HaniWord: 消した打鍵の触れた位置も消す (打った列の頭からの並びは変わらない)
         self.typoTouches = Array(self.typoTouches.prefix(self.autoEnglish.typed.count))
+        self.typoTimes = Array(self.typoTimes.prefix(self.autoEnglish.typed.count))
         debug("Input Manager deleteBackword: ", composingText)
 
         if requireSetResult {
@@ -1687,14 +1693,23 @@ extension InputManager {
             // 前の確定の打鍵は消されなかったので、利用者の打鍵への合わせに足す
             self.foldPendingAdaptation()
             self.typoTouches = []
+            self.typoTimes = []
         }
         guard self.keyboardLanguage == .ja_JP, self.autoEnglish.valid else {
             self.typoTouches = []
+            self.typoTimes = []
             return
         }
         let count = self.autoEnglish.typed.count
         if self.typoTouches.count > count {
             self.typoTouches = Array(self.typoTouches.prefix(count))
+        }
+        if self.typoTimes.count > count {
+            self.typoTimes = Array(self.typoTimes.prefix(count))
+        }
+        while self.typoTimes.count < count {
+            let isLast = self.typoTimes.count == count - 1
+            self.typoTimes.append(isLast ? touch?.time : nil)
         }
         if let touch {
             self.typoLandscape = touch.landscape
@@ -1709,7 +1724,11 @@ extension InputManager {
     /// 打鍵の触れた位置を「確定したがまだ消されていない打鍵」として控える (次の入力が始まったら利用者の打鍵への合わせに足す)
     @MainActor func prepareCommitForTypo(candidate: Candidate, byUser: Bool, consumesAll: Bool) {
         var keys = Array(self.autoEnglish.typed)
+        // 打鍵の間の時間は、打ち間違いの候補を選ばなかった確定だけ (ふだんの打鍵の分布)
+        let intervals = HaniWordKeyTiming.intervals(typed: self.autoEnglish.typed, times: self.typoTimes)
+        var usedTypo = false
         if let typo = self.typoChoice, candidate == typo.candidate, self.autoEnglish.typed == typo.typed {
+            usedTypo = true
             self.autoEnglish.overrideTyped(typo.choice.alternative.typed)
             // 入れ替えの型は、どの打鍵もそのキーを押していたので、打鍵への合わせは打った列のまま
             if typo.choice.alternative.kind == .substitution {
@@ -1718,8 +1737,10 @@ extension InputManager {
         }
         guard byUser, consumesAll, self.autoEnglish.valid, Self.touchAdaptationEnabled, keys.count == self.typoTouches.count else {
             self.pendingAdaptation = []
+            self.pendingIntervals = []
             return
         }
+        self.pendingIntervals = usedTypo ? [] : intervals
         let landscape = self.typoLandscape
         self.pendingAdaptation = zip(keys, self.typoTouches).compactMap { key, touch in
             guard let touch, key.isASCII, key.isLetter else {
@@ -1802,7 +1823,9 @@ extension InputManager {
             }
             : nil
         let insertion = !self.modeKActive && (insertable != nil || !self.autoEnglish.englishActive)
-        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable)
+        let times = self.typoTimes.count == typed.count ? self.typoTimes : []
+        let timing = Self.touchAdaptationEnabled ? self.loadTouchAdaptation().timing : nil
+        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable, times: times, timing: timing)
         guard !alternatives.isEmpty else {
             return
         }
@@ -1853,20 +1876,26 @@ extension InputManager {
 
     /// 確定したがまだ消されていない打鍵を、利用者の打鍵への合わせに足す
     @MainActor func foldPendingAdaptation() {
-        defer { self.pendingAdaptation = [] }
+        defer {
+            self.pendingAdaptation = []
+            self.pendingIntervals = []
+        }
         guard Self.touchAdaptationEnabled else {
             self.clearTouchAdaptationIfNeeded()
             return
         }
-        guard !self.pendingAdaptation.isEmpty else {
+        guard !self.pendingAdaptation.isEmpty || !self.pendingIntervals.isEmpty else {
             return
         }
         var store = self.loadTouchAdaptation()
         for sample in self.pendingAdaptation {
             store.add(key: sample.key, touch: sample.touch, landscape: sample.landscape)
         }
+        for interval in self.pendingIntervals {
+            store.addInterval(milliseconds: interval.milliseconds, crossHands: interval.crossHands)
+        }
         self.touchAdaptationStore = store
-        self.touchAdaptationUnsaved += self.pendingAdaptation.count
+        self.touchAdaptationUnsaved += self.pendingAdaptation.count + self.pendingIntervals.count
         self.saveTouchAdaptation(force: false)
     }
 
