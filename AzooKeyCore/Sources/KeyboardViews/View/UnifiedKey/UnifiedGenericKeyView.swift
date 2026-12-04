@@ -142,6 +142,8 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
     @Binding private var isSuggesting: Bool
     // サジェストの種類（View側の表示用）
     @State private var flickSuggestType: FlickSuggestType?
+    /// HaniWord: iPad のキーフリックの引き具合 (0〜1)。上の小さな字が降りてきて大きくなる見た目に使う
+    @State private var nativePadFlickProgress: CGFloat = 0
     @State private var qwertySuggestType: QwertySuggestType?
 
     @EnvironmentObject private var variableStates: VariableStates
@@ -269,6 +271,7 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                 case .idle:
                     self.resetStaleTrackpadState()
                     // 開始時にタスク/状態を整理
+                    self.nativePadFlickProgress = 0
                     self.lifecycle.lockedOutcome = nil
                     self.lifecycle.flickSuggestDismissTask?.cancel()
                     self.lifecycle.flickAllSuggestTask?.cancel()
@@ -327,6 +330,10 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                     }
                     self.lifecycle.flickAllSuggestTask = task
                 case .started:
+                    if self.usesNativePadKeyFlick {
+                        self.updateNativePadKeyFlick(startLocation: startLocation, location: value.location)
+                        break
+                    }
                     if self.model.isFlickAble(to: d, variableStates: variableStates), startLocation.distance(to: value.location) > self.model.flickSensitivity(to: d) {
                         self.lifecycle.longPressTask?.cancel()
                         self.lifecycle.longPressTask = nil
@@ -341,6 +348,10 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                         reserveFlickLongPress(for: d)
                     }
                 case let .flickOneSuggested(prevDirection, _):
+                    if self.usesNativePadKeyFlick {
+                        self.updateNativePadKeyFlick(startLocation: startLocation, location: value.location)
+                        break
+                    }
                     if self.model.isFlickAble(to: d, variableStates: variableStates) {
                         let distance = startLocation.distance(to: value.location)
                         if distance > self.model.flickSensitivity(to: d) {
@@ -410,6 +421,12 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
             },
             onEnded: {
                 guard !self.flickMap().isEmpty else { return }
+                if self.usesNativePadKeyFlick && self.nativePadFlickProgress > 0 {
+                    // 純正は離すと、降りてきた字が元の場所へ戻る
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        self.nativePadFlickProgress = 0
+                    }
+                }
                 let dismiss: Task<Void, Never> = Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 70_000_000)
                     self.qwertySuggestType = nil
@@ -667,6 +684,52 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         }
     }
 
+    /// HaniWord: iPad の純正の並びの、下へ引くだけのキーフリック (下の向きの字だけを持つキー)
+    private var usesNativePadKeyFlick: Bool {
+        guard usesNativePadMetrics else {
+            return false
+        }
+        let map = self.flickMap()
+        return map.count == 1 && map[.bottom] != nil
+    }
+
+    /// HaniWord: iPad のキーフリック。引き具合を見た目にし、しきい値まで引いたら上の字、途中で戻したら元の字に。
+    /// 下へ引き始めたら長押しのアクセントの一覧は出さない (HaniWordKeyFlick)
+    private func updateNativePadKeyFlick(startLocation: CGPoint, location: CGPoint) {
+        let dx = Double(location.x - startLocation.x)
+        let dy = Double(location.y - startLocation.y)
+        let threshold = Double(self.model.flickSensitivity(to: .bottom))
+        if HaniWordKeyFlick.cancelsLongPress(dx: dx, dy: dy), self.lifecycle.longPressTask != nil {
+            self.lifecycle.longPressTask?.cancel()
+            self.lifecycle.longPressTask = nil
+            self.lifecycle.flickAllSuggestTask?.cancel()
+        }
+        let progress = HaniWordKeyFlick.progress(dx: dx, dy: dy, threshold: threshold)
+        self.nativePadFlickProgress = CGFloat(progress)
+        switch lifecycle.state {
+        case .started:
+            if progress >= 1 {
+                self.lifecycle.longPressTask?.cancel()
+                self.lifecycle.longPressTask = nil
+                self.qwertySuggestType = nil
+                self.flickSuggestType = .flick(.bottom)
+                self.isSuggesting = true
+                self.lifecycle.state = .flickOneSuggested(.bottom, Date())
+                self.lifecycle.flickSuggestDismissTask?.cancel()
+                self.action.registerLongPressActionEnd(self.model.longPressActions(variableStates: variableStates))
+                self.lifecycle.flickAllSuggestTask?.cancel()
+            }
+        case .flickOneSuggested:
+            if progress < 1 {
+                // 途中で戻した: 元の字に戻す (離すと元の字が入る)
+                self.flickSuggestType = nil
+                self.lifecycle.state = .started(Date())
+            }
+        default:
+            break
+        }
+    }
+
     private func cancelPress() {
         if self.lifecycle.state.isActive, self.model.handlesPressLifecycle(variableStates: variableStates) {
             self.model.pressEnded(variableStates: variableStates, at: Date())
@@ -687,6 +750,7 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         self.flickSuggestType = nil
         self.qwertySuggestType = nil
         self.isSuggesting = false
+        self.nativePadFlickProgress = 0
     }
 
     // MARK: background/label
@@ -748,15 +812,15 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         if usesNativePadMetrics {
             switch model.nativePadLabelPlacement(variableStates: variableStates) {
             case let .letter(main, hint):
-                if let flickedText = self.nativePadFlickedText {
-                    // 純正のキーフリック: 下へずらすと小さな字が大きく黒くなってキーの中央へ来る
-                    Text(flickedText)
-                        .font(.system(size: nativePadLabelMetrics.mainFontSize))
-                        .foregroundStyle(theme.textColor.color)
-                        .allowsHitTesting(false)
-                } else {
-                    NativePadLetterLabel(main: main, hint: hint, textColor: theme.textColor.color, metrics: nativePadLabelMetrics)
-                }
+                // 純正のキーフリック: 下へ引くにつれて上の小さな字が大きく黒くなりながらキーの中央へ降り、元の字は薄れて下へ消える
+                NativePadLetterLabel(
+                    main: main,
+                    hint: hint,
+                    textColor: theme.textColor.color,
+                    metrics: nativePadLabelMetrics,
+                    flickProgress: self.usesNativePadKeyFlick ? self.nativePadFlickProgress : (self.nativePadFlickedText != nil ? 1 : 0),
+                    keyHeight: size.height
+                )
             case let .stacked(top, bottom):
                 if let flickedText = self.nativePadFlickedText {
                     Text(flickedText)

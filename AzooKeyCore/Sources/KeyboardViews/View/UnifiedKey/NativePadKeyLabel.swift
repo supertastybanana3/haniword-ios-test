@@ -135,16 +135,25 @@ struct NativePadLetterLabel: View {
     let hint: String?
     let textColor: Color
     let metrics: NativePadKeyLabelMetrics
+    /// HaniWord: キーフリックの引き具合 (0〜1)。0 は止まっているときの置き方
+    var flickProgress: CGFloat = 0
+    /// キーの高さ (引き具合に合わせてフリックの字を主の字の場所へ降ろすのに使う)
+    var keyHeight: CGFloat?
 
     var body: some View {
+        let progress: CGFloat = Swift.min(Swift.max(flickProgress, 0), 1)
         ZStack {
             if let hint {
-                Text(hint)
-                    .font(.system(size: metrics.hintFontSize))
-                    .foregroundStyle(NativePadKeyLabelMetrics.hintColor)
-                    .lineLimit(1)
-                    .padding(.top, metrics.hintTopPadding)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                if progress > 0 {
+                    self.movingHint(hint, progress: progress)
+                } else {
+                    Text(hint)
+                        .font(.system(size: metrics.hintFontSize))
+                        .foregroundStyle(NativePadKeyLabelMetrics.hintColor)
+                        .lineLimit(1)
+                        .padding(.top, metrics.hintTopPadding)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
             }
             Text(main)
                 .font(.system(size: metrics.mainFontSize))
@@ -152,8 +161,50 @@ struct NativePadLetterLabel: View {
                 .lineLimit(1)
                 .padding(.bottom, metrics.mainBottomPadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                // 引くにつれて薄れながら下へ消える
+                .opacity(self.mainOpacity(progress: progress))
+                .offset(y: self.mainOffset(progress: progress))
         }
         .allowsHitTesting(false)
+    }
+
+    private func mainOpacity(progress: CGFloat) -> Double {
+        guard hint != nil else {
+            return 1
+        }
+        return Double(Swift.max(0, 1 - progress * 1.6))
+    }
+
+    private func mainOffset(progress: CGFloat) -> CGFloat {
+        guard hint != nil else {
+            return 0
+        }
+        return progress * metrics.mainFontSize * 0.45
+    }
+
+    /// 引いている間のフリックの字: 上の小さな灰の字が、大きく・黒くなりながら主の字の場所へ降りる
+    private func movingHint(_ hint: String, progress: CGFloat) -> some View {
+        let startScale: CGFloat = metrics.hintFontSize / metrics.mainFontSize
+        let scale: CGFloat = startScale + (1 - startScale) * progress
+        // 字の真ん中がキーの真ん中に来るまで降ろす (純正の録画 kb_m_r09 では、引き切った字はキーの上下の真ん中。字の箱の高さはおよそ字の大きさの 1.2 倍)
+        var travel: CGFloat = 0
+        if let keyHeight {
+            travel = Swift.max(0, keyHeight / 2 - metrics.mainFontSize * 0.6 - metrics.hintTopPadding)
+        }
+        return ZStack {
+            Text(hint)
+                .foregroundStyle(NativePadKeyLabelMetrics.hintColor)
+                .opacity(Double(1 - progress))
+            Text(hint)
+                .foregroundStyle(self.textColor)
+                .opacity(Double(progress))
+        }
+        .font(.system(size: metrics.mainFontSize))
+        .lineLimit(1)
+        .scaleEffect(scale, anchor: .top)
+        .offset(y: travel * progress)
+        .padding(.top, metrics.hintTopPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 
