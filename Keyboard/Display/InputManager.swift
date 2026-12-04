@@ -233,6 +233,11 @@ final class InputManager {
     }
 
     @MainActor private func getConvertRequestOptions(inputStylePreference: InputStyle? = nil, useZenzai: Bool = true) -> ConvertRequestOptions {
+        // HaniWord: 学習を消したら、1 段目の左のキーで選ぶ入力の道が覚えた物も消す
+        let shouldResetMemory = MemoryResetCondition.shouldReset()
+        if shouldResetMemory {
+            self.altInputHandler?.forgetLearned()
+        }
         self.applyDomainDictionarySetting()
         let requireJapanesePrediction: Bool
         let requireEnglishPrediction: Bool
@@ -289,7 +294,7 @@ final class InputManager {
             halfWidthKanaCandidate: true,
             learningType: learningType,
             maxMemoryCount: 65536,
-            shouldResetMemory: MemoryResetCondition.shouldReset(),
+            shouldResetMemory: shouldResetMemory,
             memoryDirectoryURL: Self.memoryDirectoryURL,
             sharedContainerURL: Self.sharedContainerURL,
             textReplacer: self.textReplacer,

@@ -68,6 +68,8 @@ import KanaKanjiConverterModule
     func isHead(_ candidate: Candidate) -> Bool
     /// ふつうの入力で確定した候補
     func noteCommitted(_ candidate: Candidate)
+    /// 学習を消したとき (この道がキーボードの中に覚えた物も消す)
+    func forgetLearned()
 }
 
 /// 入力の道のオン・オフの移り方
