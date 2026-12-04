@@ -152,8 +152,9 @@ let package = Package(
             ],
             swiftSettings: swiftSettings + [.define("HANIWORD_IPAD")]
         ),
-        // HaniWord: 分野辞書 (専門語の辞書)。Windows 版の分野辞書を azooKey の辞書の形に書き出したもの (Dictionaries/、出どころは UPSTREAM.txt)。
-        // どの分野を引くかは本体アプリの設定 (AzooKeyUtils の HaniWordDomainsOffSetting) で決め、キーボードが変換器に渡す
+        // HaniWord: 分野辞書 (専門語の辞書) と、いつも読む追加辞書・方言・くだけた言葉の辞書。Windows 版の辞書を azooKey の辞書の形に書き出したもの
+        // (Dictionaries/、出どころは UPSTREAM.txt)。どれを引くかは本体アプリの設定 (AzooKeyUtils の HaniWordDomainsOffSetting・
+        // HaniWordDialectsSetting・HaniWordInternetSlangSetting) で決め、キーボードが変換器に渡す。追加辞書はいつも引く
         .target(
             name: "HaniWordDomains",
             dependencies: [],

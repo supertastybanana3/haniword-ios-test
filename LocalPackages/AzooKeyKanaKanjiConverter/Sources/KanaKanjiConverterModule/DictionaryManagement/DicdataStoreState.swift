@@ -38,6 +38,10 @@ package final class DicdataStoreState {
     private(set) var domainDirectoryURL: URL?
     /// 引く分野辞書の名前 (`domain_<名前>`)。並びは引く順
     private(set) var domainIdentifiers: [String] = []
+    /// 引いた語に isReadingCorrection の印を付ける分野辞書 (読み間違いの本来の形。Windows 版の readingCorrectionDomains)
+    private(set) var readingCorrectionDomains: Set<String> = []
+    /// 引いた語に isRareSpelling の印を付ける分野辞書 (常用外の字の表記。Windows 版の rareSpellingDomains)
+    private(set) var rareSpellingDomains: Set<String> = []
     /// 読んだ分野辞書の LOUDS。読めなかったものも nil で覚えて、引くたびに開き直さない
     private var domainLOUDSCache: [String: LOUDS?] = [:]
     /// 読んだ分野辞書の .loudstxt3 (写像) を分野・番号ごとに。読めなかったものは nil で覚える。
@@ -57,20 +61,30 @@ package final class DicdataStoreState {
         }
     }
 
-    /// 分野辞書の置き場と、引く分野を替える。替わったら真を返す (呼んだ側は、作りかけの格子を捨てる)。
+    /// 分野辞書の置き場と、引く分野・印を付ける分野を替える。替わったら真を返す (呼んだ側は、作りかけの格子を捨てる)。
     /// 使わなくなった分野の持ち物は捨て、次にオンにしたときに読み直す。置き場が替わったら全部読み直す。
     /// 名前として使えないものと、重なった名前は外す
     @discardableResult
-    func updateDomainDictionaries(directoryURL: URL?, identifiers: [String]) -> Bool {
+    func updateDomainDictionaries(
+        directoryURL: URL?,
+        identifiers: [String],
+        readingCorrectionIdentifiers: Set<String> = [],
+        rareSpellingIdentifiers: Set<String> = []
+    ) -> Bool {
         var valid: [String] = []
         if directoryURL != nil {
             for identifier in identifiers where Self.isDomainIdentifier(identifier) && !valid.contains(identifier) {
                 valid.append(identifier)
             }
         }
-        guard directoryURL != self.domainDirectoryURL || valid != self.domainIdentifiers else {
+        let readingCorrections = readingCorrectionIdentifiers.intersection(valid)
+        let rareSpellings = rareSpellingIdentifiers.intersection(valid)
+        guard directoryURL != self.domainDirectoryURL || valid != self.domainIdentifiers
+                || readingCorrections != self.readingCorrectionDomains || rareSpellings != self.rareSpellingDomains else {
             return false
         }
+        self.readingCorrectionDomains = readingCorrections
+        self.rareSpellingDomains = rareSpellings
         if directoryURL != self.domainDirectoryURL {
             self.domainLOUDSCache = [:]
             self.domainLoudstxtCache = [:]

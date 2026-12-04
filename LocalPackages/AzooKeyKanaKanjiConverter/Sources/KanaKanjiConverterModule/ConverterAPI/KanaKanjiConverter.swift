@@ -436,10 +436,22 @@ public final class KanaKanjiConverter {
     /// - Parameters:
     ///   - directoryURL: 分野辞書の置き場 (`domain_<名前>.louds`・`.loudschars2`・`domain_<名前><番号>.loudstxt3`。形は本体の辞書と同じ LOUDS)。nil なら引かない
     ///   - identifiers: 引く分野辞書の名前 (`domain_<名前>`)。空なら引かない
+    ///   - readingCorrectionIdentifiers: 引いた語に isReadingCorrection の印を付ける辞書 (読み間違いの本来の形。Zenzai がモデルの点によらず通す)
+    ///   - rareSpellingIdentifiers: 引いた語に isRareSpelling の印を付ける辞書 (常用外の字の表記)
     /// 替わったときだけ、使わなくなった分野の持ち物を捨て、作りかけの格子と変換の覚えを捨てる (次の変換から新しい選びで引く)。
     /// 確定の続きの学習 (直前に確定した語) は残す。同じ値で何度呼んでもよい
-    public func updateDomainDictionaries(directoryURL: URL?, identifiers: [String]) {
-        guard self.dicdataStoreState.updateDomainDictionaries(directoryURL: directoryURL, identifiers: identifiers) else {
+    public func updateDomainDictionaries(
+        directoryURL: URL?,
+        identifiers: [String],
+        readingCorrectionIdentifiers: Set<String> = [],
+        rareSpellingIdentifiers: Set<String> = []
+    ) {
+        guard self.dicdataStoreState.updateDomainDictionaries(
+            directoryURL: directoryURL,
+            identifiers: identifiers,
+            readingCorrectionIdentifiers: readingCorrectionIdentifiers,
+            rareSpellingIdentifiers: rareSpellingIdentifiers
+        ) else {
             return
         }
         for (sessionID, session) in self.sessions {

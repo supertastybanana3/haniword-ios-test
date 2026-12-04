@@ -15,7 +15,7 @@ final class HaniWordDomainDictionaryTests: XCTestCase {
     private static let word = "夢乃㠀根"
     private static let katakana = "ユメノシマネ"
 
-    private func options(memory: URL, prediction: ConvertRequestOptions.PredictionMode = .disabled) -> ConvertRequestOptions {
+    private func options(memory: URL, prediction: ConvertRequestOptions.PredictionMode = .disabled, learning: LearningType = .nothing) -> ConvertRequestOptions {
         ConvertRequestOptions(
             N_best: 10,
             requireJapanesePrediction: prediction,
@@ -24,7 +24,7 @@ final class HaniWordDomainDictionaryTests: XCTestCase {
             englishCandidateInRoman2KanaInput: true,
             fullWidthRomanCandidate: false,
             halfWidthKanaCandidate: false,
-            learningType: .nothing,
+            learningType: learning,
             maxMemoryCount: 65536,
             shouldResetMemory: false,
             memoryDirectoryURL: memory,
@@ -149,6 +149,44 @@ final class HaniWordDomainDictionaryTests: XCTestCase {
         // 無い分野の名前は、引いても何も出ない (落ちない)
         converter.updateDomainDictionaries(directoryURL: dir, identifiers: ["domain_missing", Self.identifier])
         XCTAssertTrue(self.appears(converter, memory: dir))
+    }
+
+    /// 印を付ける辞書に挙げた分野辞書の語には印が付く (読み間違いの本来の形 isReadingCorrection・常用外の字の表記 isRareSpelling。Windows 版と同じ)。
+    /// 読み間違いの本来の形を学習した語にも同じ印が付く (Windows 版の markLearnedReadingCorrections)
+    func testMarksOfReadingCorrectionAndRareSpellingDictionaries() throws {
+        let dir = try self.temporaryDirectory("HaniWordDomainMarks")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try self.writeDomainDictionary(to: dir)
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        func elements(learning: LearningType = .nothing) -> [DicdataElement] {
+            let result = converter.requestCandidates(composing(Self.reading), options: options(memory: dir, learning: learning))
+            return result.mainResults.flatMap(\.data).filter { $0.word == Self.word }
+        }
+        converter.updateDomainDictionaries(directoryURL: dir, identifiers: [Self.identifier])
+        let plain = elements()
+        converter.stopComposition()
+        XCTAssertFalse(plain.isEmpty)
+        XCTAssertFalse(plain.contains { $0.metadata.contains(.isReadingCorrection) || $0.metadata.contains(.isRareSpelling) })
+
+        converter.updateDomainDictionaries(directoryURL: dir, identifiers: [Self.identifier], rareSpellingIdentifiers: [Self.identifier])
+        let rare = elements()
+        converter.stopComposition()
+        XCTAssertFalse(rare.isEmpty)
+        XCTAssertTrue(rare.allSatisfy { $0.metadata.contains(.isRareSpelling) && !$0.metadata.contains(.isReadingCorrection) })
+
+        // 引かない辞書の名前は印の一覧に入れても無視する
+        converter.updateDomainDictionaries(directoryURL: dir, identifiers: [Self.identifier], readingCorrectionIdentifiers: [Self.identifier, "domain_other"])
+        let first = converter.requestCandidates(self.composing(Self.reading), options: options(memory: dir, learning: .inputAndOutput))
+        let target = try XCTUnwrap(first.mainResults.first { $0.text == Self.word && $0.data.count == 1 })
+        XCTAssertTrue(target.data[0].metadata.contains(.isReadingCorrection))
+        // 学習した語 (同じ読み・表記) にも印が付く
+        converter.updateLearningData(target)
+        converter.stopComposition()
+        let learned = converter.requestCandidates(self.composing(Self.reading), options: options(memory: dir, learning: .inputAndOutput)).mainResults
+            .flatMap(\.data).filter { $0.word == Self.word && $0.metadata.contains(.isLearned) }
+        converter.stopComposition()
+        XCTAssertFalse(learned.isEmpty, "学習した語が出ない")
+        XCTAssertTrue(learned.allSatisfy { $0.metadata.contains(.isReadingCorrection) })
     }
 
     /// 分野辞書の語は予測の候補にも出る (読みの頭を打ったとき)

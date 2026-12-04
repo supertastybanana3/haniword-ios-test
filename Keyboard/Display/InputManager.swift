@@ -202,14 +202,22 @@ final class InputManager {
 
     /// HaniWord: 分野辞書 (専門語の辞書) の設定を変換器に渡す。入っている分野は既定でオンで、設定でオフにした分野だけ外す (Windows 版と同じ)。
     /// 変換のたびに設定を読み、替わったときだけ変換器が持ち物を捨てて読み直す (本体アプリで替えた設定は次の変換から効く)
+    /// いつも読む追加辞書 (活用形・成句・語・名前など。オフにできない) と、設定で選んだ方言・ネットスラングの辞書も同じく渡す (Windows 版の setup_domain_dictionaries と同じ並びと印)
     @MainActor private func applyDomainDictionarySetting() {
         @KeyboardSetting(.haniwordDomainsOff) var domainsOff
-        let identifiers = HaniWordDomainDictionaries.identifiers(off: domainsOff)
+        @KeyboardSetting(.haniwordDialects) var dialects
+        @KeyboardSetting(.haniwordInternetSlang) var internetSlang
+        let identifiers = HaniWordDomainDictionaries.allIdentifiers(off: domainsOff, dialects: dialects, internetSlang: internetSlang)
         guard identifiers != self.appliedDomainIdentifiers else {
             return
         }
         self.appliedDomainIdentifiers = identifiers
-        self.kanaKanjiConverter.updateDomainDictionaries(directoryURL: HaniWordDomainDictionaries.directoryURL, identifiers: identifiers)
+        self.kanaKanjiConverter.updateDomainDictionaries(
+            directoryURL: HaniWordDomainDictionaries.directoryURL,
+            identifiers: identifiers,
+            readingCorrectionIdentifiers: HaniWordDomainDictionaries.readingCorrectionIdentifiers(),
+            rareSpellingIdentifiers: HaniWordDomainDictionaries.rareSpellingIdentifiers()
+        )
     }
 
     @MainActor private func getConvertRequestOptions(inputStylePreference: InputStyle? = nil, useZenzai: Bool = true) -> ConvertRequestOptions {

@@ -1,0 +1,10 @@
+# HaniWord のオフにできない追加辞書 (キーボードがいつも読む。辞書の抜け: 活用形・成句・語。1 行 1 つ、# で始まる行は説明)
+core_forms
+core_interjections
+core_misreadings
+core_names
+core_phrases
+core_products
+core_rare_kanji
+core_roles
+core_words

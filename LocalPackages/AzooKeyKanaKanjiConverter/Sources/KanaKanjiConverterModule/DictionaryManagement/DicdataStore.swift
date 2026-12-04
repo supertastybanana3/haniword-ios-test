@@ -464,6 +464,17 @@ public final class DicdataStore {
                 }
                 data.append(contentsOf: LOUDS.parseLoudstxt3Binary(binary: binary, indices: value.map { $0 & DictionaryBuilder.localMask }))
             }
+            // 読み間違いの本来の形・常用外の字の表記の辞書の語には印を付ける (Windows 版の getDicdataFromLoudstxt3 と同じ)
+            if state.readingCorrectionDomains.contains(identifier) {
+                data.mutatingForEach {
+                    $0.metadata.insert(.isReadingCorrection)
+                }
+            }
+            if state.rareSpellingDomains.contains(identifier) {
+                data.mutatingForEach {
+                    $0.metadata.insert(.isRareSpelling)
+                }
+            }
             return data
         }
         if identifier == "user", let userDictionaryURL = state.userDictionaryURL {
@@ -668,6 +679,7 @@ public final class DicdataStore {
             }
         }
         self.markNewLearnedWords(&pendingElements, state: state)
+        self.markLearnedReadingCorrections(&pendingElements, state: state)
         latticeNodes.reserveCapacity(pendingElements.count)
         for (element, endIndex) in pendingElements {
             makeNode(element, endIndex: endIndex)
@@ -719,6 +731,22 @@ public final class DicdataStore {
             && !known.contains(dicdata[i].element.ruby + "\t" + dicdata[i].element.word)
             && (Self.markComposedLearnedWords || !self.isComposedOfDictionaryWords(ruby: dicdata[i].element.ruby, word: dicdata[i].element.word, state: state)) {
             dicdata[i].element.metadata.insert(.isFromUserDictionary)
+        }
+    }
+
+    /// azooKey-Windows (2026-10-31): 学習した語が読み間違いの本来の形 (isReadingCorrection の辞書の語と同じ読み・表記) なら、学習の語にも同じ印を付ける。
+    /// 付けないと、本来の形を選んで確定する (学習する) と、次から学習の語が辞書の語より先に選ばれ、AI の変換で 不インキ に戻った。
+    /// iPad 版は、読み間違いの辞書は状態の readingCorrectionDomains (KanaKanjiConverter.updateDomainDictionaries で置く)
+    private func markLearnedReadingCorrections(_ dicdata: inout [(element: DicdataElement, endIndex: Lattice.LatticeIndex)], state: DicdataStoreState) {
+        guard !state.readingCorrectionDomains.isEmpty else {
+            return
+        }
+        let corrections = Set(dicdata.lazy.filter { $0.element.metadata.contains(.isReadingCorrection) }.map { $0.element.ruby + "\t" + $0.element.word })
+        guard !corrections.isEmpty else {
+            return
+        }
+        for i in dicdata.indices where dicdata[i].element.metadata.contains(.isLearned) && corrections.contains(dicdata[i].element.ruby + "\t" + dicdata[i].element.word) {
+            dicdata[i].element.metadata.insert(.isReadingCorrection)
         }
     }
 

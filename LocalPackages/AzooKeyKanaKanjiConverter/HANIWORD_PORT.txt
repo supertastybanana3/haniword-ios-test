@@ -34,6 +34,9 @@
   .loudstxt3 は Windows 版と同じく最初に引いたときに持っておくが、iPad 版はアプリの束の中の読むだけのファイルなので写像で持つ
   (Windows 版は実行中にファイルを置き換えるので写像しない)。1 ファイルの大きさの上限 (8MB) も Windows 版と同じ。
   (DictionaryManagement/DicdataStore.swift・DicdataStoreState.swift・DataStructure/extension LOUDS.swift・ConverterAPI/KanaKanjiConverter.swift)
+- 読み間違いの本来の形・常用外の字の表記の分野辞書の印付け (Windows 版の readingCorrectionDomains・rareSpellingDomains・markLearnedReadingCorrections)。
+  updateDomainDictionaries の readingCorrectionIdentifiers・rareSpellingIdentifiers に挙げた辞書から引いた語に isReadingCorrection・isRareSpelling を付け、
+  読み間違いの本来の形と同じ読み・表記の学習の語にも isReadingCorrection を付ける (lookupDicdata)。
 
 ## 写していないもの
 - 5a9c4f6 で本家が同じ所を直しているもの: 壊れた学習のファイルの扱い (Windows 版の 2026-11-23 の点検 12。本家は #367 で、壊れた項目を飛ばして落ちない形にした)、
@@ -41,7 +44,7 @@
 - Windows 版の llama.cpp に合わせたもの: Sources/llama.cpp のヘッダ、ZenzContext の llama の新しい API (llama_memory_*・load_mode・kv_unified) と
   その上の直し (KV の使い回しの範囲の確かめ・n_ctx の開発用のつまみ)。iPad 版は本家どおり b4846 を使う。Info.plist (Windows の組み立てだけで使う)。
 - 変換サーバーだけが使う API (iPad 版では呼ぶ所がまだ無い): 融合採点 (fusionPool・zenzScoreSequences ほか、Zenz の採点用の文脈)、
-  読み間違い・常用外の字の分野辞書の印付け (readingCorrectionDomains・rareSpellingDomains・hideRareSpelling)、値の上書き (valueOverrides)、左の文脈の品詞からつなぐ (startRcid・setStartRcid)、
+  常用外の字の表記を隠して一覧を作り直す (hideRareSpelling)、値の上書き (valueOverrides)、左の文脈の品詞からつなぐ (startRcid・setStartRcid)、
   格子の覚えを捨てる (resetLatticeCache)、文節の区切り (ClauseSplit)、表記を指定した辞書だけの候補 (dictionaryCandidate)、
   zenz と本体の辞書を裏で読む (ZenzPreload・PreloadedDictionary)、本体の辞書の .loudstxt3 を写像して覚える、学習をまっさらにする通知。
 

@@ -168,7 +168,7 @@ struct SettingsHomeView: View {
                         HaniWordDomainSettingView()
                     }
                 }
-                .searchKeys("分野辞書", "専門用語", "辞書", "法律", "医学", "数学")
+                .searchKeys("分野辞書", "専門用語", "辞書", "法律", "医学", "数学", "方言", "関西", "ネットスラング", "スラング")
 
                 Section("ユーザ辞書") {
                     BoolSettingView(.useOSUserDict)

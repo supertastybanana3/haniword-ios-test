@@ -31,6 +31,12 @@ If a file contains material from more than one source, each part keeps its own t
    (CC BY-SA 4.0) and the terms of their materials.
    See LICENSE.txt and the lists of source articles in licenses/
    in that directory.
+   The always-on extra dictionaries (domain_core_*), the dialect dictionary
+   (domain_dialect_*) and the slang dictionary (domain_slang_*) in the same
+   directory, built from the extra, dialect and slang dictionaries of
+   HaniWord for Windows, keep the terms of their materials.
+   See LICENSE_extra.txt, LICENSE_dialect.txt and LICENSE_slang.txt
+   in that directory.
 
 4. zenz models (git submodules)
    Licensed by their authors (CC BY-SA 4.0). See each submodule.
@@ -62,6 +68,8 @@ If a file contains material from more than one source, each part keeps its own t
 - 語の表・データは、それぞれの出どころのライセンス。
   分野辞書（AzooKeyCore/Sources/HaniWordDomains/Dictionaries/。Windows 版の HaniWord の分野辞書から作ったもの）は
   CC BY-SA 4.0 と材料ごとの条件（その置き場の LICENSE.txt、出典の記事の一覧は licenses/）。
+  同じ置き場のいつも読む追加辞書（domain_core_*）・方言の辞書（domain_dialect_*）・くだけた言葉の辞書（domain_slang_*）は、
+  それぞれの材料ごとの条件（LICENSE_extra.txt・LICENSE_dialect.txt・LICENSE_slang.txt）。
 - zenz のモデルは、作者による CC BY-SA 4.0。
 - 変換器（LocalPackages/AzooKeyKanaKanjiConverter/）は、本家のコードも、そこに写した HaniWord の Windows 版の変換器の直しも MIT License。
 - それ以外の、HaniWord のために iPad 向けに加えた変更と追加（azooKey のファイルへの変更を含む）は、全権利留保です。
