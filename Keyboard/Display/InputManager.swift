@@ -2089,4 +2089,9 @@ extension InputManager {
         @KeyboardSetting(.haniwordDialects) var dialects
         return dialects
     }
+
+    var altWideSearch: Bool {
+        @KeyboardSetting(.haniwordModeKWideSearch) var wide
+        return wide
+    }
 }

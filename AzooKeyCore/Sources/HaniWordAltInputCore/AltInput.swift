@@ -46,11 +46,17 @@ import KanaKanjiConverterModule
     var altStoreDirectory: URL? { get }
     /// 設定で選んだ方言の名前 (分野辞書の「方言の語尾」)
     var altDialects: [String] { get }
+    /// 候補を広く探すか (設定の試し)
+    var altWideSearch: Bool { get }
 }
 
 public extension AltInputHost {
     var altDialects: [String] {
         []
+    }
+
+    var altWideSearch: Bool {
+        false
     }
 }
 

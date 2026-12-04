@@ -99,6 +99,17 @@ public extension KeyboardSettingKey where Self == HaniWordModeKContextSetting {
     static var haniwordModeKContext: Self { .init() }
 }
 
+public struct HaniWordModeKWideSearchSetting: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "切り替えた入力で候補を広く探す"
+    public static let explanation: LocalizedStringKey = "日本語の配列の 1 段目の左のキーで切り替えた入力で、AI が候補を探す数を 8 から 16 に広げます。候補が出るまでの時間が長くなります。"
+    public static let defaultValue = false
+    public static let key: String = "haniword_k_wide"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordModeKWideSearchSetting {
+    static var haniwordModeKWideSearch: Self { .init() }
+}
+
 public struct TypographyLetter: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "装飾英字変換"
     public static let explanation: LocalizedStringKey = "英字入力の際に\n「𝕥𝕪𝕡𝕠𝕘𝕣𝕒𝕡𝕙𝕪」のような装飾字体を候補に表示します。"

@@ -19,12 +19,19 @@ public final class ZenzAuxRunner: @unchecked Sendable {
     private let adapterPath: String?
     private var adapter: OpaquePointer?
     private var beamContext: OpaquePointer?
+    /// beamContext を作ったときの束の幅
+    private var beamContextWidth = 0
     private var scoreContext: OpaquePointer?
     /// 最後の束の頭のトークンの数 (時間の記録用)
     public private(set) var lastPromptTokens = 0
     private let lock = NSLock()
 
     private static let beamContextSize: UInt32 = 512
+
+    /// 束の文脈の大きさ (幅 8 までは 512、それより広い束は幅 1 本あたり 64)
+    static func beamContextSize(width: Int) -> UInt32 {
+        max(Self.beamContextSize, UInt32(64 * width))
+    }
     private static let scoreContextSize: UInt32 = 128
 
     /// modelURL は変換と同じ zenz の重み、adapterURL は束の文脈に足す追加の重み (nil なら足さない)
@@ -89,9 +96,14 @@ public final class ZenzAuxRunner: @unchecked Sendable {
 
     private func prepareBeamContext(width: Int) -> OpaquePointer? {
         if let beamContext {
-            return beamContext
+            if self.beamContextWidth == width {
+                return beamContext
+            }
+            // 幅が替わったら作り直す (束の本数と文脈の大きさが合わなくなる)
+            llama_free(beamContext)
+            self.beamContext = nil
         }
-        guard let context = llama_init_from_model(self.sharedModel.model, Self.contextParams(size: Self.beamContextSize, sequences: UInt32(width))) else {
+        guard let context = llama_init_from_model(self.sharedModel.model, Self.contextParams(size: Self.beamContextSize(width: width), sequences: UInt32(width))) else {
             return nil
         }
         if let adapterPath {
@@ -103,6 +115,7 @@ public final class ZenzAuxRunner: @unchecked Sendable {
             self.adapter = adapter
         }
         self.beamContext = context
+        self.beamContextWidth = width
         return context
     }
 
@@ -175,7 +188,7 @@ public final class ZenzAuxRunner: @unchecked Sendable {
         let promptTokens = self.tokenize(prompt, addBOS: false)
         let p = promptTokens.count
         self.lastPromptTokens = p
-        let maxNew = min(maxNewTokens, (Int(Self.beamContextSize) - p) / width)
+        let maxNew = min(maxNewTokens, (Int(Self.beamContextSize(width: width)) - p) / width)
         guard p > 0, maxNew > 0 else {
             return []
         }
