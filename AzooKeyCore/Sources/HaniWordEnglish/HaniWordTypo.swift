@@ -1,0 +1,331 @@
+//
+//  HaniWordTypo.swift
+//  HaniWord: iPad の画面キーボードで、隣のキーを押し外した打鍵の候補を作る (打った列の 1 字を隣のキーに替えた読み)。
+//
+//  - 打鍵ごとの触れた位置は、押したキーの中心からのずれを、キーの幅・高さで割った単位で持つ (Gboard の空間のモデルと同じ単位。
+//    iPad の縦と横は、格子の 1 列・段のピッチをキーの幅・高さで割った比がどちらも同じ (0.589・1.162) なので、同じ表で読める)
+//  - 空間のモデル: キーごとの 2 次元の正規分布 (平均は利用者の打鍵で少しずつ動かす、σ は縦横で別)。
+//    触れた位置から「隣のキーだった確からしさ」と「押したキーだった確からしさ」の比の対数を出す
+//  - 1 字替えた列のうち、読めない並び (ローマ字の残り) が減るもの・空間の点の高いものから最大 4 つを、辞書だけで変換し、
+//    変換の点の差と空間の点の和が閾値を越えた 1 つだけを、候補の一覧の 2 番目に混ぜる (1 番目は替えない)
+//
+
+import Foundation
+import KanaKanjiConverterModule
+
+/// 1 打鍵の触れた位置。押したキーの中心からのずれを、キーの幅・高さで割った単位 (右・下が正)
+public struct HaniWordTouchPoint: Sendable, Equatable, Codable {
+    public var dx: Double
+    public var dy: Double
+
+    public init(dx: Double, dy: Double) {
+        self.dx = dx
+        self.dy = dy
+    }
+
+    public static let zero = HaniWordTouchPoint(dx: 0, dy: 0)
+
+    /// キーのまわり (隣のキーの中ほどまで) に収まっているか。外れた値 (座標の取り違え) は使わない
+    public var isPlausible: Bool {
+        dx.isFinite && dy.isFinite && dx.magnitude <= 1.2 && dy.magnitude <= 1.2
+    }
+}
+
+/// iPad の純正の並び (QwertyCustards の 25 列の格子) の字のキーの位置
+public enum HaniWordKeyLayout {
+    /// 字のキーの中心 (x は格子の列、y は段)。1〜3 段目の字のキーの左端は 2.5・3.2・4.1 列、字のキーは 2 列の幅
+    static let centers: [Character: (x: Double, row: Int)] = {
+        var table: [Character: (x: Double, row: Int)] = [:]
+        for (row, letters, start) in [(0, "qwertyuiop", 2.5), (1, "asdfghjkl", 3.2), (2, "zxcvbnm", 4.1)] {
+            for (index, letter) in letters.enumerated() {
+                table[letter] = (x: start + 2 * Double(index) + 1, row: row)
+            }
+        }
+        return table
+    }()
+
+    /// 格子の 1 列はキーの幅の何倍か (縦 33.04pt / 56.08pt、横 47.78pt / 81.06pt。どちらも 0.589)
+    public static let columnInKeyWidths = 0.589
+    /// 段のピッチはキーの高さの何倍か (縦 64.5pt / 55.5pt、横 85.75pt / 73.75pt。どちらも 1.162)
+    public static let rowInKeyHeights = 1.162
+    /// 隣とみなす中心の距離 (キーの幅・高さの単位)。横の隣は 1.178、斜め下の隣は 1.23〜1.39
+    public static let neighborDistance = 1.6
+
+    /// key から見た other の中心 (キーの幅・高さの単位)。字のキーでなければ nil
+    public static func offset(from key: Character, to other: Character) -> HaniWordTouchPoint? {
+        guard let a = centers[key], let b = centers[other] else {
+            return nil
+        }
+        return HaniWordTouchPoint(dx: (b.x - a.x) * columnInKeyWidths, dy: Double(b.row - a.row) * rowInKeyHeights)
+    }
+
+    /// 隣のキー (中心の距離が neighborDistance まで)。近い順
+    public static func neighbors(of key: Character) -> [Character] {
+        let lower = Character(key.lowercased())
+        return centers.keys.compactMap { other -> (Character, Double)? in
+            guard other != lower, let o = offset(from: lower, to: other) else {
+                return nil
+            }
+            let distance = (o.dx * o.dx + o.dy * o.dy).squareRoot()
+            return distance <= neighborDistance ? (other, distance) : nil
+        }
+        .sorted { $0.1 != $1.1 ? $0.1 < $1.1 : $0.0 < $1.0 }
+        .map { $0.0 }
+    }
+}
+
+/// 空間のモデル: キーごとの 2 次元の正規分布 (キーの幅・高さの単位。σ は x と y で同じ)
+public struct HaniWordSpatialModel: Sendable {
+    /// 縦の σ。11 インチの縦のキー 56×55.5pt (約 10.8mm)。iPad を両手で打つ指のばらつきを約 3.5mm と見て 0.32、少し広めに
+    public static let portraitSigma = 0.35
+    /// 横の σ。横のキー 81.5×74pt (約 15mm) は縦より大きいので、キーの単位では狭く。ただし手元を見ずに打つ分を見込んで縦の 0.85 倍
+    public static let landscapeSigma = 0.30
+
+    public var sigma: Double
+    /// キーごとの平均のずれ (利用者の打鍵から。無いキーは 0)
+    public var bias: [Character: HaniWordTouchPoint]
+
+    public init(sigma: Double, bias: [Character: HaniWordTouchPoint] = [:]) {
+        self.sigma = sigma
+        self.bias = bias
+    }
+
+    public static func standard(landscape: Bool, bias: [Character: HaniWordTouchPoint] = [:]) -> HaniWordSpatialModel {
+        HaniWordSpatialModel(sigma: landscape ? landscapeSigma : portraitSigma, bias: bias)
+    }
+
+    /// key を押した打鍵 (触れた位置 touch) が、実は other のつもりだった確からしさと、key のつもりだった確からしさの比の対数。
+    /// 位置が分からなければキーの真ん中を押したとみなす。隣でなければ nil
+    public func logLikelihoodRatio(key: Character, other: Character, touch: HaniWordTouchPoint?) -> Double? {
+        let key = Character(key.lowercased())
+        let other = Character(other.lowercased())
+        guard let offset = HaniWordKeyLayout.offset(from: key, to: other),
+              (offset.dx * offset.dx + offset.dy * offset.dy).squareRoot() <= HaniWordKeyLayout.neighborDistance else {
+            return nil
+        }
+        let point = touch.flatMap { $0.isPlausible ? $0 : nil } ?? .zero
+        let own = self.bias[key] ?? .zero
+        let theirs = self.bias[other] ?? .zero
+        let toOwn = Self.squared(point.dx - own.dx) + Self.squared(point.dy - own.dy)
+        let toOther = Self.squared(point.dx - offset.dx - theirs.dx) + Self.squared(point.dy - offset.dy - theirs.dy)
+        return (toOwn - toOther) / (2 * self.sigma * self.sigma)
+    }
+
+    private static func squared(_ value: Double) -> Double {
+        value * value
+    }
+}
+
+/// 打った列の 1 字を隣のキーに替えた列
+public struct HaniWordTypoAlternative: Sendable, Equatable {
+    /// 替えた列 (打ったキーの列)
+    public var typed: String
+    /// 替えた打鍵の位置 (字の数え)
+    public var index: Int
+    public var from: Character
+    public var to: Character
+    /// 空間の点 (隣のキーだった確からしさの比の対数)
+    public var spatial: Double
+    /// ローマ字かなで読んだときに残る英字 (読めない並び) が、元の列より何字減るか
+    public var readableGain: Int
+}
+
+/// 隣のキーの打ち間違いの候補を選んだ結果
+public struct HaniWordTypoChoice: Sendable {
+    public var alternative: HaniWordTypoAlternative
+    /// 替えた列を辞書だけで変換した 1 番目の候補
+    public var candidate: Candidate
+    /// 変換の点の差と空間の点の和
+    public var gain: Double
+    /// 変換の点の差 (替えた列 − 元の列)
+    public var conversionGain: Double
+}
+
+public enum HaniWordTypo {
+    /// 辞書で変換して比べる替えた列の数
+    public static let maxAlternatives = 4
+    /// これより低い空間の点の替え方は作らない (横の隣のキーの真ん中を押したときの点は σ 0.35 で −5.7、σ 0.30 で −7.7)
+    public static let minimumSpatial = -9.0
+    /// 混ぜる閾値 (変換の点の差 + 空間の点)。元の列が読めない並びを含み、替えた列で減るときは低い方
+    public static let threshold = 6.0
+    public static let readableThreshold = 1.0
+
+    /// ローマ字かなで読んだ字のうち、残った英字の数 (読めない並び)
+    static func leftoverLatinCount(_ typed: String) -> Int {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(typed.lowercased(), inputStyle: .roman2kana)
+        return composing.convertTarget.filter { $0.isASCII && $0.isLetter }.count
+    }
+
+    /// 打った列 typed (touches は打鍵ごとの触れた位置。数が合わなければ位置なし) の 1 字を隣のキーに替えた列を、
+    /// 読めない並びが減るもの、空間の点の高いものの順に最大 limit 個
+    public static func alternatives(typed: String, touches: [HaniWordTouchPoint?], model: HaniWordSpatialModel, limit: Int = maxAlternatives) -> [HaniWordTypoAlternative] {
+        let characters = Array(typed)
+        guard !characters.isEmpty else {
+            return []
+        }
+        let positions: [HaniWordTouchPoint?] = touches.count == characters.count ? touches : [HaniWordTouchPoint?](repeating: nil, count: characters.count)
+        let originalLeftover = Self.leftoverLatinCount(typed)
+        var result: [HaniWordTypoAlternative] = []
+        var seen: Set<String> = [typed]
+        for (index, character) in characters.enumerated() where character.isASCII && character.isLetter {
+            for neighbor in HaniWordKeyLayout.neighbors(of: character) {
+                guard let spatial = model.logLikelihoodRatio(key: character, other: neighbor, touch: positions[index]),
+                      spatial >= Self.minimumSpatial else {
+                    continue
+                }
+                var replaced = characters
+                replaced[index] = character.isUppercase ? Character(neighbor.uppercased()) : neighbor
+                let text = String(replaced)
+                guard seen.insert(text).inserted else {
+                    continue
+                }
+                let gain = originalLeftover - Self.leftoverLatinCount(text)
+                result.append(HaniWordTypoAlternative(typed: text, index: index, from: character, to: neighbor, spatial: spatial, readableGain: gain))
+            }
+        }
+        result.sort { lhs, rhs in
+            if lhs.readableGain != rhs.readableGain {
+                return lhs.readableGain > rhs.readableGain
+            }
+            if lhs.spatial != rhs.spatial {
+                return lhs.spatial > rhs.spatial
+            }
+            return lhs.index < rhs.index
+        }
+        return Array(result.prefix(limit))
+    }
+
+    /// alternatives を convert (打った列を辞書だけで変換した 1 番目の候補) で比べ、元の列 original より十分よい 1 つ。無ければ nil。
+    /// 点は (替えた列の候補の点 − 元の列の候補の点) + 空間の点。元の列に読めない並びがあり、替えた列で減るときは閾値を下げる。
+    /// deadline を過ぎたら、残りの替えた列は変換しない (辞書のまだ読んでいない所を初めて引くと 1 回で 1 秒を越えることがある)
+    public static func choose(original: String, alternatives: [HaniWordTypoAlternative], deadline: Date? = nil, convert: (String) -> Candidate?) -> HaniWordTypoChoice? {
+        guard !alternatives.isEmpty, let base = convert(original) else {
+            return nil
+        }
+        var best: HaniWordTypoChoice?
+        for (order, alternative) in alternatives.enumerated() {
+            if let deadline, order > 0, Date() > deadline {
+                break
+            }
+            guard let candidate = convert(alternative.typed), candidate.text != base.text else {
+                continue
+            }
+            // 替えた列の候補に英字が残るなら (読めない並び) 使わない。英単語の綴りの直しはここではしない
+            guard !candidate.text.contains(where: { $0.isASCII && $0.isLetter }) else {
+                continue
+            }
+            let conversionGain = Double(candidate.value) - Double(base.value)
+            let gain = conversionGain + alternative.spatial
+            let needed = alternative.readableGain > 0 ? Self.readableThreshold : Self.threshold
+            guard gain >= needed else {
+                continue
+            }
+            if best.map({ gain > $0.gain }) ?? true {
+                best = HaniWordTypoChoice(alternative: alternative, candidate: candidate, gain: gain, conversionGain: conversionGain)
+            }
+        }
+        return best
+    }
+
+    /// 候補の一覧に混ぜる。1 番目は替えない。同じ字の候補が 2 番目より後ろにあれば 2 番目へ上げ、無ければ 2 番目に入れる。
+    /// 1 番目と同じ字なら混ぜない (nil)
+    public static func merge(_ candidates: [Candidate], typo: Candidate, position: Int = 1) -> [Candidate]? {
+        if candidates.first?.text == typo.text {
+            return nil
+        }
+        var result = candidates
+        let at = min(position, result.count)
+        if let index = result.firstIndex(where: { $0.text == typo.text }) {
+            if index <= at {
+                return nil
+            }
+            result.remove(at: index)
+        }
+        result.insert(typo, at: min(at, result.count))
+        return result
+    }
+}
+
+/// 利用者の打鍵に合わせる: 後で消されなかった確定の打鍵の触れた位置から、キーごとの平均のずれを出す。縦と横は別。
+/// 直近 800 打鍵を持ち、キーに 50 打鍵たまったらそのキーの平均、たまるまでは全部のキーの平均 (200 打鍵から)。
+/// 記録は端末の中 (キーボードの拡張の置き場) にだけ置く
+public struct HaniWordTouchAdaptation: Codable, Sendable, Equatable {
+    public struct Sample: Codable, Sendable, Equatable {
+        public var key: String
+        public var dx: Double
+        public var dy: Double
+    }
+
+    public static let window = 800
+    public static let perKeyMinimum = 50
+    public static let overallMinimum = 200
+
+    public var portrait: [Sample] = []
+    public var landscape: [Sample] = []
+
+    public init() {}
+
+    /// 確定した打鍵を 1 つ足す (key はそのつもりだったキー)。キーの外れた位置・字のキーでないものは足さない
+    public mutating func add(key: Character, touch: HaniWordTouchPoint, landscape: Bool) {
+        let lower = Character(key.lowercased())
+        guard HaniWordKeyLayout.centers[lower] != nil, touch.isPlausible, touch.dx.magnitude <= 0.8, touch.dy.magnitude <= 0.8 else {
+            return
+        }
+        let sample = Sample(key: String(lower), dx: touch.dx, dy: touch.dy)
+        if landscape {
+            self.landscape.append(sample)
+            if self.landscape.count > Self.window {
+                self.landscape.removeFirst(self.landscape.count - Self.window)
+            }
+        } else {
+            self.portrait.append(sample)
+            if self.portrait.count > Self.window {
+                self.portrait.removeFirst(self.portrait.count - Self.window)
+            }
+        }
+    }
+
+    /// キーごとの平均のずれ (空間のモデルの bias)
+    public func bias(landscape: Bool) -> [Character: HaniWordTouchPoint] {
+        let samples = landscape ? self.landscape : self.portrait
+        var overall: HaniWordTouchPoint?
+        if samples.count >= Self.overallMinimum {
+            let n = Double(samples.count)
+            overall = HaniWordTouchPoint(dx: samples.map(\.dx).reduce(0, +) / n, dy: samples.map(\.dy).reduce(0, +) / n)
+        }
+        var byKey: [Character: [Sample]] = [:]
+        for sample in samples {
+            guard let key = sample.key.first else {
+                continue
+            }
+            byKey[key, default: []].append(sample)
+        }
+        var result: [Character: HaniWordTouchPoint] = [:]
+        for key in HaniWordKeyLayout.centers.keys {
+            if let own = byKey[key], own.count >= Self.perKeyMinimum {
+                let n = Double(own.count)
+                result[key] = HaniWordTouchPoint(dx: own.map(\.dx).reduce(0, +) / n, dy: own.map(\.dy).reduce(0, +) / n)
+            } else if let overall {
+                result[key] = overall
+            }
+        }
+        return result
+    }
+
+    public static func load(from url: URL) -> HaniWordTouchAdaptation {
+        guard let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(HaniWordTouchAdaptation.self, from: data) else {
+            return HaniWordTouchAdaptation()
+        }
+        return decoded
+    }
+
+    public func save(to url: URL) {
+        guard let data = try? JSONEncoder().encode(self) else {
+            return
+        }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: [.atomic])
+    }
+}

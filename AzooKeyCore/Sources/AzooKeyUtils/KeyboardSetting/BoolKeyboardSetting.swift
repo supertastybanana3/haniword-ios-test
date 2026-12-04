@@ -66,6 +66,28 @@ public extension KeyboardSettingKey where Self == EnableZenzai {
     static var zenzaiEnable: Self { .init() }
 }
 
+public struct HaniWordNeighborKeyCandidates: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "近いキーの打ち間違いの候補"
+    public static let explanation: LocalizedStringKey = "iPad で隣のキーを押し外したと見られるとき、1 字を直した変換を候補欄の 2 番目に「直」の印つきで出します（1 番目は替えません）。"
+    public static let defaultValue = true
+    public static let key: String = "haniword_neighbor_key_candidates"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordNeighborKeyCandidates {
+    static var haniwordNeighborKeyCandidates: Self { .init() }
+}
+
+public struct HaniWordTouchAdaptationSetting: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "押した位置のくせを覚える"
+    public static let explanation: LocalizedStringKey = "近いキーの候補のために、確定した打鍵の押した位置（キーの中心からのずれ）を直近 800 打鍵だけ端末の中に覚えます。オフにすると覚えた位置を消します。"
+    public static let defaultValue = true
+    public static let key: String = "haniword_touch_adaptation"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordTouchAdaptationSetting {
+    static var haniwordTouchAdaptation: Self { .init() }
+}
+
 public struct TypographyLetter: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "装飾英字変換"
     public static let explanation: LocalizedStringKey = "英字入力の際に\n「𝕥𝕪𝕡𝕠𝕘𝕣𝕒𝕡𝕙𝕪」のような装飾字体を候補に表示します。"

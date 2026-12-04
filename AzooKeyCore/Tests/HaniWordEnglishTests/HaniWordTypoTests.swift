@@ -1,0 +1,182 @@
+//
+//  HaniWordTypoTests.swift
+//  HaniWord: 隣のキーの打ち間違いの候補 (HaniWordTypo) と、利用者の打鍵への合わせ (HaniWordTouchAdaptation) を確かめる。
+//  変換は実機と同じ既定の辞書 (Zenzai なし)。例はみな自作の語
+//
+
+import Foundation
+@testable import HaniWordEnglish
+import KanaKanjiConverterModuleWithDefaultDictionary
+import XCTest
+
+// MainActor の物は使わない (Linux の XCTest は @MainActor の試験のクラスを見つけ出せず落ちる。HaniWordEnglish/linux で同じファイルを流す)
+final class HaniWordTypoTests: XCTestCase {
+    private static func options() -> ConvertRequestOptions {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_typo_tests", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return ConvertRequestOptions(
+            N_best: 10,
+            requireJapanesePrediction: .autoMix,
+            requireEnglishPrediction: .autoMix,
+            keyboardLanguage: .ja_JP,
+            englishCandidateInRoman2KanaInput: true,
+            fullWidthRomanCandidate: true,
+            halfWidthKanaCandidate: true,
+            learningType: .nothing,
+            maxMemoryCount: 0,
+            memoryDirectoryURL: directory,
+            sharedContainerURL: directory,
+            textReplacer: .empty,
+            specialCandidateProviders: [],
+            metadata: .init(versionString: "HaniWord tests")
+        )
+    }
+
+    /// 打った列のうち index の打鍵だけ、隣のキー toward の側へ amount (キーの幅・高さの単位) ずれた所を押した、という位置の並び
+    private func touches(_ typed: String, index: Int, toward neighbor: Character, amount: Double) -> [HaniWordTouchPoint?] {
+        let characters = Array(typed)
+        var result: [HaniWordTouchPoint?] = characters.map { _ in HaniWordTouchPoint.zero }
+        if let offset = HaniWordKeyLayout.offset(from: characters[index], to: neighbor) {
+            let length = (offset.dx * offset.dx + offset.dy * offset.dy).squareRoot()
+            result[index] = HaniWordTouchPoint(dx: offset.dx / length * amount, dy: offset.dy / length * amount)
+        }
+        return result
+    }
+
+    func testNeighborKeys() {
+        let o = HaniWordKeyLayout.neighbors(of: "o")
+        XCTAssertEqual(Set(o), ["i", "p", "k", "l"], "\(o)")
+        XCTAssertEqual(Set(HaniWordKeyLayout.neighbors(of: "p")), ["o", "l"])
+        XCTAssertEqual(Set(HaniWordKeyLayout.neighbors(of: "g")), ["f", "h", "t", "y", "v", "b"])
+        XCTAssertEqual(Set(HaniWordKeyLayout.neighbors(of: "q")), ["w", "a"])
+        // 横の隣は 2 列 × 0.589 = 1.178 (キーの幅の単位)
+        let op = HaniWordKeyLayout.offset(from: "o", to: "p")
+        XCTAssertEqual(op?.dx ?? 0, 1.178, accuracy: 0.001)
+        XCTAssertEqual(op?.dy ?? 1, 0, accuracy: 0.001)
+    }
+
+    func testSpatialLikelihood() throws {
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        // o と p の境目を押したら、どちらのつもりも同じ確からしさ
+        let border = try XCTUnwrap(model.logLikelihoodRatio(key: "o", other: "p", touch: HaniWordTouchPoint(dx: 0.589, dy: 0)))
+        XCTAssertEqual(border, 0, accuracy: 1e-9)
+        // 真ん中を押したら、隣のつもりだった確からしさは低い (σ 0.35 で 1.178² / (2 × 0.35²) = 5.66)
+        let center = try XCTUnwrap(model.logLikelihoodRatio(key: "o", other: "p", touch: .zero))
+        XCTAssertEqual(center, -5.664, accuracy: 0.01)
+        // 位置が分からなければ真ん中とみなす。隣でないキーは nil
+        XCTAssertEqual(model.logLikelihoodRatio(key: "o", other: "p", touch: nil) ?? 0, center, accuracy: 1e-9)
+        XCTAssertNil(model.logLikelihoodRatio(key: "o", other: "a", touch: .zero))
+        // 利用者の p の平均のずれが o の側 (左) なら、境目の打鍵は p のつもりだった側に寄る
+        let biased = HaniWordSpatialModel.standard(landscape: false, bias: ["p": HaniWordTouchPoint(dx: -0.25, dy: 0)])
+        let toP = try XCTUnwrap(biased.logLikelihoodRatio(key: "o", other: "p", touch: HaniWordTouchPoint(dx: 0.5, dy: 0)))
+        let unbiased = try XCTUnwrap(model.logLikelihoodRatio(key: "o", other: "p", touch: HaniWordTouchPoint(dx: 0.5, dy: 0)))
+        XCTAssertGreaterThan(toP, unbiased)
+        // 横は σ が小さい分、真ん中の打鍵で隣を疑う点はもっと低い
+        let landscape = HaniWordSpatialModel.standard(landscape: true)
+        XCTAssertLessThan(try XCTUnwrap(landscape.logLikelihoodRatio(key: "o", other: "p", touch: .zero)), center)
+    }
+
+    func testAlternativesPreferReadableAndNearTouches() {
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        // 位置が無くても、読めない並び (kp) が読めるようになる替え方 (p → o) が先
+        let plain = HaniWordTypo.alternatives(typed: "kpre", touches: [], model: model)
+        XCTAssertEqual(plain.first?.typed, "kore", "\(plain.map(\.typed))")
+        XCTAssertLessThanOrEqual(plain.count, HaniWordTypo.maxAlternatives)
+        // 読める並びどうしでは、境目に近い打鍵の替え方が先
+        let touched = HaniWordTypo.alternatives(typed: "sakuta", touches: self.touches("sakuta", index: 4, toward: "r", amount: 0.5), model: model)
+        XCTAssertEqual(touched.first?.typed, "sakura", "\(touched.map { "\($0.typed) \($0.spatial)" })")
+    }
+
+    func testTypoCandidatesWithConverter() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let options = Self.options()
+        func convert(_ keys: String) -> Candidate? {
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(keys.lowercased(), inputStyle: .roman2kana)
+            let results = converter.requestCandidates(composing, options: options).mainResults
+            return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        // (打った列, 押し外した打鍵の位置, 隣のキー, 境目へのずれ, 期待する読み (nil は混ぜない))
+        let cases: [(String, Int, Character, Double, String?)] = [
+            // o のつもりで p (読めない並び)
+            ("kpre", 1, "o", 0.45, "コレ"),
+            ("tpmodachi", 1, "o", 0.45, "トモダチ"),
+            ("nihpngo", 3, "o", 0.45, "ニホンゴ"),
+            // p のつもりで o (読める並び)
+            ("kiopu", 2, "p", 0.45, "キップ"),
+            // o・p 以外の隣
+            ("gakkoi", 5, "u", 0.45, "ガッコウ"),
+            ("watashu", 6, "i", 0.45, "ワタシ"),
+            // 打った読みもふつうに読める語なら (さくた: 咲太)、隣のキーの読み (さくら) の点が十分に高くないと混ぜない
+            ("sakuta", 4, "r", 0.45, nil),
+            // 打ち間違いでない語 (真ん中を押した) は混ぜない
+            ("sora", 1, "p", 0.0, nil),
+            ("kokoro", 3, "p", 0.0, nil),
+            ("sushi", 1, "y", 0.0, nil),
+            ("asita", 2, "d", 0.0, nil),
+        ]
+        var mismatches: [String] = []
+        for (typed, index, neighbor, amount, expected) in cases {
+            let started = Date()
+            let alternatives = HaniWordTypo.alternatives(typed: typed, touches: self.touches(typed, index: index, toward: neighbor, amount: amount), model: model)
+            let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, convert: convert)
+            let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+            let base = convert(typed)
+            print("HANIWORD_TYPO \(typed) base=\(base?.text ?? "-")(\(base.map { Double($0.value) } ?? 0)) alternatives=\(alternatives.map { "\($0.typed):\(String(format: "%.1f", $0.spatial)):\($0.readableGain)" }) -> \(choice.map { "\($0.alternative.typed) \($0.candidate.text) conv=\(String(format: "%.1f", $0.conversionGain)) gain=\(String(format: "%.1f", $0.gain))" } ?? "nil") \(elapsed)ms")
+            let reading = choice.map { HaniWordCandidates.reading(of: $0.candidate) }
+            if reading != expected {
+                mismatches.append("\(typed): \(reading ?? "nil") (期待 \(expected ?? "nil"))")
+            }
+        }
+        XCTAssertTrue(mismatches.isEmpty, mismatches.joined(separator: "\n"))
+    }
+
+    func testMergeKeepsFirstCandidate() {
+        func candidate(_ text: String) -> Candidate {
+            Candidate(text: text, value: -10, composingCount: .inputCount(4), lastMid: MIDData.一般.mid, data: [DicdataElement(word: text, ruby: "", cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -10)])
+        }
+        let list = ["kpre", "Kpre", "KPRE"].map(candidate)
+        XCTAssertEqual(HaniWordTypo.merge(list, typo: candidate("これ"))?.map(\.text), ["kpre", "これ", "Kpre", "KPRE"])
+        // 後ろにあれば 2 番目へ上げる。1 番目・2 番目と同じなら混ぜない
+        XCTAssertEqual(HaniWordTypo.merge(list + [candidate("これ")], typo: candidate("これ"))?.map(\.text), ["kpre", "これ", "Kpre", "KPRE"])
+        XCTAssertNil(HaniWordTypo.merge(list, typo: candidate("kpre")))
+        XCTAssertNil(HaniWordTypo.merge(list, typo: candidate("Kpre")))
+        XCTAssertEqual(HaniWordTypo.merge([], typo: candidate("これ"))?.map(\.text), ["これ"])
+    }
+
+    func testTouchAdaptation() throws {
+        var adaptation = HaniWordTouchAdaptation()
+        // キーに 50 打鍵たまるまでは、そのキーの平均は使わない (全体で 200 打鍵に届くまでは何も使わない)
+        for _ in 0 ..< 49 {
+            adaptation.add(key: "p", touch: HaniWordTouchPoint(dx: -0.25, dy: 0.1), landscape: false)
+        }
+        XCTAssertNil(adaptation.bias(landscape: false)["p"])
+        adaptation.add(key: "p", touch: HaniWordTouchPoint(dx: -0.25, dy: 0.1), landscape: false)
+        let p = try XCTUnwrap(adaptation.bias(landscape: false)["p"])
+        XCTAssertEqual(p.dx, -0.25, accuracy: 1e-9)
+        XCTAssertEqual(p.dy, 0.1, accuracy: 1e-9)
+        // 縦と横は別
+        XCTAssertNil(adaptation.bias(landscape: true)["p"])
+        // 全体で 200 打鍵たまったら、打鍵の少ないキーは全体の平均
+        for _ in 0 ..< 150 {
+            adaptation.add(key: "a", touch: HaniWordTouchPoint(dx: 0.05, dy: 0.1), landscape: false)
+        }
+        let q = try XCTUnwrap(adaptation.bias(landscape: false)["q"])
+        XCTAssertEqual(q.dy, 0.1, accuracy: 1e-9)
+        // 直近 800 打鍵だけ持つ。キーの外れた位置・字のキーでないものは足さない
+        for _ in 0 ..< 900 {
+            adaptation.add(key: "e", touch: HaniWordTouchPoint(dx: 0, dy: 0.2), landscape: false)
+        }
+        adaptation.add(key: "e", touch: HaniWordTouchPoint(dx: 1.0, dy: 0), landscape: false)
+        adaptation.add(key: "1", touch: .zero, landscape: false)
+        XCTAssertEqual(adaptation.portrait.count, HaniWordTouchAdaptation.window)
+        // p の打鍵は窓の外へ出たので、p は全体の平均 (e の 0)
+        XCTAssertEqual(adaptation.bias(landscape: false)["p"]?.dx ?? 1, 0, accuracy: 1e-9)
+        // 置き場に書いて読み直せる
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_touch_\(UUID().uuidString)", isDirectory: true).appendingPathComponent("touch_adaptation.json")
+        adaptation.save(to: url)
+        XCTAssertEqual(HaniWordTouchAdaptation.load(from: url), adaptation)
+        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+}

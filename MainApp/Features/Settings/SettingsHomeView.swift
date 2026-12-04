@@ -59,6 +59,12 @@ struct SettingsHomeView: View {
                 }
                 .searchKeys("ライブ変換", "自動変換", "自動確定")
 
+                Section("近いキーの打ち間違い") {
+                    BoolSettingView(.haniwordNeighborKeyCandidates)
+                    BoolSettingView(.haniwordTouchAdaptation)
+                }
+                .searchKeys("打ち間違い", "誤打鍵", "近いキー", "押した位置")
+
                 Section("カスタムキー") {
                     CustomKeysSettingView(settingAdaptive: true)
                         .searchKeys("カスタムキー", "カスタマイズ")

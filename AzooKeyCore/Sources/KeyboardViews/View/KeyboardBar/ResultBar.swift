@@ -165,17 +165,26 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                                                 KeyboardFeedback<Extension>.click()
                                                 self.pressed(data)
                                             }, label: {
-                                                if usesNativePadStyle {
-                                                    Text(Design.fonts.forceJapaneseFont(text: value))
-                                                        .font(.system(size: nativePadCandidateFontSize).weight(theme.textFont.weight))
-                                                } else {
-                                                    Text(
-                                                        Design.fonts.forceJapaneseFont(
-                                                            text: value,
-                                                            theme: theme,
-                                                            userSizePrefrerence: Extension.SettingProvider.resultViewFontSize
+                                                HStack(alignment: .lastTextBaseline, spacing: 2) {
+                                                    if usesNativePadStyle {
+                                                        Text(Design.fonts.forceJapaneseFont(text: value))
+                                                            .font(.system(size: nativePadCandidateFontSize).weight(theme.textFont.weight))
+                                                    } else {
+                                                        Text(
+                                                            Design.fonts.forceJapaneseFont(
+                                                                text: value,
+                                                                theme: theme,
+                                                                userSizePrefrerence: Extension.SettingProvider.resultViewFontSize
+                                                            )
                                                         )
-                                                    )
+                                                    }
+                                                    // HaniWord: 隣のキーの打ち間違いを直した候補の印
+                                                    if data.candidate.typoMark {
+                                                        Text("直")
+                                                            .font(.system(size: 10))
+                                                            .foregroundStyle(.secondary)
+                                                            .accessibilityLabel("打ち間違いを直した候補")
+                                                    }
                                                 }
                                             })
                                             .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight, hitHeight: hitHeight, selected: .init(selection: variableStates.resultModel.selection, index: data.id)))

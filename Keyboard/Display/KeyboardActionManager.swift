@@ -324,6 +324,8 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
                 }
                 // HaniWord: まだ AI で変換していなければ変換してから選ぶ (長い入力は AI を 1 番目、短い入力は辞書を 1 番目・AI を 2 番目)
                 self.inputManager.prepareCandidatesForSelection()
+                // HaniWord: 隣のキーの打ち間違いの候補を、選ぶ前に混ぜる (手が止まる前に押したとき)
+                self.inputManager.applyTypoCandidateNow()
             }
             variableStates.resultModel.setSelectionRequest(selection)
         case let .moveTab(type):

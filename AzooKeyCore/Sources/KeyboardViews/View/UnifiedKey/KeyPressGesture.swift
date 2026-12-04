@@ -4,17 +4,21 @@ struct KeyPressValue {
     var time: Date
     var startLocation: CGPoint
     var location: CGPoint
+    /// HaniWord: 今の触れた位置の、キーの中心からのずれ (pt)。分かるとき (iOS 27 の UIKit の道) だけ
+    var fromKeyCenter: CGPoint?
 
     init(_ value: DragGesture.Value) {
         time = value.time
         startLocation = value.startLocation
         location = value.location
+        fromKeyCenter = nil
     }
 
-    init(time: Date, startLocation: CGPoint, location: CGPoint) {
+    init(time: Date, startLocation: CGPoint, location: CGPoint, fromKeyCenter: CGPoint? = nil) {
         self.time = time
         self.startLocation = startLocation
         self.location = location
+        self.fromKeyCenter = fromKeyCenter
     }
 }
 
@@ -38,6 +42,8 @@ struct KeyPressGestureModifier: ViewModifier {
         if #available(iOS 27.0, *) {
             content.overlay {
                 ImmediateKeyGesture(
+                    // 押せる面 (キーの間の空きの半分まで広げたもの) の中での、キーの中心の位置
+                    keyCenter: CGPoint(x: hitSize.width / 2 - hitOffset.width, y: hitSize.height / 2 - hitOffset.height),
                     onChanged: { value in
                         flick.onChanged(value)
                         linear.onChanged(value)
@@ -83,6 +89,7 @@ import UIKit
 // Deliver the lifecycle directly from UIKit to preserve immediate touch-down.
 @available(iOS 18.0, *)
 struct ImmediateKeyGesture: UIViewRepresentable {
+    var keyCenter: CGPoint = .zero
     var onChanged: (KeyPressValue) -> Void
     var onEnded: () -> Void
     var onCancelled: () -> Void
@@ -94,6 +101,7 @@ struct ImmediateKeyGesture: UIViewRepresentable {
     }
 
     func updateUIView(_ view: TouchSurface, context: Context) {
+        view.recognizer.keyCenter = keyCenter
         view.recognizer.onChanged = onChanged
         view.recognizer.onEnded = onEnded
         view.recognizer.onCancelled = onCancelled
@@ -127,8 +135,17 @@ struct ImmediateKeyGesture: UIViewRepresentable {
         var onChanged: ((KeyPressValue) -> Void)?
         var onEnded: (() -> Void)?
         var onCancelled: (() -> Void)?
+        var keyCenter: CGPoint = .zero
         private var trackedTouch: UITouch?
         private var startLocation: CGPoint = .zero
+
+        private func fromKeyCenter(_ touch: UITouch) -> CGPoint? {
+            guard let view else {
+                return nil
+            }
+            let point = touch.location(in: view)
+            return CGPoint(x: point.x - keyCenter.x, y: point.y - keyCenter.y)
+        }
 
         // Observe the key's touch without preventing other recognizers.
         override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
@@ -140,7 +157,7 @@ struct ImmediateKeyGesture: UIViewRepresentable {
             }
             trackedTouch = touch
             startLocation = touch.location(in: nil)
-            onChanged?(KeyPressValue(time: Date(), startLocation: startLocation, location: startLocation))
+            onChanged?(KeyPressValue(time: Date(), startLocation: startLocation, location: startLocation, fromKeyCenter: fromKeyCenter(touch)))
             state = .began
         }
 
@@ -148,7 +165,7 @@ struct ImmediateKeyGesture: UIViewRepresentable {
             guard let touch = trackedTouch, touches.contains(touch) else {
                 return
             }
-            onChanged?(KeyPressValue(time: Date(), startLocation: startLocation, location: touch.location(in: nil)))
+            onChanged?(KeyPressValue(time: Date(), startLocation: startLocation, location: touch.location(in: nil), fromKeyCenter: fromKeyCenter(touch)))
             state = .changed
         }
 

@@ -373,6 +373,15 @@ public struct HaniWordAutoEnglish: Sendable {
         }
     }
 
+    /// 隣のキーの打ち間違いの候補 (打った列の 1 字を隣のキーに替えた列) を選んで確定するとき、確定の前に呼ぶ。
+    /// 打った列を替えた列にして、確定の知らせ (学習・英語の文の続き) を直した列で渡す
+    public mutating func overrideTyped(_ typed: String) {
+        guard self.valid else {
+            return
+        }
+        self.typed = typed
+    }
+
     /// 確定を取り消して入力中に戻すときに入れ直す字 (打ったキーの列。使えなければ fallback = 入力中の字)
     public func restoreText(fallback: String) -> String {
         self.valid && !self.typed.isEmpty ? self.typed : fallback

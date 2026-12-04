@@ -53,6 +53,22 @@ final class InputManager {
     private var refinedFront: HaniWordLiveStaging.RefinedFront?
     /// 打つあいだの辞書だけの候補 (短い入力の次候補で、AI の変換を 2 番目に混ぜる元)
     private var draftResults: [Candidate] = []
+    /// HaniWord: 隣のキーの打ち間違いの候補。打鍵ごとの触れた位置 (autoEnglish.typed と同じ並び)、縦か横か
+    private var typoTouches: [HaniWordTouchPoint?] = []
+    private var typoLandscape = false
+    private var typoTask: Task<Void, Never>?
+    /// 今の入力で混ぜた打ち間違いの候補 (作った打った列・選び・候補欄に出した候補)
+    private var typoChoice: (typed: String, choice: HaniWordTypoChoice, candidate: Candidate)?
+    /// 打ち間違いの候補を調べた打った列 (同じ列では調べ直さない)
+    private var typoCheckedTyped: String?
+    /// 候補欄に今出している一覧 (打ち間違いの候補を混ぜる元)
+    private var shownResults: [Candidate] = []
+    /// 利用者の打鍵への合わせ: 確定したがまだ消されていない打鍵 (次の入力が始まったら足す)
+    private var pendingAdaptation: [(key: Character, touch: HaniWordTouchPoint, landscape: Bool)] = []
+    private var touchAdaptationStore: HaniWordTouchAdaptation?
+    private var touchAdaptationUnsaved = 0
+    /// 候補欄で「直」の印を付ける候補 (打ち間違いの候補)
+    nonisolated(unsafe) static var typoMarkedCandidates: [Candidate] = []
 
     enum ConversionStage {
         /// 打ったとき (段取りがオンなら辞書だけ)
@@ -444,6 +460,8 @@ final class InputManager {
         self.updateLog(candidate: candidate)
         let restore = self.autoEnglish.restoreText(fallback: self.composingText.convertTarget)
         self.composingText.prefixComplete(composingCount: candidate.composingCount)
+        // HaniWord: 隣のキーの打ち間違いの候補を選んだら、英字の判定の知らせ・利用者の打鍵への合わせも、直した列で
+        self.prepareCommitForTypo(candidate: candidate, byUser: byUser, consumesAll: self.composingText.isEmpty)
         self.lastCommitUndo = byUser && self.composingText.isEmpty ? (candidate.text, restore) : nil
         self.resetLiveStaging()
         self.autoEnglish.didComplete(text: candidate.text, remaining: self.composingText, byUser: byUser, selectedCandidate: byUser)
@@ -476,6 +494,7 @@ final class InputManager {
         self.updateLog(candidate: candidate)
         var composingText = self.composingText
         composingText.prefixComplete(composingCount: candidate.composingCount)
+        self.prepareCommitForTypo(candidate: candidate, byUser: true, consumesAll: composingText.isEmpty)
         self.resetLiveStaging()
         self.autoEnglish.didComplete(text: candidate.text, remaining: composingText, byUser: true)
         self.updateLearningData(candidate)
@@ -493,6 +512,8 @@ final class InputManager {
 
         self.isSelected = false
         let autoEnglishOn = self.keyboardLanguage == .ja_JP && HaniWordAutoEnglish.isEnabled
+        let touch = HaniWordTouchRecorder.take()
+        let startsComposition = composingText.isEmpty
         if autoEnglishOn {
             // 確定した字はまだ文書に入っていないので、キャレットの前の文字列に足して渡す
             let textBefore = composingText.isEmpty ? self.getSurroundingText().leftText + candidate.text : nil
@@ -502,6 +523,7 @@ final class InputManager {
         if autoEnglishOn {
             self.autoEnglish.didInput(composingText: &composingText)
         }
+        self.noteTypoKeystroke(touch: touch, startsComposition: startsComposition)
         self.composingText = composingText
         self.displayedTextManager.updateComposingText(completedPrefix: candidate.text, composingText: composingText, newLiveConversionText: nil)
         self.setResult()
@@ -511,6 +533,7 @@ final class InputManager {
     /// 入力を停止する。DisplayedTextには特に何もしない。
     @MainActor func stopComposition() {
         self.resetLiveStaging()
+        self.resetTypoCandidate()
         self.composingText.stopComposition()
         self.displayedTextManager.stopComposition()
         self.liveConversionManager.stopComposition()
@@ -539,6 +562,7 @@ final class InputManager {
         _ = self.enter()
         self.autoEnglishClosing = false
         HaniWordAutoEnglish.forgetContext()
+        self.saveTouchAdaptation(force: true)
     }
 
     /// 「現在入力中として表示されている文字列で確定する」というセマンティクスを持った操作である。
@@ -584,6 +608,7 @@ final class InputManager {
             self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: candidate.text, isSelected: self.isSelected)
         }
         let byUser = shouldModifyDisplayedText && !self.autoEnglishClosing
+        self.prepareCommitForTypo(candidate: candidate, byUser: byUser, consumesAll: self.composingText.isEmpty)
         self.lastCommitUndo = byUser && self.composingText.isEmpty ? (candidate.text, restore) : nil
         self.autoEnglish.didComplete(
             text: candidate.text,
@@ -655,6 +680,8 @@ final class InputManager {
                 return
             }
         }
+        let touch = HaniWordTouchRecorder.take()
+        let startsComposition = self.composingText.isEmpty
         if autoEnglishOn {
             let textBefore = self.composingText.isEmpty ? self.getSurroundingText().leftText : nil
             self.autoEnglish.willInput(keyText, inputStyle: inputStyle, composingText: self.composingText, textBefore: textBefore)
@@ -663,6 +690,7 @@ final class InputManager {
         if autoEnglishOn {
             self.autoEnglish.didInput(composingText: &self.composingText)
         }
+        self.noteTypoKeystroke(touch: touch, startsComposition: startsComposition)
         debug("Input Manager input:", composingText)
         if requireSetResult {
             // 変換を実施する
@@ -721,6 +749,8 @@ final class InputManager {
             return
         }
         guard !self.composingText.isEmpty else {
+            // HaniWord: 確定した字を消した: その確定の打鍵は利用者の打鍵への合わせに使わない
+            self.pendingAdaptation = []
             self.displayedTextManager.deleteBackward(count: convertTargetCount)
             return
         }
@@ -730,6 +760,8 @@ final class InputManager {
             self.composingText.deleteBackwardFromCursorPosition(count: convertTargetCount)
             self.autoEnglish.didEdit(composingText: self.composingText)
         }
+        // HaniWord: 消した打鍵の触れた位置も消す (打った列の頭からの並びは変わらない)
+        self.typoTouches = Array(self.typoTouches.prefix(self.autoEnglish.typed.count))
         debug("Input Manager deleteBackword: ", composingText)
 
         if requireSetResult {
@@ -1234,6 +1266,7 @@ final class InputManager {
         self.aiConvertedReading = inputData.convertTarget
         let aiBest = HaniWordCandidates.firstExactReading(ai, reading: inputData.convertTarget) ?? ai.first
         let mixed = HaniWordLiveStaging.mixAIBesideDictionary(self.draftResults, ai: aiBest)
+        self.shownResults = mixed
         if let updateResult {
             updateResult { model in
                 model.setResults(mixed)
@@ -1352,9 +1385,13 @@ final class InputManager {
             }
         }
 
+        self.shownResults = results.mainResults
+        // HaniWord: 手が止まったら、隣のキーの打ち間違いの候補を調べる (同じ打った列で一覧を作り直したときは、調べた候補を混ぜ直す)
+        self.scheduleTypoCandidate()
+        let shown = self.shownResults
         if let updateResult {
             updateResult { model in
-                model.setResults(results.mainResults)
+                model.setResults(shown)
                 model.resetSupplementaryCandidates()
             }
             if inputData.convertTarget == "えもじ", #available(iOS 26, *) {
@@ -1493,6 +1530,8 @@ private extension InputManager {
 
 extension Candidate: @retroactive ResultViewItemData {
     public var label: ResultViewItemLabelStyle { .text(self.text) }
+    /// HaniWord: 隣のキーの打ち間違いの候補 (候補欄に「直」の印)
+    public var typoMark: Bool { InputManager.typoMarkedCandidates.contains(self) }
     #if DEBUG
     public func getDebugInformation() -> String {
         "Candidate(text: \(self.text), value: \(self.value), data: \(self.data.debugDescription))"
@@ -1521,5 +1560,224 @@ extension TextReplacer.SearchResultItem: @retroactive ResultViewItemData {
 extension TextReplacer: @retroactive CustomStringConvertible {
     public var description: String {
         "TextReplacer(emojiSearchDict: [...], emojiGroups: [...], nonBaseEmojis: [...])"
+    }
+}
+
+// MARK: - HaniWord: 隣のキーの打ち間違いの候補と、利用者の打鍵への合わせ
+extension InputManager {
+    /// 手が止まってから打ち間違いの候補を調べるまで (AI の清書と同じ 200ms の少し後)
+    static let typoDelayNanoseconds: UInt64 = HaniWordLiveStaging.refineDelayNanoseconds + 30_000_000
+
+    @MainActor static var typoCandidatesEnabled: Bool {
+        @KeyboardSetting(.haniwordNeighborKeyCandidates) var enabled
+        return enabled
+    }
+
+    @MainActor static var touchAdaptationEnabled: Bool {
+        @KeyboardSetting(.haniwordTouchAdaptation) var enabled
+        return enabled
+    }
+
+    /// 利用者の打鍵への合わせの置き場 (キーボードの拡張の Library/HaniWord。端末の外へは出さない)
+    static var touchAdaptationURL: URL? {
+        FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("HaniWord", isDirectory: true)
+            .appendingPathComponent("touch_adaptation.json")
+    }
+
+    /// 1 字入れたあとに呼ぶ。打った列 (autoEnglish.typed) に足した打鍵に、触れた位置を結びつける
+    @MainActor func noteTypoKeystroke(touch: HaniWordTouchRecorder.Touch?, startsComposition: Bool) {
+        if startsComposition {
+            // 前の確定の打鍵は消されなかったので、利用者の打鍵への合わせに足す
+            self.foldPendingAdaptation()
+            self.typoTouches = []
+        }
+        guard self.keyboardLanguage == .ja_JP, self.autoEnglish.valid else {
+            self.typoTouches = []
+            return
+        }
+        let count = self.autoEnglish.typed.count
+        if self.typoTouches.count > count {
+            self.typoTouches = Array(self.typoTouches.prefix(count))
+        }
+        if let touch {
+            self.typoLandscape = touch.landscape
+        }
+        while self.typoTouches.count < count {
+            let isLast = self.typoTouches.count == count - 1
+            self.typoTouches.append(isLast ? touch.map { HaniWordTouchPoint(dx: $0.dx, dy: $0.dy) } : nil)
+        }
+    }
+
+    /// 確定の前に呼ぶ。打ち間違いの候補を選んだなら、英字の判定に直した列を渡す。利用者の確定で入力を全部確定したなら、
+    /// 打鍵の触れた位置を「確定したがまだ消されていない打鍵」として控える (次の入力が始まったら利用者の打鍵への合わせに足す)
+    @MainActor func prepareCommitForTypo(candidate: Candidate, byUser: Bool, consumesAll: Bool) {
+        var keys = Array(self.autoEnglish.typed)
+        if let typo = self.typoChoice, candidate == typo.candidate, self.autoEnglish.typed == typo.typed {
+            self.autoEnglish.overrideTyped(typo.choice.alternative.typed)
+            keys = Array(typo.choice.alternative.typed)
+        }
+        guard byUser, consumesAll, self.autoEnglish.valid, Self.touchAdaptationEnabled, keys.count == self.typoTouches.count else {
+            self.pendingAdaptation = []
+            return
+        }
+        let landscape = self.typoLandscape
+        self.pendingAdaptation = zip(keys, self.typoTouches).compactMap { key, touch in
+            guard let touch, key.isASCII, key.isLetter else {
+                return nil
+            }
+            return (key: key, touch: touch, landscape: landscape)
+        }
+    }
+
+    @MainActor func resetTypoCandidate() {
+        self.typoTask?.cancel()
+        self.typoTask = nil
+        self.typoChoice = nil
+        self.typoCheckedTyped = nil
+        self.shownResults = []
+        Self.typoMarkedCandidates = []
+    }
+
+    /// 変換し直したあとに呼ぶ。打った列が替わっていれば、手が止まってから調べる
+    @MainActor func scheduleTypoCandidate() {
+        self.typoTask?.cancel()
+        self.typoTask = nil
+        let typed = self.autoEnglish.typed
+        if self.typoCheckedTyped != typed {
+            self.typoChoice = nil
+            Self.typoMarkedCandidates = []
+        } else if let typo = self.typoChoice {
+            self.mergeTypo(typo.candidate, update: false)
+            return
+        }
+        guard Self.typoCandidatesEnabled, !self.isSelected, !self.composingText.isEmpty, self.keyboardLanguage == .ja_JP, self.typoCheckedTyped != typed else {
+            return
+        }
+        let snapshot = self.composingText
+        self.typoTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.typoDelayNanoseconds)
+            guard let self, !Task.isCancelled, self.composingText == snapshot, !self.isSelected else {
+                return
+            }
+            self.applyTypoCandidate()
+        }
+    }
+
+    /// 次候補 (空白) を初めて押したとき、選ぶ前に調べる (手が止まる前に押したとき)
+    @MainActor func applyTypoCandidateNow() {
+        self.typoTask?.cancel()
+        self.typoTask = nil
+        self.applyTypoCandidate()
+    }
+
+    /// 打った列の 1 字を隣のキーに替えた列を最大 4 つ、辞書だけで変換して比べ、十分よい 1 つを候補欄の 2 番目に「直」の印つきで混ぜる
+    @MainActor func applyTypoCandidate() {
+        guard Self.typoCandidatesEnabled, !self.isSelected, self.keyboardLanguage == .ja_JP, HaniWordAutoEnglish.isEnabled,
+              self.autoEnglish.valid, !self.composingText.isEmpty, self.composingText.isAtEndIndex else {
+            return
+        }
+        let typed = self.autoEnglish.typed
+        guard typed.count >= 2, typed.count <= 32 else {
+            return
+        }
+        if self.typoCheckedTyped == typed {
+            if let typo = self.typoChoice {
+                self.mergeTypo(typo.candidate, update: true)
+            }
+            return
+        }
+        self.typoCheckedTyped = typed
+        self.typoChoice = nil
+        let bias = Self.touchAdaptationEnabled ? self.loadTouchAdaptation().bias(landscape: self.typoLandscape) : [:]
+        let model = HaniWordSpatialModel.standard(landscape: self.typoLandscape, bias: bias)
+        let touches = self.typoTouches.count == typed.count ? self.typoTouches : []
+        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model)
+        guard !alternatives.isEmpty else {
+            return
+        }
+        let options = self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false)
+        let started = Date()
+        // 調べる時間は 150ms まで (読みの近い替え方から順に調べ、過ぎたら残りはやめる)
+        let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: started.addingTimeInterval(0.15)) { keys in
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(keys.lowercased(), inputStyle: .roman2kana)
+            let results = self.kanaKanjiConverter.requestCandidates(composing, options: options).mainResults
+            return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+        // 変換器の格子を今の入力に戻す (頭の文節だけを確定するときに、変換器が今の入力の格子を使う)
+        _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: options)
+        debug("HaniWord typo: \(alternatives.count) alternatives in \(Int(Date().timeIntervalSince(started) * 1000)) ms, chose \(choice != nil)")
+        guard let choice else {
+            return
+        }
+        var candidate = choice.candidate
+        candidate.composingCount = .inputCount(self.composingText.input.count)
+        self.typoChoice = (typed: typed, choice: choice, candidate: candidate)
+        self.mergeTypo(candidate, update: true)
+    }
+
+    @MainActor func mergeTypo(_ candidate: Candidate, update: Bool) {
+        guard let merged = HaniWordTypo.merge(self.shownResults, typo: candidate) else {
+            return
+        }
+        Self.typoMarkedCandidates = [candidate]
+        self.shownResults = merged
+        if update, let updateResult {
+            updateResult { model in
+                model.setResults(merged)
+            }
+        }
+    }
+
+    @MainActor func loadTouchAdaptation() -> HaniWordTouchAdaptation {
+        if let store = self.touchAdaptationStore {
+            return store
+        }
+        let store = Self.touchAdaptationURL.map(HaniWordTouchAdaptation.load(from:)) ?? HaniWordTouchAdaptation()
+        self.touchAdaptationStore = store
+        return store
+    }
+
+    /// 確定したがまだ消されていない打鍵を、利用者の打鍵への合わせに足す
+    @MainActor func foldPendingAdaptation() {
+        defer { self.pendingAdaptation = [] }
+        guard Self.touchAdaptationEnabled else {
+            self.clearTouchAdaptationIfNeeded()
+            return
+        }
+        guard !self.pendingAdaptation.isEmpty else {
+            return
+        }
+        var store = self.loadTouchAdaptation()
+        for sample in self.pendingAdaptation {
+            store.add(key: sample.key, touch: sample.touch, landscape: sample.landscape)
+        }
+        self.touchAdaptationStore = store
+        self.touchAdaptationUnsaved += self.pendingAdaptation.count
+        self.saveTouchAdaptation(force: false)
+    }
+
+    /// 足した打鍵を置き場に書く (40 打鍵ごとと、キーボードを閉じたとき)
+    @MainActor func saveTouchAdaptation(force: Bool) {
+        guard Self.touchAdaptationEnabled else {
+            self.clearTouchAdaptationIfNeeded()
+            return
+        }
+        guard let store = self.touchAdaptationStore, let url = Self.touchAdaptationURL, self.touchAdaptationUnsaved > 0,
+              force || self.touchAdaptationUnsaved >= 40 else {
+            return
+        }
+        store.save(to: url)
+        self.touchAdaptationUnsaved = 0
+    }
+
+    /// 設定で「押した位置のくせを覚える」を切ったら、覚えた位置を消す
+    @MainActor func clearTouchAdaptationIfNeeded() {
+        self.touchAdaptationStore = HaniWordTouchAdaptation()
+        self.touchAdaptationUnsaved = 0
+        if let url = Self.touchAdaptationURL, FileManager.default.fileExists(atPath: url.path) {
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 }

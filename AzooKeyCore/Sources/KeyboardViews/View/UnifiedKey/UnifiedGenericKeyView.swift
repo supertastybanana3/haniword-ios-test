@@ -157,6 +157,8 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
 
     // Unified lifecycle state
     @State private var lifecycle = PressLifecycle()
+    /// HaniWord: 触れている位置とキーの枠 (隣のキーの打ち間違いの候補のため)
+    @State private var touchBox = NativePadTouchBox()
 
     private var longpressDuration: TimeInterval {
         switch self.model.longPressActions(variableStates: variableStates).duration {
@@ -681,6 +683,34 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         Design.usesNativePadMetrics(context: variableStates.layoutContext)
     }
 
+    /// HaniWord: iPad の純正の並びで、触れている位置を覚え、離したとき (字が入る前) に HaniWordTouchRecorder へ渡す。
+    /// iOS 27 の UIKit の道は、押せる面の中の位置からキーの中心からのずれを出す。古い道は窓の座標 (.global) とキーの枠 (.global) で比べる
+    private func recordingNativePadTouch(_ handlers: KeyPressHandlers) -> KeyPressHandlers {
+        guard usesNativePadMetrics else {
+            return handlers
+        }
+        let box = self.touchBox
+        let landscape = variableStates.layoutContext.orientation == .horizontal
+        let keySize = self.size
+        return KeyPressHandlers(
+            onChanged: { value in
+                box.location = value.location
+                box.fromKeyCenter = value.fromKeyCenter
+                handlers.onChanged(value)
+            },
+            onEnded: {
+                if let fromKeyCenter = box.fromKeyCenter {
+                    HaniWordTouchRecorder.record(fromKeyCenter: fromKeyCenter, keySize: keySize, landscape: landscape)
+                } else if let location = box.location {
+                    HaniWordTouchRecorder.record(location: location, keyFrame: box.frame, landscape: landscape)
+                }
+                box.location = nil
+                box.fromKeyCenter = nil
+                handlers.onEnded()
+            }
+        )
+    }
+
     /// 向きに合った、純正の並びの字の置き方の寸法
     private var nativePadLabelMetrics: NativePadKeyLabelMetrics {
         NativePadKeyLabelMetrics.forOrientation(variableStates.layoutContext.orientation)
@@ -796,10 +826,16 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         .modifier(KeyPressGestureModifier(
             hitSize: hitRect.size,
             hitOffset: CGSize(width: hitRect.midX - size.width / 2, height: hitRect.midY - size.height / 2),
-            flick: flickGesture,
+            // 触れた位置は、先に呼ばれる flick の側で覚える (字のキーの入力は flick の onEnded で起きる)
+            flick: self.recordingNativePadTouch(flickGesture),
             linear: qwertyGesture,
             onCancelled: cancelPress
         ))
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .global)
+        } action: { [touchBox] frame in
+            touchBox.frame = frame
+        }
         .opacity(variableStates.boolStates.isNativePadTrackpadActive ? 0.5 : 1)
         .overlay {
             self.labelView

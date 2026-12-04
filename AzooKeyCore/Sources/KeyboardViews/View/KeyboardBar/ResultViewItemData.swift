@@ -17,12 +17,16 @@ public enum ResultViewItemLabelStyle {
 public protocol ResultViewItemData {
     var label: ResultViewItemLabelStyle { get }
     var inputable: Bool {get}
+    /// HaniWord: 隣のキーの打ち間違いを直した候補か (候補欄に「直」の印を付ける)
+    var typoMark: Bool { get }
     #if DEBUG
     func getDebugInformation() -> String
     #endif
 }
 
 public extension ResultViewItemData {
+    var typoMark: Bool { false }
+
     var textualRepresentation: String? {
         switch label {
         case .text(let value):
