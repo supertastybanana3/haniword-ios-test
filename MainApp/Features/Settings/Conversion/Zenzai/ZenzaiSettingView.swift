@@ -39,6 +39,7 @@ struct ZenzaiSettingView: View {
             Section(header: Text("試し")) {
                 BoolSettingView(.haniwordModeKContext)
                 BoolSettingView(.haniwordModeKWideSearch)
+                BoolSettingView(.haniwordModeKEnglish)
             }
         }
         .onAppear {

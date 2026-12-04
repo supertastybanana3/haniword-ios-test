@@ -110,6 +110,17 @@ public extension KeyboardSettingKey where Self == HaniWordModeKWideSearchSetting
     static var haniwordModeKWideSearch: Self { .init() }
 }
 
+public struct HaniWordModeKEnglishSetting: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "切り替えた入力で大文字から英単語を読む"
+    public static let explanation: LocalizedStringKey = "日本語の配列の 1 段目の左のキーで切り替えた入力で、Shift で打った大文字から始まる英単語の終わりを英単語の表で決めて、英字のまま出します。表の 5 字以上の英単語は小文字でも英字の候補にします。オフにすると、大文字の字だけを英字のまま残す前の形になります。"
+    public static let defaultValue = true
+    public static let key: String = "haniword_k_english"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordModeKEnglishSetting {
+    static var haniwordModeKEnglish: Self { .init() }
+}
+
 public struct TypographyLetter: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "装飾英字変換"
     public static let explanation: LocalizedStringKey = "英字入力の際に\n「𝕥𝕪𝕡𝕠𝕘𝕣𝕒𝕡𝕙𝕪」のような装飾字体を候補に表示します。"

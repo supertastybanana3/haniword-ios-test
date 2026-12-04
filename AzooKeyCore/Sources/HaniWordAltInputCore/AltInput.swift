@@ -48,6 +48,8 @@ import KanaKanjiConverterModule
     var altDialects: [String] { get }
     /// 候補を広く探すか (設定の試し)
     var altWideSearch: Bool { get }
+    /// 大文字から英単語を読むか (設定の試し)
+    var altEnglishWords: Bool { get }
 }
 
 public extension AltInputHost {
@@ -56,6 +58,10 @@ public extension AltInputHost {
     }
 
     var altWideSearch: Bool {
+        false
+    }
+
+    var altEnglishWords: Bool {
         false
     }
 }

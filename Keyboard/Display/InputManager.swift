@@ -2094,4 +2094,9 @@ extension InputManager {
         @KeyboardSetting(.haniwordModeKWideSearch) var wide
         return wide
     }
+
+    var altEnglishWords: Bool {
+        @KeyboardSetting(.haniwordModeKEnglish) var english
+        return english
+    }
 }
