@@ -37,6 +37,62 @@ final class HaniWordShortReadingTests: XCTestCase {
         )
     }
 
+    private static func isSymbolOnly(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.allSatisfy { c in
+            switch c.properties.generalCategory {
+            case .otherSymbol, .mathSymbol, .modifierSymbol, .currencySymbol, .otherPunctuation, .dashPunctuation, .openPunctuation, .closePunctuation,
+                 .initialPunctuation, .finalPunctuation, .nonspacingMark, .enclosingMark, .format:
+                return true
+            default:
+                return c.properties.isEmojiPresentation || c.value == 0xFE0F
+            }
+        }
+    }
+
+    /// かな 2 字の読み全部 (清音・濁音・半濁音・小さい ゃゅょっ・ー) で、読みがそのまま合う 1 番目が記号になる数 (辞書だけ・AI あり)。
+    /// AI ありは、辞書だけの一覧に記号がある読みだけ変換する
+    func testSymbolFirstCount() throws {
+        let kana = Array("あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽゃゅょっー")
+        let dictionary = KanaKanjiConverter.withDefaultDictionary()
+        let plain = Self.options(zenz: nil)
+        var withSymbol: [String] = []
+        var dictFirst = 0
+        for a in kana {
+            for b in kana {
+                let reading = String([a, b])
+                var composing = ComposingText()
+                composing.insertAtCursorPosition(reading, inputStyle: .direct)
+                let results = dictionary.requestCandidates(composing, options: plain).mainResults
+                dictionary.stopComposition()
+                let target = HaniWordCandidates.katakana(reading)
+                let exact = results.filter { HaniWordCandidates.reading(of: $0) == target }
+                if exact.contains(where: { Self.isSymbolOnly($0.text) }) {
+                    withSymbol.append(reading)
+                }
+                if let first = exact.first, Self.isSymbolOnly(first.text) {
+                    dictFirst += 1
+                    print("HANIWORD_SHORT_SYM dict \(reading) \(first.text)")
+                }
+            }
+        }
+        var aiFirst = 0
+        if let zenz = Self.zenzWeight {
+            let converter = KanaKanjiConverter.withDefaultDictionary()
+            let options = Self.options(zenz: zenz)
+            for reading in withSymbol {
+                var composing = ComposingText()
+                composing.insertAtCursorPosition(reading, inputStyle: .direct)
+                let results = converter.requestCandidates(composing, options: options).mainResults
+                converter.stopComposition()
+                if let first = HaniWordCandidates.firstExactReading(results, reading: reading), Self.isSymbolOnly(first.text) {
+                    aiFirst += 1
+                    print("HANIWORD_SHORT_SYM ai \(reading) \(first.text)")
+                }
+            }
+        }
+        print("HANIWORD_SHORT_SYM_SUMMARY readings=\(kana.count * kana.count) with_symbol=\(withSymbol.count) dict_first=\(dictFirst) ai_first=\(aiFirst) ai=\(Self.zenzWeight != nil)")
+    }
+
     func testShortReadingsFirstCandidate() throws {
         let readings = ["まる", "まど", "ばつ", "かく", "さんかく", "しかく", "ほし", "こめ", "やじるし", "おんぷ"]
         for (label, zenz) in [("dict", nil as URL?), ("ai", Self.zenzWeight)] {
