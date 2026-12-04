@@ -2084,4 +2084,9 @@ extension InputManager {
     var altStoreDirectory: URL? {
         Self.touchAdaptationURL?.deletingLastPathComponent()
     }
+
+    var altDialects: [String] {
+        @KeyboardSetting(.haniwordDialects) var dialects
+        return dialects
+    }
 }

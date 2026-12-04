@@ -44,6 +44,14 @@ import KanaKanjiConverterModule
     var altWeightURL: URL { get }
     /// キーボードの中だけに置く物の置き場
     var altStoreDirectory: URL? { get }
+    /// 設定で選んだ方言の名前 (分野辞書の「方言の語尾」)
+    var altDialects: [String] { get }
+}
+
+public extension AltInputHost {
+    var altDialects: [String] {
+        []
+    }
 }
 
 /// 入力の道
