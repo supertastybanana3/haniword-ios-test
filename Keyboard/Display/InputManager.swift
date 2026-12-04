@@ -212,6 +212,10 @@ final class InputManager {
             return
         }
         self.appliedDomainIdentifiers = identifiers
+        // 本体の辞書の崩れた読みの語 (査/マルサ) を変換に出さない表 (Windows 版の reading_suppress.tsv)。表は変わらないので、同じ値なら変換器は何もしない
+        self.kanaKanjiConverter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
+        // 本体の辞書にある語の値の上書き (くつわ → 轡。Windows 版の value_adjustments.tsv の、読みの直しの行)
+        self.kanaKanjiConverter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides)
         self.kanaKanjiConverter.updateDomainDictionaries(
             directoryURL: HaniWordDomainDictionaries.directoryURL,
             identifiers: identifiers,

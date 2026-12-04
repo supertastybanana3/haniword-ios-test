@@ -12,7 +12,11 @@ If a file contains material from more than one source, each part keeps its own t
 2. HaniWord for Windows code (HaniWordEnglish/,
    AzooKeyCore/Sources/HaniWordLearning/FromWindows/,
    and the copied tests AzooKeyCore/Tests/HaniWordLearningTests/learn_guard_tests.swift
-   and learning_admission_tests.swift)
+   and learning_admission_tests.swift), and the reading fix tables copied from
+   HaniWord for Windows (AzooKeyCore/Sources/HaniWordDomains/main_reading_fixes.tsv,
+   AzooKeyCore/Sources/HaniWordDomains/Dictionaries/reading_suppress.tsv,
+   AzooKeyCore/Sources/HaniWordDomains/Dictionaries/value_adjustments.tsv and
+   the dictionary built from them, domain_core_reading_fixes.*)
    https://github.com/supertastybanana3/HaniWord
    Copyright (c) 2026 fkunn1326
    Copyright (c) 2026 supertastybanana3
@@ -64,7 +68,9 @@ If a file contains material from more than one source, each part keeps its own t
 日本語の要約（正しいのは上の英文）
 
 - azooKey のもとのコードは MIT License（LICENSE-azooKey）。
-- Windows 版の HaniWord から写したコード（HaniWordEnglish/、AzooKeyCore/Sources/HaniWordLearning/FromWindows/、写した試験）は MIT License（HaniWordEnglish/LICENSE）。
+- Windows 版の HaniWord から写したコード（HaniWordEnglish/、AzooKeyCore/Sources/HaniWordLearning/FromWindows/、写した試験）と、
+  写した読みの直しの表（AzooKeyCore/Sources/HaniWordDomains/main_reading_fixes.tsv・Dictionaries/reading_suppress.tsv・Dictionaries/value_adjustments.tsv と、
+  そこから作った domain_core_reading_fixes.*）は MIT License（HaniWordEnglish/LICENSE）。
 - 語の表・データは、それぞれの出どころのライセンス。
   分野辞書（AzooKeyCore/Sources/HaniWordDomains/Dictionaries/。Windows 版の HaniWord の分野辞書から作ったもの）は
   CC BY-SA 4.0 と材料ごとの条件（その置き場の LICENSE.txt、出典の記事の一覧は licenses/）。

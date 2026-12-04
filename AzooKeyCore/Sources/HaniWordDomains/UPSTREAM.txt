@@ -21,7 +21,12 @@ Dictionaries/ の中身
   domain_core_<名前>.*
       いつも読む追加辞書 (設定ではオフにできない。Windows 版の always.txt)。9 個・74,279 語・196,266 ノード、計 4.5MB (4,476,937 バイト)。
       活用形 (core_forms)・感動詞 (core_interjections)・読み間違いの本来の形 (core_misreadings)・名前 (core_names)・成句 (core_phrases)・
-      製品名 (core_products)・常用外の字の表記 (core_rare_kanji)・役割語 (core_roles)・抜けの語 (core_words)
+      製品名 (core_products)・常用外の字の表記 (core_rare_kanji)・役割語 (core_roles)・抜けの語 (core_words)。
+      ほかに、本体の辞書の読みの直しの 6 語 (core_reading_fixes。下)
+  domain_core_reading_fixes.*
+      いつも読む追加辞書のうち、本体の辞書に誤った読みだけで入っていた語の正しい読み 6 語 (承久の乱・旭日大綬章・新声社・州治・両備・刑部卿)。
+      下の main_reading_fixes.tsv の重みのある行のうち、正しい読みの語が iPad 版の本体の辞書に無いものから作った
+      (Windows 版では extra_dictionary.tsv に足している語。品詞・意味の番号と重みも同じ)
   domain_dialect_kansai.*   方言の言い方の辞書 (関西。154 語)。設定で選んだときだけ読む
   domain_slang_internet.*   くだけた言葉の辞書 (ネットスラング。106 語)。設定でオンにしたときだけ読む
   domains.txt・always.txt・dialects.txt・slang.txt
@@ -31,6 +36,24 @@ Dictionaries/ の中身
   LICENSE_dialect.txt 方言の辞書のライセンス (dialect_dictionaries/LICENSE.txt のまま。CC BY-SA 4.0)
   LICENSE_slang.txt   くだけた言葉の辞書のライセンス (slang_dictionaries/LICENSE.txt のまま。CC BY-SA 4.0)
   licenses/     分野辞書の出典の記事・ページの一覧 (domain_<名前>_wikipedia.txt・_wikibooks.txt。build_domain.py --licenses の書き出し)
+  reading_suppress.tsv
+                変換に出さない「語と読みの組」(表記<TAB>読み[<TAB>head])。本体の辞書に崩れた読みで入っている語 (査/マルサ・築ける/キヅケル・決して/ケシテ)。
+                変換器がその語を変換の道から外し、候補の一覧では後ろに回す (head の組は先頭か助詞の直後のときだけ)
+  value_adjustments.tsv
+                本体の辞書にある語の値 (重み) の上書き (読み<TAB>表記<TAB>値。Windows 版の value_adjustments.tsv と同じ形)。
+                入れたのは読みの直しの 轡/くつわ (-14.5) の行だけ (Windows 版のほかの行 ふち → 縁・はし → 端 は入れていない)
+
+読みと表記が合わない本体の辞書の語の直し (本体の辞書のファイルそのものは替えない)
+  出どころ: HaniWord for Windows の作業の commit ad40bfb (fa41fbb の次)・87bbca5 (19 行を足した)・91e84db (焼く/タク を足し、轡 を値の上書きに) の
+  main_reading_fixes.tsv・reading_suppress.tsv・value_adjustments.tsv。
+  main_reading_fixes.tsv (この置き場の 1 つ上に写した。列: 表記・今の読み・直した読み・品詞番号・意味番号・重み・わけ。56 行) の今の読みの組は、
+  すべて reading_suppress.tsv に入っている。reading_suppress.tsv は Windows 版のまま (ほかに 0.1.1 からある 26 行を含む 82 行。うち 13 行が head)。
+  重みのある 8 行は、表の説明の行の決まりで当てた (正しい読みの語が本体の辞書に無ければ足し、あって値が低ければその重みにする)。
+  iPad 版の本体の辞書 (4d41852) で決め直した: 足す 6 語は domain_core_reading_fixes として書き出し (extra_dictionaries/core_reading_fixes.tsv を作って
+  build_domain.py の --always に足した)、轡/クツワ は本体の辞書にあって値 -15.11 なので value_adjustments.tsv で -14.5 に、
+  雀魂/ジャンタマ は iPad 版の本体の辞書にもとから値 -12.47 (表の重み -12.632 より高い) で入っているので何もしない
+  (Windows 版の本体の辞書 b05798b には無く、Windows 版では足している)。
+  3 つの表と domain_core_reading_fixes.* は、HaniWord for Windows の写しとして MIT License。
 
 読み込み (キーボードが変換器に渡す。Windows 版の変換サーバーの setup_domain_dictionaries と同じ並びと印)
   並び: いつも読む追加辞書 + オンの分野 + 選んだ方言 + オンのくだけた言葉

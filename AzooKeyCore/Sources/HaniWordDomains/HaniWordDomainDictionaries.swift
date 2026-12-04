@@ -90,6 +90,61 @@ public enum HaniWordDomainDictionaries {
         Set(always.filter { $0 == "core_misreadings" }.map { "domain_" + $0 })
     }
 
+    /// 変換に出さない「語と読みの組」(Dictionaries/reading_suppress.tsv。Windows 版の reading_suppress.tsv の写し)。
+    /// 本体の辞書に、本来とは違う崩れた読みで入っている語 (査/マルサ・楊/パク・決して/ケシテ)。変換器の updateSuppressedReadings に渡す
+    public static let suppressedReadings: [String: Bool] = {
+        guard let url = directoryURL?.appendingPathComponent("reading_suppress.tsv", isDirectory: false),
+              let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
+              size.intValue <= 1 << 20,
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return [:]
+        }
+        return parseSuppressedReadings(text)
+    }()
+
+    /// reading_suppress.tsv の中身を読む (1 行 = 表記<TAB>読み (カタカナ)[<TAB>head]。# で始まる行は説明)。
+    /// "表記<TAB>読み" → 先頭か助詞の直後のときだけ避けるか (3 列目が head。熟語の中でだけ濁る読み 表紙/ビョウシ)。Windows 版の readingSuppress と同じ
+    public static func parseSuppressedReadings(_ text: String) -> [String: Bool] {
+        var table: [String: Bool] = [:]
+        for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
+            let parts = line.split(separator: "\t").map(String.init)
+            if parts.count >= 2 {
+                table[parts[0] + "\t" + parts[1]] = parts.count >= 3 && parts[2] == "head"
+            }
+        }
+        return table
+    }
+
+    /// 本体の辞書にある語の値 (重み) の上書き (Dictionaries/value_adjustments.tsv。Windows 版の value_adjustments.tsv と同じ形)。
+    /// "読み (カタカナ)<TAB>表記" → 値。変換器の updateValueOverrides に渡す
+    public static let valueOverrides: [String: Double] = {
+        guard let url = directoryURL?.appendingPathComponent("value_adjustments.tsv", isDirectory: false),
+              let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber,
+              size.intValue <= 1 << 20,
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return [:]
+        }
+        return parseValueOverrides(text)
+    }()
+
+    /// value_adjustments.tsv の中身を読む (1 行 = 読み (ひらがなかカタカナ)<TAB>表記<TAB>値。# で始まる行は説明)。
+    /// 値は有限で -60〜0 のときだけ (Windows 版の setup_domain_dictionaries の読み方と同じ)
+    public static func parseValueOverrides(_ text: String) -> [String: Double] {
+        var table: [String: Double] = [:]
+        for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
+            let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            guard parts.count >= 3, !parts[0].isEmpty, !parts[1].isEmpty, parts[0].count <= 64, parts[1].count <= 64,
+                  let value = Double(parts[2].trimmingCharacters(in: .whitespaces)), value.isFinite, (-60 ... 0).contains(value) else {
+                continue
+            }
+            let katakana = String(String.UnicodeScalarView(parts[0].unicodeScalars.map {
+                (0x3041 ... 0x3096).contains($0.value) ? Unicode.Scalar($0.value + 0x60)! : $0
+            }))
+            table[katakana + "\t" + parts[1]] = value
+        }
+        return table
+    }
+
     /// 常用外の字の表記 (嗾ける・揶揄う) を入れた追加辞書。変換器が引いた語に isRareSpelling の印を付ける (Windows 版の rareSpellingIdentifiers と同じ)
     public static func rareSpellingIdentifiers(always: [String] = HaniWordDomainDictionaries.alwaysNames) -> Set<String> {
         Set(always.filter { $0 == "core_rare_kanji" }.map { "domain_" + $0 })

@@ -29,7 +29,9 @@ final class HaniWordDomainsTests: XCTestCase {
         ("religion", "だいじっきょう", "大集経"),
     ]
 
-    static let expectedAlways = ["core_forms", "core_interjections", "core_misreadings", "core_names", "core_phrases", "core_products", "core_rare_kanji", "core_roles", "core_words"]
+    static let expectedAlways = [
+        "core_forms", "core_interjections", "core_misreadings", "core_names", "core_phrases", "core_products", "core_rare_kanji", "core_reading_fixes", "core_roles", "core_words",
+    ]
 
     /// いつも読む追加辞書の語 (感動詞・製品名・役割語の表は、かなやカタカナのままで本体の辞書だけでも出る語ばかりなので、例は置かない)
     static let alwaysSamples: [(dictionary: String, reading: String, word: String)] = [
@@ -93,6 +95,15 @@ final class HaniWordDomainsTests: XCTestCase {
         return result.mainResults + result.firstClauseResults
     }
 
+    /// 候補の一覧の本体 (mainResults) だけ
+    private func mainResults(_ converter: KanaKanjiConverter, _ reading: String, memory: URL) -> [Candidate] {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(reading, inputStyle: .direct)
+        let result = converter.requestCandidates(composing, options: options(memory: memory))
+        converter.stopComposition()
+        return result.mainResults
+    }
+
     private func appears(_ converter: KanaKanjiConverter, _ reading: String, _ word: String, memory: URL) -> Bool {
         self.candidates(converter, reading, memory: memory).contains { $0.text == word }
     }
@@ -126,7 +137,7 @@ final class HaniWordDomainsTests: XCTestCase {
                 XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("\(identifier)\(suffix)").path), "\(identifier)\(suffix)")
             }
         }
-        for license in ["LICENSE_extra.txt", "LICENSE_dialect.txt", "LICENSE_slang.txt"] {
+        for license in ["LICENSE_extra.txt", "LICENSE_dialect.txt", "LICENSE_slang.txt", "reading_suppress.tsv", "value_adjustments.tsv"] {
             XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent(license).path), license)
         }
     }
@@ -159,6 +170,11 @@ final class HaniWordDomainsTests: XCTestCase {
         XCTAssertEqual(HaniWordDomainDictionaries.readingCorrectionIdentifiers(always: always), ["domain_core_misreadings"])
         XCTAssertEqual(HaniWordDomainDictionaries.rareSpellingIdentifiers(always: always), [])
         XCTAssertEqual(HaniWordDomainDictionaries.rareSpellingIdentifiers(always: Self.expectedAlways), ["domain_core_rare_kanji"])
+        // 値の上書きの表の読み方 (ひらがなの読みはカタカナに、範囲の外・数でない値は外す)
+        XCTAssertEqual(
+            HaniWordDomainDictionaries.parseValueOverrides("# 説明\nくつわ\t轡\t-14.5\nカタ\t型\t-3\nたか\t高\t5\nやす\t安\tx\n"),
+            ["クツワ\t轡": -14.5, "カタ\t型": -3]
+        )
     }
 
     /// いつも読む追加辞書の語は、設定によらず (分野を全部オフにしても) 候補に出る。
@@ -185,6 +201,77 @@ final class HaniWordDomainsTests: XCTestCase {
         let plain = try XCTUnwrap(metadata("ちりれんげ", "散蓮華"))
         XCTAssertFalse(plain.contains(.isReadingCorrection))
         XCTAssertFalse(plain.contains(.isRareSpelling))
+    }
+
+    /// 本体の辞書の、読みと表記が合わない語 (main_reading_fixes.tsv の今の読みの組。Windows 版の reading_suppress.tsv にも入っている) は、
+    /// その読みで打っても 1 番に出ない (候補の一覧では、その組を含まない候補の後ろ)。正しい読みの語は、いつも読む追加辞書 (本体の辞書に無い 6 語) か
+    /// 本体の辞書 (値を上書きした 轡、もとから値の高い 雀魂) から出る
+    func testMisreadMainDictionaryWordsAreNotFirst() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordSuppress")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let table = HaniWordDomainDictionaries.suppressedReadings
+        XCTAssertGreaterThanOrEqual(table.count, 82)
+        // 表の元 (main_reading_fixes.tsv。辞書の置き場の 1 つ上。Linux の試験でだけ読める)
+        let fixesURL = dir.deletingLastPathComponent().appendingPathComponent("main_reading_fixes.tsv")
+        var fixes: [(word: String, ruby: String, fixed: String, weighted: Bool)] = []
+        if let text = try? String(contentsOf: fixesURL, encoding: .utf8) {
+            for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
+                let c = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+                if c.count >= 6 {
+                    fixes.append((c[0], c[1], c[2], !c[3].isEmpty))
+                }
+            }
+            XCTAssertEqual(fixes.count, 56)
+            XCTAssertEqual(fixes.filter(\.weighted).count, 8)
+            for fix in fixes {
+                XCTAssertEqual(table[fix.word + "\t" + fix.ruby], false, "reading_suppress.tsv に無い: \(fix.word)/\(fix.ruby)")
+            }
+        }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        func hiragana(_ katakana: String) -> String {
+            String(String.UnicodeScalarView(katakana.unicodeScalars.map { (0x30A1 ... 0x30F6).contains($0.value) ? Unicode.Scalar($0.value - 0x60)! : $0 }))
+        }
+        let named = [("まるさ", "査"), ("ぱく", "楊"), ("ほうせんか", "鳳仙"), ("きづける", "築ける")]
+        for (reading, _) in named + [("くつわ", "轡")] {
+            print("HANIWORD_SUPPRESS before \(reading): first=\(self.candidates(converter, reading, memory: memory).first?.text ?? "-")")
+        }
+        self.apply(converter, directory: dir)
+        converter.updateSuppressedReadings(table)
+        // 本体の辞書にあって値が低い正しい読みの語は、値を上書きする (くつわ → 轡。Windows 版の value_adjustments.tsv)
+        XCTAssertEqual(HaniWordDomainDictionaries.valueOverrides["クツワ\t轡"], -14.5)
+        converter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides)
+        let kutsuwa = self.mainResults(converter, "くつわ", memory: memory)
+        print("HANIWORD_SUPPRESS after くつわ: first=\(kutsuwa.first?.text ?? "-")")
+        XCTAssertEqual(kutsuwa.first?.text, "轡", "くつわ の 1 番")
+        for (reading, word) in named {
+            let list = self.mainResults(converter, reading, memory: memory)
+            XCTAssertNotEqual(list.first?.text, word, "\(reading) の 1 番が \(word)")
+            // 表の組を含む候補は、含まない候補の後ろにだけある。同じ字の候補が正しい読みで一覧にあるとき (鳳仙/ホウセン の 鳳仙) は、
+            // 一覧は字で重なりを除くので、表の組の 鳳仙/ホウセンカ は一覧に出ない
+            let index = list.firstIndex { DicdataStore.hasSuppressedReading($0.data, table: table) }
+            if let index {
+                XCTAssertTrue(list[index...].allSatisfy { DicdataStore.hasSuppressedReading($0.data, table: table) }, "\(word) が後ろに回っていない")
+            }
+            print("HANIWORD_SUPPRESS after \(reading): first=\(list.first?.text ?? "-") first_suppressed=\(index.map { "\($0) \(list[$0].text)" } ?? "none")/\(list.count)")
+        }
+        // きづける で 気付ける が出る (築ける/キヅケル が 気付ける より前に出ていた)
+        let kizukeru = self.mainResults(converter, "きづける", memory: memory)
+        XCTAssertTrue(kizukeru.contains { $0.text == "気付ける" }, "きづける で 気付ける が出ない")
+        XCTAssertNotEqual(kizukeru.first?.text, "築ける")
+        print("HANIWORD_SUPPRESS kizukeru first=\(kizukeru.first?.text ?? "-") position_of_気付ける=\(kizukeru.firstIndex { $0.text == "気付ける" }.map(String.init) ?? "none")")
+        // 表のどの組も、その読みで打ったときの 1 番に入らない
+        for fix in fixes {
+            let first = self.mainResults(converter, hiragana(fix.ruby), memory: memory).first
+            XCTAssertFalse(first.map { DicdataStore.hasSuppressedReading($0.data, table: table) } ?? false, "\(fix.word)/\(fix.ruby) が 1 番の候補に入る: \(first?.text ?? "")")
+        }
+        // 正しい読みで足した 5 語
+        for fix in fixes where fix.weighted {
+            XCTAssertTrue(self.appears(converter, hiragana(fix.fixed), fix.word, memory: memory), "\(fix.word)/\(fix.fixed) が出ない")
+        }
+        for (reading, word) in [("じょうきゅうのらん", "承久の乱"), ("しゅうじ", "州治"), ("じゃんたま", "雀魂"), ("ぎょうぶきょう", "刑部卿")] {
+            XCTAssertTrue(self.appears(converter, reading, word, memory: memory), word)
+        }
     }
 
     /// 方言 (関西) とネットスラングの辞書は、設定で選んだときだけ引く (初期値はどちらも使わない。Windows 版と同じ)。替えたらすぐ効く

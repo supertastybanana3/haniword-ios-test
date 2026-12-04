@@ -454,6 +454,32 @@ public final class KanaKanjiConverter {
         ) else {
             return
         }
+        self.dropLatticesKeepingLearningContext()
+    }
+
+    /// HaniWord (iPad): 変換に出さない「語と読みの組」を置く (Windows 版の reading_suppress.tsv)。
+    /// - Parameter table: "表記<TAB>読み (カタカナ)" → 先頭か助詞の直後のときだけ避けるか (Windows 版の 3 列目の head)。
+    /// 当て方は Windows 版と同じ: 変換には出さず (head でない組は格子の道から外し、候補に入っていれば後ろへ)、候補の一覧からは消さずに最後へ回す。
+    /// 替わったときだけ、作りかけの格子と変換の覚えを捨てる。同じ値で何度呼んでもよい
+    public func updateSuppressedReadings(_ table: [String: Bool]) {
+        guard self.dicdataStoreState.updateSuppressedReadings(table) else {
+            return
+        }
+        self.dropLatticesKeepingLearningContext()
+    }
+
+    /// HaniWord (iPad): 辞書にある語の値 (重み) を上書きする (Windows 版の value_adjustments.tsv・DicdataStore.valueOverrides)。
+    /// - Parameter table: "読み (カタカナ)<TAB>表記" → 値。学習の語には効かせない。
+    /// 替わったときだけ、作りかけの格子と変換の覚えを捨てる。同じ値で何度呼んでもよい
+    public func updateValueOverrides(_ table: [String: Double]) {
+        guard self.dicdataStoreState.updateValueOverrides(table.mapValues { PValue($0) }) else {
+            return
+        }
+        self.dropLatticesKeepingLearningContext()
+    }
+
+    /// HaniWord (iPad): 辞書の選びが替わったので、全部のセッションの作りかけの格子と変換の覚えを捨てる (確定の続きの学習は残す)
+    private func dropLatticesKeepingLearningContext() {
         for (sessionID, session) in self.sessions {
             var fresh = ConversionSessionState()
             fresh.completedData = session.completedData
@@ -461,6 +487,26 @@ public final class KanaKanjiConverter {
             self.sessions[sessionID] = fresh
         }
         self.zenzaiMemoizationCache = .init()
+    }
+
+    /// HaniWord (iPad): 変換に出さない語と読みの組を含む候補を、含まない候補の後ろへ回す (並びはそのまま。消さない)
+    private func demotingSuppressedReadings(_ result: ConversionResult) -> ConversionResult {
+        let table = self.dicdataStoreState.suppressedReadings
+        guard !table.isEmpty else {
+            return result
+        }
+        func demoted(_ candidates: [Candidate]) -> [Candidate] {
+            let suppressed = candidates.map { DicdataStore.hasSuppressedReading($0.data, table: table) }
+            guard suppressed.contains(true) else {
+                return candidates
+            }
+            return zip(candidates, suppressed).filter { !$0.1 }.map { $0.0 } + zip(candidates, suppressed).filter { $0.1 }.map { $0.0 }
+        }
+        var result = result
+        result.mainResults = demoted(result.mainResults)
+        result.firstClauseResults = demoted(result.firstClauseResults)
+        result.predictionResults = demoted(result.predictionResults)
+        return result
     }
 
     /// HaniWord (iPad): いま引いている分野辞書の名前 (updateDomainDictionaries で置いたもののうち、名前として使えるもの)
@@ -1384,7 +1430,8 @@ public final class KanaKanjiConverter {
         guard let result = self.convertToLattice(inputData, N_best: options.N_best, zenzaiMode: options.zenzaiMode, needTypoCorrection: needTypoCorrection) else {
             return ConversionResult(mainResults: [], predictionResults: [], englishPredictionResults: [], firstClauseResults: [])
         }
-        return self.processResult(inputData: inputData, result: result, options: options)
+        // HaniWord (iPad): 変換に出さない語と読みの組を含む候補は後ろへ (Windows 版の reading_suppress.tsv)
+        return self.demotingSuppressedReadings(self.processResult(inputData: inputData, result: result, options: options))
     }
 
     private func isClassicTypoCorrectionEnabled(_ options: ConvertRequestOptions) -> Bool {

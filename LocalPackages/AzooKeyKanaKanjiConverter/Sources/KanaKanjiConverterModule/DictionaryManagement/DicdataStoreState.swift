@@ -47,6 +47,36 @@ package final class DicdataStoreState {
     /// 読んだ分野辞書の .loudstxt3 (写像) を分野・番号ごとに。読めなかったものは nil で覚える。
     /// 持たずに引くたびにファイルを開くと、1 キーごとの待ちが延びた (Windows 版 2026-10-22 の測り)
     private var domainLoudstxtCache: [String: [Int: Data?]] = [:]
+    /// HaniWord (iPad): 変換に出さない「語と読みの組」("表記<TAB>読み (カタカナ)" → 先頭か助詞の直後のときだけ避けるか)。
+    /// Windows 版の reading_suppress.tsv (本来とは違う、崩れた読みで辞書に入っている語。査/マルサ・決して/ケシテ)。KanaKanjiConverter.updateSuppressedReadings で置く
+    private(set) var suppressedReadings: [String: Bool] = [:]
+
+    /// 変換に出さない語と読みの組を替える。替わったら真を返す (呼んだ側は、作りかけの格子を捨てる)
+    @discardableResult
+    func updateSuppressedReadings(_ table: [String: Bool]) -> Bool {
+        guard table != self.suppressedReadings else {
+            return false
+        }
+        self.suppressedReadings = table
+        self.staticConversionCacheEligibility = nil
+        return true
+    }
+
+    /// HaniWord (iPad): 辞書にある語の値 (重み) の上書き ("読み (カタカナ)<TAB>表記" → 値)。Windows 版の DicdataStore.valueOverrides (value_adjustments.tsv)。
+    /// 学習の語には効かせない。KanaKanjiConverter.updateValueOverrides で置く
+    private(set) var valueOverrides: [String: PValue] = [:]
+
+    /// 語の値の上書きを替える。替わったら真を返す (呼んだ側は、作りかけの格子を捨てる)
+    @discardableResult
+    func updateValueOverrides(_ table: [String: PValue]) -> Bool {
+        guard table != self.valueOverrides else {
+            return false
+        }
+        self.valueOverrides = table
+        self.staticConversionCacheEligibility = nil
+        return true
+    }
+
     /// 分野辞書の 1 ファイルの大きさの上限 (配っている 11 分野では最大 60KB ほど)
     static let domainFileMaxBytes = 8 << 20
 
@@ -205,7 +235,9 @@ package final class DicdataStoreState {
         guard self.learningMemoryManager.config.learningType == .nothing,
               self.dynamicUserDictionary.isEmpty,
               self.dynamicUserShortcuts.isEmpty,
-              self.domainIdentifiers.isEmpty else {
+              self.domainIdentifiers.isEmpty,
+              self.suppressedReadings.isEmpty,
+              self.valueOverrides.isEmpty else {
             self.staticConversionCacheEligibility = false
             return false
         }

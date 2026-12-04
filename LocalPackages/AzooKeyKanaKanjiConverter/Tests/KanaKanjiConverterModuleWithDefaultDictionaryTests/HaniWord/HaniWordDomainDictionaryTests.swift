@@ -189,6 +189,70 @@ final class HaniWordDomainDictionaryTests: XCTestCase {
         XCTAssertTrue(learned.allSatisfy { $0.metadata.contains(.isReadingCorrection) })
     }
 
+    /// 変換に出さない語と読みの組 (Windows 版の reading_suppress.tsv) に入れた語は、1 番に出ず、候補の一覧からは消えずに後ろへ回る。
+    /// 表を空に戻せば、また 1 番に出る (替えたら作りかけの格子を捨てて引き直す)
+    func testSuppressedReadingIsNeverFirstButStaysInTheList() throws {
+        let dir = try self.temporaryDirectory("HaniWordSuppress")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try self.writeDomainDictionary(to: dir)
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        converter.updateDomainDictionaries(directoryURL: dir, identifiers: [Self.identifier])
+        func results() -> [Candidate] {
+            let result = converter.requestCandidates(composing(Self.reading), options: options(memory: dir))
+            converter.stopComposition()
+            return result.mainResults
+        }
+        XCTAssertEqual(results().first?.text, Self.word, "表が無ければ 1 番 (値 -6)")
+
+        let table = [Self.word + "\t" + Self.katakana: false]
+        converter.updateSuppressedReadings(table)
+        let suppressed = results()
+        XCTAssertNotEqual(suppressed.first?.text, Self.word)
+        XCTAssertFalse(suppressed.first.map { DicdataStore.hasSuppressedReading($0.data, table: table) } ?? true)
+        let index = try XCTUnwrap(suppressed.firstIndex { $0.text == Self.word }, "候補の一覧からは消さない")
+        XCTAssertTrue(suppressed[index...].allSatisfy { DicdataStore.hasSuppressedReading($0.data, table: table) }, "後ろに回す")
+
+        // head の組も、先頭なら避ける
+        converter.updateSuppressedReadings([Self.word + "\t" + Self.katakana: true])
+        XCTAssertNotEqual(results().first?.text, Self.word)
+
+        converter.updateSuppressedReadings([:])
+        XCTAssertEqual(results().first?.text, Self.word)
+    }
+
+    /// 辞書にある語の値を上書きできる (Windows 版の value_adjustments.tsv)。表を空に戻せばもとの値
+    func testValueOverrides() throws {
+        let dir = try self.temporaryDirectory("HaniWordValueOverride")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try self.writeDomainDictionary(to: dir)
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        converter.updateDomainDictionaries(directoryURL: dir, identifiers: [Self.identifier])
+        func value() -> PValue? {
+            let result = converter.requestCandidates(composing(Self.reading), options: options(memory: dir))
+            converter.stopComposition()
+            return result.mainResults.first { $0.text == Self.word && $0.data.count == 1 }?.data[0].value()
+        }
+        XCTAssertEqual(value(), -6)
+        converter.updateValueOverrides([Self.katakana + "\t" + Self.word: -9])
+        XCTAssertEqual(value(), -9)
+        converter.updateValueOverrides([:])
+        XCTAssertEqual(value(), -6)
+    }
+
+    /// head の組 (熟語の中でだけ濁る読み) は、先頭か助詞の直後のときだけ避ける (Windows 版の isSuppressedReading と同じ)
+    func testHeadOnlySuppressedReading() {
+        let target = DicdataElement(word: "表紙", ruby: "ビョウシ", cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: -10)
+        let noun = DicdataElement(word: "紙", ruby: "カミ", cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: -10)
+        let particle = DicdataElement(word: "の", ruby: "ノ", lcid: 200, rcid: 200, mid: MIDData.一般.mid, value: -5)
+        let head = ["表紙\tビョウシ": true]
+        XCTAssertTrue(DicdataStore.hasSuppressedReading([target], table: head))
+        XCTAssertTrue(DicdataStore.hasSuppressedReading([noun, particle, target], table: head))
+        XCTAssertFalse(DicdataStore.hasSuppressedReading([noun, target], table: head))
+        XCTAssertTrue(DicdataStore.hasSuppressedReading([noun, target], table: ["表紙\tビョウシ": false]))
+        XCTAssertFalse(DicdataStore.hasSuppressedReading([noun, target], table: [:]))
+        XCTAssertFalse(DicdataStore.hasSuppressedReading([target], table: ["表紙\tヒョウシ": false]), "読みが違えば当たらない")
+    }
+
     /// 分野辞書の語は予測の候補にも出る (読みの頭を打ったとき)
     func testDomainWordsArePredicted() throws {
         let dir = try self.temporaryDirectory("HaniWordDomainPrediction")

@@ -6,5 +6,6 @@ core_names
 core_phrases
 core_products
 core_rare_kanji
+core_reading_fixes
 core_roles
 core_words

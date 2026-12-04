@@ -475,6 +475,7 @@ public final class DicdataStore {
                     $0.metadata.insert(.isRareSpelling)
                 }
             }
+            self.applyValueOverrides(&data, state: state)
             return data
         }
         if identifier == "user", let userDictionaryURL = state.userDictionaryURL {
@@ -533,7 +534,20 @@ public final class DicdataStore {
                 dictionaryURL: self.dictionaryURL
             ))
         }
+        self.applyValueOverrides(&data, state: state)
         return data
+    }
+
+    /// HaniWord (iPad): 辞書にある語の値を上書きする (Windows 版の getDicdataFromLoudstxt3 の valueOverrides と同じ。学習の語には効かせない)
+    private func applyValueOverrides(_ data: inout [DicdataElement], state: DicdataStoreState) {
+        guard !state.valueOverrides.isEmpty else {
+            return
+        }
+        for i in data.indices where !data[i].metadata.contains(.isLearned) {
+            if let value = state.valueOverrides[data[i].ruby + "\t" + data[i].word] {
+                data[i].baseValue = value
+            }
+        }
     }
 
     /// 辞書データを取得する
@@ -680,6 +694,12 @@ public final class DicdataStore {
         }
         self.markNewLearnedWords(&pendingElements, state: state)
         self.markLearnedReadingCorrections(&pendingElements, state: state)
+        // HaniWord (iPad): 変換に出さない語と読みの組 (head でないもの) は、値を大きく下げて変換の道から外す (格子には残すので、候補の一覧の後ろには出る)
+        if !state.suppressedReadings.isEmpty {
+            for i in pendingElements.indices where state.suppressedReadings[pendingElements[i].element.word + "\t" + pendingElements[i].element.ruby] == false {
+                pendingElements[i].element = pendingElements[i].element.adjustedData(Self.suppressedReadingAdjust)
+            }
+        }
         latticeNodes.reserveCapacity(pendingElements.count)
         for (element, endIndex) in pendingElements {
             makeNode(element, endIndex: endIndex)
@@ -732,6 +752,24 @@ public final class DicdataStore {
             && (Self.markComposedLearnedWords || !self.isComposedOfDictionaryWords(ruby: dicdata[i].element.ruby, word: dicdata[i].element.word, state: state)) {
             dicdata[i].element.metadata.insert(.isFromUserDictionary)
         }
+    }
+
+    // MARK: HaniWord (iPad): 変換に出さない語と読みの組 (Windows 版の reading_suppress.tsv)
+
+    /// 変換に出さない語と読みの組 (head でないもの) の値に足す量。shouldBeRemoved で変換の道から外れる (どの語も -17 より下になる)
+    static let suppressedReadingAdjust: PValue = -20
+
+    /// data[i] が変換に出さない語と読みの組か (Windows 版の isSuppressedReading と同じ。head の組は、先頭か助詞の直後のときだけ)
+    public static func isSuppressedReading(_ data: [DicdataElement], at i: Int, table: [String: Bool]) -> Bool {
+        guard !table.isEmpty, data.indices.contains(i), let headOnly = table[data[i].word + "\t" + data[i].ruby] else {
+            return false
+        }
+        return !headOnly || i == 0 || CIDData.isJoshi(cid: data[i - 1].rcid)
+    }
+
+    /// data のどこかに変換に出さない語と読みの組があるか (Windows 版の hasSuppressedReading と同じ)
+    public static func hasSuppressedReading(_ data: [DicdataElement], table: [String: Bool]) -> Bool {
+        data.indices.contains { isSuppressedReading(data, at: $0, table: table) }
     }
 
     /// azooKey-Windows (2026-10-31): 学習した語が読み間違いの本来の形 (isReadingCorrection の辞書の語と同じ読み・表記) なら、学習の語にも同じ印を付ける。
