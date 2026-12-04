@@ -28,6 +28,14 @@ open class UserActionManager: @unchecked Sendable {
     @MainActor open func dismissReportDetail(variableStates: VariableStates) {}
     @MainActor open func notifySomethingWillChange(left: String, center: String, right: String) {}
     @MainActor open func notifySomethingDidChange(a_left: String, a_center: String, a_right: String, variableStates: VariableStates) {}
+    /// HaniWord: 空白キーの長押しのトラックパッドに入った
+    @MainActor open func trackpadDidBegin(variableStates: VariableStates) {}
+    /// HaniWord: トラックパッドの指の動き (字の数・行の数、右と下が正)。既定は左右だけ
+    @MainActor open func moveCursorByTrackpad(columns: Int, lines: Int, variableStates: VariableStates) {
+        if columns != 0 {
+            self.registerActions([.moveCursor(columns)], variableStates: variableStates)
+        }
+    }
 
     @MainActor open func makeChangeKeyboardButtonView<Extension: ApplicationSpecificKeyboardViewExtension>() -> ChangeKeyboardButtonView<Extension> {
         ChangeKeyboardButtonView(selector: nil, size: Design.fonts.iconFontSize(keyViewFontSizePreference: Extension.SettingProvider.keyViewFontSize))

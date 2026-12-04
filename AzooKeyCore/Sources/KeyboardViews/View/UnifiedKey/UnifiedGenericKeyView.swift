@@ -103,8 +103,10 @@ private struct PressLifecycle: Sendable {
         case allFlickSuggest
     }
     var lockedOutcome: Outcome?
-    // iPad の純正の、空白キーの長押しのトラックパッド: カーソルを最後に動かした指の x
-    var trackpadAnchorX: CGFloat?
+    // iPad の純正の、空白キーの長押しのトラックパッド: 指の動き → カーソルの動き (HaniWordTrackpad)
+    var trackpad = HaniWordTrackpad()
+    // 押している指の今の位置 (トラックパッドに入ったときの起点)
+    var lastLocation: CGPoint?
 
     mutating func reset(cancelTasks: Bool = true, preserveDoublePress: Bool = false) {
         if cancelTasks {
@@ -121,7 +123,7 @@ private struct PressLifecycle: Sendable {
         mode = .none
         flickStartLocation = nil
         lockedOutcome = nil
-        trackpadAnchorX = nil
+        lastLocation = nil
 
         if !preserveDoublePress {
             doublePress.reset()
@@ -489,6 +491,7 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                 case .idle:
                     self.resetStaleTrackpadState()
                     self.lifecycle.lockedOutcome = nil
+                    self.lifecycle.lastLocation = value.location
                     self.model.feedback(variableStates: variableStates)
                     // 単押しバブル（ジェスチャ非依存）
                     if self.model.showsTapBubble(variableStates: variableStates), !usesNativePadMetrics {
@@ -520,9 +523,11 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                         })
                         return
                     }
-                    let task = Task { [longpressDuration] in
+                    // HaniWord: トラックパッドになるキー (iPad の空白キー) は、純正の実測に合わせて 0.45 秒で入る
+                    let waitDuration = self.model.usesTrackpad(variableStates: variableStates) ? HaniWordTrackpad.activationDelay : longpressDuration
+                    let task = Task { [waitDuration] in
                         do {
-                            try await Task.sleep(nanoseconds: UInt64(longpressDuration * 1_000_000_000))
+                            try await Task.sleep(nanoseconds: UInt64(waitDuration * 1_000_000_000))
                         } catch {
                             return
                         }
@@ -556,7 +561,9 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                                     self.lifecycle.state = .longPressed
                                     if self.model.usesTrackpad(variableStates: variableStates) {
                                         // 純正の iPad: 空白キーの長押しで、キーボードがトラックパッドになる
-                                        self.lifecycle.trackpadAnchorX = nil
+                                        let point = self.lifecycle.lastLocation ?? .zero
+                                        self.lifecycle.trackpad.begin(x: Double(point.x), y: Double(point.y), time: Date())
+                                        self.action.trackpadDidBegin(variableStates: variableStates)
                                         self.variableStates.boolStates.isNativePadTrackpadActive = true
                                         KeyboardFeedback<Extension>.impactOnMainActor(intensity: 0.7)
                                     }
@@ -566,10 +573,14 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                     }
                     self.lifecycle.longPressTask = task
                 case .started:
-                    break
+                    self.lifecycle.lastLocation = value.location
                 case .longPressed:
                     if self.variableStates.boolStates.isNativePadTrackpadActive {
-                        self.moveCursorByTrackpad(x: value.location.x)
+                        // HaniWord: 指の動きを字の数・行の数に (速く動かすと大きく進む。上下は改行の行をまたぐ)
+                        let step = self.lifecycle.trackpad.move(x: Double(value.location.x), y: Double(value.location.y), time: value.time)
+                        if !step.isZero {
+                            self.action.moveCursorByTrackpad(columns: step.columns, lines: step.lines, variableStates: variableStates)
+                        }
                     }
                 case .linearVariations:
                     let dx = value.location.x - value.startLocation.x
@@ -654,21 +665,6 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         if self.variableStates.boolStates.isNativePadTrackpadActive {
             self.variableStates.boolStates.isNativePadTrackpadActive = false
         }
-    }
-
-    /// トラックパッドの指の動きで、カーソルを字の単位で動かす（約 9pt で 1 字）
-    private func moveCursorByTrackpad(x: CGFloat) {
-        let step: CGFloat = 9
-        guard let anchor = lifecycle.trackpadAnchorX else {
-            lifecycle.trackpadAnchorX = x
-            return
-        }
-        let count = Int((x - anchor) / step)
-        guard count != 0 else {
-            return
-        }
-        self.action.registerActions([.moveCursor(count)], variableStates: variableStates)
-        lifecycle.trackpadAnchorX = anchor + CGFloat(count) * step
     }
 
     private func cancelPress() {

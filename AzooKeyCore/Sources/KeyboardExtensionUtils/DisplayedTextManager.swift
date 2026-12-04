@@ -217,6 +217,17 @@ final public class DisplayedTextManager {
         self.textChangedCount += 1
     }
 
+    /// HaniWord: UTF-16 の数でカーソルを動かす (トラックパッド。字の数からの直しは呼ぶ側で、見えている文脈から済ませている)
+    @MainActor public func moveCursor(utf16Offset offset: Int) {
+        guard offset != 0 else {
+            return
+        }
+        self.observeExpectedEdit(label: "moveCursor(utf16 \(offset))") {
+            self.proxy?.adjustTextPosition(byCharacterOffset: offset)
+        }
+        self.textChangedCount += 1
+    }
+
     // ただ与えられた回数の削除を実行する関数
     @MainActor private func rawDeleteBackward(count: Int = 1) {
         guard count != 0 else {

@@ -403,6 +403,7 @@ jobs:
             -only-testing:AzooKeyUtilsTests/HaniWordShiftStatesTests \
             -only-testing:KeyboardViewsTests/KeyboardLayoutTests \
             -only-testing:KeyboardViewsTests/HaniWordShiftKeyTests \
+            -only-testing:KeyboardViewsTests/HaniWordTrackpadTests \
             -resultBundlePath TestResults/snapshot.xcresult \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > TestResults/snapshot.log 2>&1 || echo "xcodebuild test failed"

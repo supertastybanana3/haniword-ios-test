@@ -11,12 +11,20 @@ struct QwertyNextCandidateKeyModel<Extension: ApplicationSpecificKeyboardViewExt
         }
     }
     func longPressActions(variableStates: VariableStates) -> LongpressActionType {
+        if usesTrackpad(variableStates: variableStates) {
+            // HaniWord: iPad では、打っていない間の長押しは空白キーと同じトラックパッド (UnifiedGenericKeyView が扱う)
+            return .none
+        }
         if variableStates.resultModel.results.isEmpty {
-            .init(start: [.setCursorBar(.toggle)])
+            return .init(start: [.setCursorBar(.toggle)])
         } else {
-            .init(start: [.input(" ")])
+            return .init(start: [.input(" ")])
         }
     }
+    func usesTrackpad(variableStates: VariableStates) -> Bool {
+        Design.usesNativePadMetrics(context: variableStates.layoutContext) && variableStates.resultModel.results.isEmpty
+    }
+
     func variationSpace(variableStates _: VariableStates) -> UnifiedVariationSpace {
         .none
     }

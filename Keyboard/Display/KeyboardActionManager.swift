@@ -171,6 +171,35 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         variableStates.shiftKeyDidType()
     }
 
+    // HaniWord: 空白キーの長押しのトラックパッドの間の、カーソルの位置の見積もり (HaniWordTrackpadCursor)
+    private var trackpadCursor = HaniWordTrackpadCursor()
+
+    @MainActor override func trackpadDidBegin(variableStates: VariableStates) {
+        self.trackpadCursor.reset()
+    }
+
+    /// HaniWord: トラックパッドの指の動き。左右は字の数、上下は改行で区切った行の同じ桁へ (見えている文脈の中で)
+    @MainActor override func moveCursorByTrackpad(columns: Int, lines: Int, variableStates: VariableStates) {
+        if !self.inputManager.composingText.isEmpty || self.inputManager.isSelected {
+            // 入力中・候補を選んでいる間は今までどおり (ライブ変換なら確定してから動く)。上下の指の動きは確定するときだけ使う
+            self.trackpadCursor.reset()
+            if columns != 0 {
+                self.registerActions([.moveCursor(columns)], variableStates: variableStates)
+            } else if lines != 0 && self.inputManager.liveConversionManager.enabled {
+                self.registerActions([.moveCursor(lines)], variableStates: variableStates)
+            }
+            return
+        }
+        let context = self.inputManager.trackpadContext()
+        let offset = self.trackpadCursor.step(columns: columns, lines: lines, readBefore: context.before, readAfter: context.after)
+        guard offset != 0 else {
+            return
+        }
+        self.inputManager.moveCursorForTrackpad(utf16Offset: offset)
+        variableStates.textChangedCount = self.inputManager.getTextChangedCount()
+        self.inputManager.resetPostCompositionPredictionCandidatesIfNecessary(textChangedCount: variableStates.textChangedCount)
+    }
+
     @MainActor private func doAction(_ action: ActionType, requireSetResult: Bool = true, variableStates: VariableStates) {
         debug("doAction", action)
         var undoAction: ActionType?

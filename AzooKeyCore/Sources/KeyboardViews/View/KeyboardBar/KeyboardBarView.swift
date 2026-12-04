@@ -83,6 +83,10 @@ struct KeyboardBarView<Extension: ApplicationSpecificKeyboardViewExtension>: Vie
                     .frame(height: barHeight)
             default:
                 ResultBar<Extension>(isResultViewExpanded: $isResultViewExpanded)
+                    // HaniWord: トラックパッドの間は候補を隠す (純正も候補欄の字が消える、2026-12-03 の録画)
+                    .opacity(variableStates.boolStates.isNativePadTrackpadActive ? 0 : 1)
+                    .allowsHitTesting(!variableStates.boolStates.isNativePadTrackpadActive)
+                    .animation(.easeOut(duration: 0.07), value: variableStates.boolStates.isNativePadTrackpadActive)
             }
         }
     }
