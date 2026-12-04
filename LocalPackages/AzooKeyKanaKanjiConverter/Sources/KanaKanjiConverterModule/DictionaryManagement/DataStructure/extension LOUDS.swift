@@ -77,6 +77,35 @@ extension LOUDS {
         return load(charsURL: charsURL, loudsURL: loudsURL)
     }
 
+    /// HaniWord (iPad): 分野辞書 (専門語の辞書。`domain_<名前>.louds`・`domain_<名前>.loudschars2`) を置き場 `directoryURL` から読む。
+    /// 形は本体の辞書・学習と同じ LOUDS。ファイルが無いとき・どちらかのファイルが maxBytes を超えるときは読まない (Windows 版の LOUDS.load の分野辞書の扱いと同じ)
+    package static func loadDomainDictionary(_ identifier: String, directoryURL: URL, maxBytes: Int) -> LOUDS? {
+        let charsURL = directoryURL.appendingPathComponent("\(identifier).loudschars2", isDirectory: false)
+        let loudsURL = directoryURL.appendingPathComponent("\(identifier).louds", isDirectory: false)
+        guard fileSizeAtMost(charsURL, maxBytes), fileSizeAtMost(loudsURL, maxBytes) else {
+            return nil
+        }
+        return load(charsURL: charsURL, loudsURL: loudsURL)
+    }
+
+    /// HaniWord (iPad): 分野辞書の `<identifier><shard>.loudstxt3` を写像して返す (写像はふつう OS が引いたページだけを読み、汚れたメモリに数えない)。
+    /// ファイルが無いとき・maxBytes を超えるときは nil
+    package static func mapDomainLoudstxt3(_ identifier: String, shard: Int, directoryURL: URL, maxBytes: Int) -> Data? {
+        let url = directoryURL.appendingPathComponent("\(identifier)\(shard).loudstxt3", isDirectory: false)
+        guard fileSizeAtMost(url, maxBytes) else {
+            return nil
+        }
+        return try? Data(contentsOf: url, options: [.mappedIfSafe])
+    }
+
+    /// HaniWord (iPad): ファイルがあり、大きさが maxBytes 以下か (中身は読まない)
+    private static func fileSizeAtMost(_ url: URL, _ maxBytes: Int) -> Bool {
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber else {
+            return false
+        }
+        return size.int64Value <= Int64(maxBytes)
+    }
+
     private static func load(charsURL: URL, loudsURL: URL) -> LOUDS? {
         let nodeIndex2ID: [UInt8]
         do {

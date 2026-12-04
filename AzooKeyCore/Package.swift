@@ -31,8 +31,8 @@ let package = Package(
         ),
         .library(
             name: "KeyboardExtensionUtils",
-            // HaniWord: 英字の打ち分け (HaniWordEnglish) と学習の守り (HaniWordLearning) もキーボードの拡張にだけ入れる
-            targets: ["KeyboardExtensionUtils", "HaniWordEnglish", "HaniWordLearning"]
+            // HaniWord: 英字の打ち分け (HaniWordEnglish)・学習の守り (HaniWordLearning)・分野辞書 (HaniWordDomains) もキーボードの拡張にだけ入れる
+            targets: ["KeyboardExtensionUtils", "HaniWordEnglish", "HaniWordLearning", "HaniWordDomains"]
         ),
         .library(
             name: "CustardKit",
@@ -151,6 +151,23 @@ let package = Package(
                 .product(name: "KanaKanjiConverterModule", package: "AzooKeyKanaKanjiConverter"),
             ],
             swiftSettings: swiftSettings + [.define("HANIWORD_IPAD")]
+        ),
+        // HaniWord: 分野辞書 (専門語の辞書)。Windows 版の分野辞書を azooKey の辞書の形に書き出したもの (Dictionaries/、出どころは UPSTREAM.txt)。
+        // どの分野を引くかは本体アプリの設定 (AzooKeyUtils の HaniWordDomainsOffSetting) で決め、キーボードが変換器に渡す
+        .target(
+            name: "HaniWordDomains",
+            dependencies: [],
+            exclude: ["UPSTREAM.txt"],
+            resources: [.copy("Dictionaries")],
+            swiftSettings: swiftSettings
+        ),
+        .testTarget(
+            name: "HaniWordDomainsTests",
+            dependencies: [
+                "HaniWordDomains",
+                .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"),
+            ],
+            swiftSettings: swiftSettings
         ),
         .testTarget(
             name: "CustardKitTests",

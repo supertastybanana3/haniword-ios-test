@@ -1,0 +1,665 @@
+分野辞書 domain_it のうち、次の日本語版ウィキペディアの記事の題名と冒頭の読みを素材にした語があります。
+記事の文章はクリエイティブ・コモンズ 表示-継承 4.0 国際 (CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/) の下で公開されています。
+使ったのは題名と読みだけで、読みは付け直して確かめています (改変)。
+
+/dev/null	https://ja.wikipedia.org/wiki//dev/null
+2014年シェルショック脆弱性	https://ja.wikipedia.org/wiki/2014%E5%B9%B4%E3%82%B7%E3%82%A7%E3%83%AB%E3%82%B7%E3%83%A7%E3%83%83%E3%82%AF%E8%84%86%E5%BC%B1%E6%80%A7
+3増し符号	https://ja.wikipedia.org/wiki/3%E5%A2%97%E3%81%97%E7%AC%A6%E5%8F%B7
+65816 (コンピュータ)	https://ja.wikipedia.org/wiki/65816_%28%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF%29
+80 PLUS	https://ja.wikipedia.org/wiki/80_PLUS
+8P8C	https://ja.wikipedia.org/wiki/8P8C
+A+	https://ja.wikipedia.org/wiki/A%2B
+A.outフォーマット	https://ja.wikipedia.org/wiki/A.out%E3%83%95%E3%82%A9%E3%83%BC%E3%83%9E%E3%83%83%E3%83%88
+ACE (ファイルフォーマット)	https://ja.wikipedia.org/wiki/ACE_%28%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E3%83%95%E3%82%A9%E3%83%BC%E3%83%9E%E3%83%83%E3%83%88%29
+AES-NI	https://ja.wikipedia.org/wiki/AES-NI
+AI JIMY Paperbot	https://ja.wikipedia.org/wiki/AI_JIMY_Paperbot
+AI実装検定	https://ja.wikipedia.org/wiki/AI%E5%AE%9F%E8%A3%85%E6%A4%9C%E5%AE%9A
+ALGOL	https://ja.wikipedia.org/wiki/ALGOL
+ALOHA	https://ja.wikipedia.org/wiki/ALOHA
+AMPS	https://ja.wikipedia.org/wiki/AMPS
+ANK	https://ja.wikipedia.org/wiki/ANK
+ARIB外字	https://ja.wikipedia.org/wiki/ARIB%E5%A4%96%E5%AD%97
+ASR-33	https://ja.wikipedia.org/wiki/ASR-33
+ATLAS Transformation Language	https://ja.wikipedia.org/wiki/ATLAS_Transformation_Language
+Abstract Window Toolkit	https://ja.wikipedia.org/wiki/Abstract_Window_Toolkit
+ActiveX Data Objects	https://ja.wikipedia.org/wiki/ActiveX_Data_Objects
+Address Resolution Protocol	https://ja.wikipedia.org/wiki/Address_Resolution_Protocol
+Advanced Installer	https://ja.wikipedia.org/wiki/Advanced_Installer
+Advanced SCSI Programming Interface	https://ja.wikipedia.org/wiki/Advanced_SCSI_Programming_Interface
+Amazon Virtual Private Cloud	https://ja.wikipedia.org/wiki/Amazon_Virtual_Private_Cloud
+AnoNet	https://ja.wikipedia.org/wiki/AnoNet
+Apache HBase	https://ja.wikipedia.org/wiki/Apache_HBase
+Apache Xalan	https://ja.wikipedia.org/wiki/Apache_Xalan
+Apple Filing Protocol	https://ja.wikipedia.org/wiki/Apple_Filing_Protocol
+Apple Vision Pro	https://ja.wikipedia.org/wiki/Apple_Vision_Pro
+AppleTalk	https://ja.wikipedia.org/wiki/AppleTalk
+Archie	https://ja.wikipedia.org/wiki/Archie
+Auto-IDラボ	https://ja.wikipedia.org/wiki/Auto-ID%E3%83%A9%E3%83%9C
+B*木	https://ja.wikipedia.org/wiki/B%2A%E6%9C%A8
+BBコード	https://ja.wikipedia.org/wiki/BB%E3%82%B3%E3%83%BC%E3%83%89
+BCPL	https://ja.wikipedia.org/wiki/BCPL
+BER試験	https://ja.wikipedia.org/wiki/BER%E8%A9%A6%E9%A8%93
+BFGS法	https://ja.wikipedia.org/wiki/BFGS%E6%B3%95
+BIOS割り込みルーチン	https://ja.wikipedia.org/wiki/BIOS%E5%89%B2%E3%82%8A%E8%BE%BC%E3%81%BF%E3%83%AB%E3%83%BC%E3%83%81%E3%83%B3
+BTO	https://ja.wikipedia.org/wiki/BTO
+Base64	https://ja.wikipedia.org/wiki/Base64
+Berlekamp–Masseyアルゴリズム	https://ja.wikipedia.org/wiki/Berlekamp%E2%80%93Massey%E3%82%A2%E3%83%AB%E3%82%B4%E3%83%AA%E3%82%BA%E3%83%A0
+Beyond Compare	https://ja.wikipedia.org/wiki/Beyond_Compare
+Blit	https://ja.wikipedia.org/wiki/Blit
+Blue Waters	https://ja.wikipedia.org/wiki/Blue_Waters
+Bootstrap Protocol	https://ja.wikipedia.org/wiki/Bootstrap_Protocol
+Botan	https://ja.wikipedia.org/wiki/Botan
+Btrieve	https://ja.wikipedia.org/wiki/Btrieve
+C++ Builder	https://ja.wikipedia.org/wiki/C%2B%2B_Builder
+C++/CLI	https://ja.wikipedia.org/wiki/C%2B%2B/CLI
+CANO-AID	https://ja.wikipedia.org/wiki/CANO-AID
+CAPTCHA	https://ja.wikipedia.org/wiki/CAPTCHA
+CDF Player	https://ja.wikipedia.org/wiki/CDF_Player
+CERT Coordination Center	https://ja.wikipedia.org/wiki/CERT_Coordination_Center
+CERT Secure Coding Standards	https://ja.wikipedia.org/wiki/CERT_Secure_Coding_Standards
+CFexpress	https://ja.wikipedia.org/wiki/CFexpress
+CGAL	https://ja.wikipedia.org/wiki/CGAL
+CHILL	https://ja.wikipedia.org/wiki/CHILL
+COBOL	https://ja.wikipedia.org/wiki/COBOL
+CODASYL	https://ja.wikipedia.org/wiki/CODASYL
+COinS	https://ja.wikipedia.org/wiki/COinS
+CPUソケット	https://ja.wikipedia.org/wiki/CPU%E3%82%BD%E3%82%B1%E3%83%83%E3%83%88
+CRUD	https://ja.wikipedia.org/wiki/CRUD
+CSMA/CA	https://ja.wikipedia.org/wiki/CSMA/CA
+CUBRID	https://ja.wikipedia.org/wiki/CUBRID
+CYCLADES	https://ja.wikipedia.org/wiki/CYCLADES
+CardDAV	https://ja.wikipedia.org/wiki/CardDAV
+Centrino	https://ja.wikipedia.org/wiki/Centrino
+Cg (プログラミング言語)	https://ja.wikipedia.org/wiki/Cg_%28%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%E8%A8%80%E8%AA%9E%29
+Chandler (ソフトウェア)	https://ja.wikipedia.org/wiki/Chandler_%28%E3%82%BD%E3%83%95%E3%83%88%E3%82%A6%E3%82%A7%E3%82%A2%29
+CloudNaaS	https://ja.wikipedia.org/wiki/CloudNaaS
+Common Lisp	https://ja.wikipedia.org/wiki/Common_Lisp
+Component Object Model	https://ja.wikipedia.org/wiki/Component_Object_Model
+Connected Device Configuration	https://ja.wikipedia.org/wiki/Connected_Device_Configuration
+Corrupted Blood事件	https://ja.wikipedia.org/wiki/Corrupted_Blood%E4%BA%8B%E4%BB%B6
+Csound	https://ja.wikipedia.org/wiki/Csound
+Curve25519	https://ja.wikipedia.org/wiki/Curve25519
+DC++	https://ja.wikipedia.org/wiki/DC%2B%2B
+DCE Distributed File System	https://ja.wikipedia.org/wiki/DCE_Distributed_File_System
+DCE/RPC	https://ja.wikipedia.org/wiki/DCE/RPC
+DINコネクタ	https://ja.wikipedia.org/wiki/DIN%E3%82%B3%E3%83%8D%E3%82%AF%E3%82%BF
+DITA Open Toolkit	https://ja.wikipedia.org/wiki/DITA_Open_Toolkit
+DMDScript	https://ja.wikipedia.org/wiki/DMDScript
+DS/90 7000シリーズ	https://ja.wikipedia.org/wiki/DS/90_7000%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA
+DTMステーション	https://ja.wikipedia.org/wiki/DTM%E3%82%B9%E3%83%86%E3%83%BC%E3%82%B7%E3%83%A7%E3%83%B3
+DYSEAC	https://ja.wikipedia.org/wiki/DYSEAC
+Data Distribution Service	https://ja.wikipedia.org/wiki/Data_Distribution_Service
+DeleGate	https://ja.wikipedia.org/wiki/DeleGate
+DiXiM	https://ja.wikipedia.org/wiki/DiXiM
+Digital Signature Algorithm	https://ja.wikipedia.org/wiki/Digital_Signature_Algorithm
+Diode–transistor logic	https://ja.wikipedia.org/wiki/Diode%E2%80%93transistor_logic
+Dma2.0	https://ja.wikipedia.org/wiki/Dma2.0
+Document Object Model	https://ja.wikipedia.org/wiki/Document_Object_Model
+Doxygen	https://ja.wikipedia.org/wiki/Doxygen
+Drobo	https://ja.wikipedia.org/wiki/Drobo
+E (計算複雑性理論)	https://ja.wikipedia.org/wiki/E_%28%E8%A8%88%E7%AE%97%E8%A4%87%E9%9B%91%E6%80%A7%E7%90%86%E8%AB%96%29
+EAR	https://ja.wikipedia.org/wiki/EAR
+EBCDIC	https://ja.wikipedia.org/wiki/EBCDIC
+ECOFF	https://ja.wikipedia.org/wiki/ECOFF
+EComStation	https://ja.wikipedia.org/wiki/EComStation
+EIGRP	https://ja.wikipedia.org/wiki/EIGRP
+EPWING	https://ja.wikipedia.org/wiki/EPWING
+EUROMAP63	https://ja.wikipedia.org/wiki/EUROMAP63
+EU一般データ保護規則	https://ja.wikipedia.org/wiki/EU%E4%B8%80%E8%88%AC%E3%83%87%E3%83%BC%E3%82%BF%E4%BF%9D%E8%AD%B7%E8%A6%8F%E5%89%87
+EbXML Message Service	https://ja.wikipedia.org/wiki/EbXML_Message_Service
+Eclipse Modeling Framework	https://ja.wikipedia.org/wiki/Eclipse_Modeling_Framework
+Emmet	https://ja.wikipedia.org/wiki/Emmet
+Encrypting File System	https://ja.wikipedia.org/wiki/Encrypting_File_System
+Endpoint Detection and Response	https://ja.wikipedia.org/wiki/Endpoint_Detection_and_Response
+Enigmail	https://ja.wikipedia.org/wiki/Enigmail
+Everything as a Service	https://ja.wikipedia.org/wiki/Everything_as_a_Service
+Excelize	https://ja.wikipedia.org/wiki/Excelize
+Extract/Transform/Load	https://ja.wikipedia.org/wiki/Extract/Transform/Load
+F* (プログラミング言語)	https://ja.wikipedia.org/wiki/F%2A_%28%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%E8%A8%80%E8%AA%9E%29
+FAQ	https://ja.wikipedia.org/wiki/FAQ
+FASCINATOR	https://ja.wikipedia.org/wiki/FASCINATOR
+FFTPACK	https://ja.wikipedia.org/wiki/FFTPACK
+FIDO (認証技術)	https://ja.wikipedia.org/wiki/FIDO_%28%E8%AA%8D%E8%A8%BC%E6%8A%80%E8%A1%93%29
+FM音源	https://ja.wikipedia.org/wiki/FM%E9%9F%B3%E6%BA%90
+FOMAハイスピード	https://ja.wikipedia.org/wiki/FOMA%E3%83%8F%E3%82%A4%E3%82%B9%E3%83%94%E3%83%BC%E3%83%89
+FTAM	https://ja.wikipedia.org/wiki/FTAM
+FTPS	https://ja.wikipedia.org/wiki/FTPS
+Feistel構造	https://ja.wikipedia.org/wiki/Feistel%E6%A7%8B%E9%80%A0
+Foreign function interface	https://ja.wikipedia.org/wiki/Foreign_function_interface
+FortiGate	https://ja.wikipedia.org/wiki/FortiGate
+FreeBASIC	https://ja.wikipedia.org/wiki/FreeBASIC
+FreeFem++	https://ja.wikipedia.org/wiki/FreeFem%2B%2B
+FreeRDP	https://ja.wikipedia.org/wiki/FreeRDP
+GIOP	https://ja.wikipedia.org/wiki/GIOP
+GLSL	https://ja.wikipedia.org/wiki/GLSL
+GNU Cライブラリ	https://ja.wikipedia.org/wiki/GNU_C%E3%83%A9%E3%82%A4%E3%83%96%E3%83%A9%E3%83%AA
+Generalized Markup Language	https://ja.wikipedia.org/wiki/Generalized_Markup_Language
+Glyph Bitmap Distribution Format	https://ja.wikipedia.org/wiki/Glyph_Bitmap_Distribution_Format
+GnuTLS	https://ja.wikipedia.org/wiki/GnuTLS
+Graphics Device Interface	https://ja.wikipedia.org/wiki/Graphics_Device_Interface
+Guarded Horn Clauses	https://ja.wikipedia.org/wiki/Guarded_Horn_Clauses
+Gzip	https://ja.wikipedia.org/wiki/Gzip
+HMAC	https://ja.wikipedia.org/wiki/HMAC
+Hardware Abstraction Layer	https://ja.wikipedia.org/wiki/Hardware_Abstraction_Layer
+Hashcat	https://ja.wikipedia.org/wiki/Hashcat
+High-Level Data Link Control	https://ja.wikipedia.org/wiki/High-Level_Data_Link_Control
+High-Speed Downlink Packet Access	https://ja.wikipedia.org/wiki/High-Speed_Downlink_Packet_Access
+IBM ViVA	https://ja.wikipedia.org/wiki/IBM_ViVA
+ICalendar	https://ja.wikipedia.org/wiki/ICalendar
+IEC 61131-3	https://ja.wikipedia.org/wiki/IEC_61131-3
+IICORE	https://ja.wikipedia.org/wiki/IICORE
+IIP (プログラム)	https://ja.wikipedia.org/wiki/IIP_%28%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%A0%29
+ILLIAC III	https://ja.wikipedia.org/wiki/ILLIAC_III
+IPマルチメディアサブシステム	https://ja.wikipedia.org/wiki/IP%E3%83%9E%E3%83%AB%E3%83%81%E3%83%A1%E3%83%87%E3%82%A3%E3%82%A2%E3%82%B5%E3%83%96%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0
+ISDN	https://ja.wikipedia.org/wiki/ISDN
+ISO 15765-2	https://ja.wikipedia.org/wiki/ISO_15765-2
+Icon	https://ja.wikipedia.org/wiki/Icon
+Illustra	https://ja.wikipedia.org/wiki/Illustra
+In-System Programming	https://ja.wikipedia.org/wiki/In-System_Programming
+Intel Core Ultra	https://ja.wikipedia.org/wiki/Intel_Core_Ultra
+Intel HEX	https://ja.wikipedia.org/wiki/Intel_HEX
+Interactive Connectivity Establishment	https://ja.wikipedia.org/wiki/Interactive_Connectivity_Establishment
+Internet Control Message Protocol	https://ja.wikipedia.org/wiki/Internet_Control_Message_Protocol
+Internet Wide Area RDMA Protocol	https://ja.wikipedia.org/wiki/Internet_Wide_Area_RDMA_Protocol
+IoTコンサルティング	https://ja.wikipedia.org/wiki/IoT%E3%82%B3%E3%83%B3%E3%82%B5%E3%83%AB%E3%83%86%E3%82%A3%E3%83%B3%E3%82%B0
+IrDA	https://ja.wikipedia.org/wiki/IrDA
+JAX-RPC	https://ja.wikipedia.org/wiki/JAX-RPC
+JFreeChart	https://ja.wikipedia.org/wiki/JFreeChart
+Java Business Integration	https://ja.wikipedia.org/wiki/Java_Business_Integration
+Java Database Connectivity	https://ja.wikipedia.org/wiki/Java_Database_Connectivity
+Java Message Service	https://ja.wikipedia.org/wiki/Java_Message_Service
+Java Runtime Environment	https://ja.wikipedia.org/wiki/Java_Runtime_Environment
+Julia (プログラミング言語)	https://ja.wikipedia.org/wiki/Julia_%28%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%E8%A8%80%E8%AA%9E%29
+K56flex	https://ja.wikipedia.org/wiki/K56flex
+KDE Frameworks	https://ja.wikipedia.org/wiki/KDE_Frameworks
+Karesansui	https://ja.wikipedia.org/wiki/Karesansui
+L (計算複雑性理論)	https://ja.wikipedia.org/wiki/L_%28%E8%A8%88%E7%AE%97%E8%A4%87%E9%9B%91%E6%80%A7%E7%90%86%E8%AB%96%29
+L2F	https://ja.wikipedia.org/wiki/L2F
+LANスイッチ	https://ja.wikipedia.org/wiki/LAN%E3%82%B9%E3%82%A4%E3%83%83%E3%83%81
+LAPB	https://ja.wikipedia.org/wiki/LAPB
+LA音源	https://ja.wikipedia.org/wiki/LA%E9%9F%B3%E6%BA%90
+LDAP	https://ja.wikipedia.org/wiki/LDAP
+LHA	https://ja.wikipedia.org/wiki/LHA
+LODチャレンジ	https://ja.wikipedia.org/wiki/LOD%E3%83%81%E3%83%A3%E3%83%AC%E3%83%B3%E3%82%B8
+Lempel-Ziv-Markov chain-Algorithm	https://ja.wikipedia.org/wiki/Lempel-Ziv-Markov_chain-Algorithm
+Lempel–Ziv–Storer–Szymanski	https://ja.wikipedia.org/wiki/Lempel%E2%80%93Ziv%E2%80%93Storer%E2%80%93Szymanski
+LibreOffice Base	https://ja.wikipedia.org/wiki/LibreOffice_Base
+Linux Professional Institute Certification	https://ja.wikipedia.org/wiki/Linux_Professional_Institute_Certification
+Linuxクラスター	https://ja.wikipedia.org/wiki/Linux%E3%82%AF%E3%83%A9%E3%82%B9%E3%82%BF%E3%83%BC
+Lumada	https://ja.wikipedia.org/wiki/Lumada
+Lzip	https://ja.wikipedia.org/wiki/Lzip
+MDX (問い合わせ言語)	https://ja.wikipedia.org/wiki/MDX_%28%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B%E8%A8%80%E8%AA%9E%29
+MHEG-5	https://ja.wikipedia.org/wiki/MHEG-5
+MLOps	https://ja.wikipedia.org/wiki/MLOps
+MMIX	https://ja.wikipedia.org/wiki/MMIX
+MPE	https://ja.wikipedia.org/wiki/MPE
+MSX-ENGINE	https://ja.wikipedia.org/wiki/MSX-ENGINE
+Math.NET Numerics	https://ja.wikipedia.org/wiki/Math.NET_Numerics
+MathJax	https://ja.wikipedia.org/wiki/MathJax
+Messaging Layer Security	https://ja.wikipedia.org/wiki/Messaging_Layer_Security
+Meta-Object Facility	https://ja.wikipedia.org/wiki/Meta-Object_Facility
+Metropolitan Area Network	https://ja.wikipedia.org/wiki/Metropolitan_Area_Network
+Microsoft HoloLens	https://ja.wikipedia.org/wiki/Microsoft_HoloLens
+Mini-ITX	https://ja.wikipedia.org/wiki/Mini-ITX
+Mini-VGA	https://ja.wikipedia.org/wiki/Mini-VGA
+Mobileimap	https://ja.wikipedia.org/wiki/Mobileimap
+Mod wsgi	https://ja.wikipedia.org/wiki/Mod_wsgi
+MsQuic	https://ja.wikipedia.org/wiki/MsQuic
+Multi-Protocol Label Switching	https://ja.wikipedia.org/wiki/Multi-Protocol_Label_Switching
+MusicFab	https://ja.wikipedia.org/wiki/MusicFab
+Myrinet	https://ja.wikipedia.org/wiki/Myrinet
+NAT Port Mapping Protocol	https://ja.wikipedia.org/wiki/NAT_Port_Mapping_Protocol
+Name Service Switch	https://ja.wikipedia.org/wiki/Name_Service_Switch
+NetBEUI	https://ja.wikipedia.org/wiki/NetBEUI
+NetWare Core Protocol	https://ja.wikipedia.org/wiki/NetWare_Core_Protocol
+Network Time Protocol	https://ja.wikipedia.org/wiki/Network_Time_Protocol
+Number Resource Organization	https://ja.wikipedia.org/wiki/Number_Resource_Organization
+Nvidia テスラ パーソナル スーパーコンピュータ	https://ja.wikipedia.org/wiki/Nvidia_%E3%83%86%E3%82%B9%E3%83%A9_%E3%83%91%E3%83%BC%E3%82%BD%E3%83%8A%E3%83%AB_%E3%82%B9%E3%83%BC%E3%83%91%E3%83%BC%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF
+OAuth	https://ja.wikipedia.org/wiki/OAuth
+OLE DB	https://ja.wikipedia.org/wiki/OLE_DB
+OLPC	https://ja.wikipedia.org/wiki/OLPC
+OMA LWM2M	https://ja.wikipedia.org/wiki/OMA_LWM2M
+Object Data Management Group	https://ja.wikipedia.org/wiki/Object_Data_Management_Group
+Open Network Computing Remote Procedure Call	https://ja.wikipedia.org/wiki/Open_Network_Computing_Remote_Procedure_Call
+OpenACC	https://ja.wikipedia.org/wiki/OpenACC
+OpenAthens	https://ja.wikipedia.org/wiki/OpenAthens
+OpenMG	https://ja.wikipedia.org/wiki/OpenMG
+OpenMP	https://ja.wikipedia.org/wiki/OpenMP
+OpenMediaVault	https://ja.wikipedia.org/wiki/OpenMediaVault
+Optimized Link State Routing Protocol	https://ja.wikipedia.org/wiki/Optimized_Link_State_Routing_Protocol
+PBASIC	https://ja.wikipedia.org/wiki/PBASIC
+PDPモデル	https://ja.wikipedia.org/wiki/PDP%E3%83%A2%E3%83%87%E3%83%AB
+PGPワードリスト	https://ja.wikipedia.org/wiki/PGP%E3%83%AF%E3%83%BC%E3%83%89%E3%83%AA%E3%82%B9%E3%83%88
+PKCS	https://ja.wikipedia.org/wiki/PKCS
+PerlScript	https://ja.wikipedia.org/wiki/PerlScript
+PersistentPerl	https://ja.wikipedia.org/wiki/PersistentPerl
+PicoLisp	https://ja.wikipedia.org/wiki/PicoLisp
+PixiJS	https://ja.wikipedia.org/wiki/PixiJS
+Platform as a service	https://ja.wikipedia.org/wiki/Platform_as_a_service
+Plesiochronous Digital Hierarchy	https://ja.wikipedia.org/wiki/Plesiochronous_Digital_Hierarchy
+Point to Point Tunneling Protocol	https://ja.wikipedia.org/wiki/Point_to_Point_Tunneling_Protocol
+Privileged access management	https://ja.wikipedia.org/wiki/Privileged_access_management
+Probabilstic soft logic	https://ja.wikipedia.org/wiki/Probabilstic_soft_logic
+Pure Data	https://ja.wikipedia.org/wiki/Pure_Data
+PureOS	https://ja.wikipedia.org/wiki/PureOS
+QML	https://ja.wikipedia.org/wiki/QML
+Quartz Composer	https://ja.wikipedia.org/wiki/Quartz_Composer
+R-CNN	https://ja.wikipedia.org/wiki/R-CNN
+RC2	https://ja.wikipedia.org/wiki/RC2
+RC4	https://ja.wikipedia.org/wiki/RC4
+RCシリーズ	https://ja.wikipedia.org/wiki/RC%E3%82%B7%E3%83%AA%E3%83%BC%E3%82%BA
+REPL	https://ja.wikipedia.org/wiki/REPL
+REX OS	https://ja.wikipedia.org/wiki/REX_OS
+RFB Protocol	https://ja.wikipedia.org/wiki/RFB_Protocol
+RPL (プログラミング言語)	https://ja.wikipedia.org/wiki/RPL_%28%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%E8%A8%80%E8%AA%9E%29
+RPM Package Manager	https://ja.wikipedia.org/wiki/RPM_Package_Manager
+RSTS/E	https://ja.wikipedia.org/wiki/RSTS/E
+Re:VIEW	https://ja.wikipedia.org/wiki/Re%3AVIEW
+ReWire	https://ja.wikipedia.org/wiki/ReWire
+Recuva	https://ja.wikipedia.org/wiki/Recuva
+Remote Access Service	https://ja.wikipedia.org/wiki/Remote_Access_Service
+Resource Description Framework	https://ja.wikipedia.org/wiki/Resource_Description_Framework
+S-CAST	https://ja.wikipedia.org/wiki/S-CAST
+SABRE	https://ja.wikipedia.org/wiki/SABRE
+SECG	https://ja.wikipedia.org/wiki/SECG
+STM-1	https://ja.wikipedia.org/wiki/STM-1
+SWIG	https://ja.wikipedia.org/wiki/SWIG
+SYN cookies	https://ja.wikipedia.org/wiki/SYN_cookies
+Security information and event management	https://ja.wikipedia.org/wiki/Security_information_and_event_management
+Server Message Block	https://ja.wikipedia.org/wiki/Server_Message_Block
+Shadow DOM	https://ja.wikipedia.org/wiki/Shadow_DOM
+Shift JIS	https://ja.wikipedia.org/wiki/Shift_JIS
+Smallest Set Profile	https://ja.wikipedia.org/wiki/Smallest_Set_Profile
+Special Interest Group on Management of Data	https://ja.wikipedia.org/wiki/Special_Interest_Group_on_Management_of_Data
+SpoonWep	https://ja.wikipedia.org/wiki/SpoonWep
+Synchronous Data Link Control	https://ja.wikipedia.org/wiki/Synchronous_Data_Link_Control
+T.37	https://ja.wikipedia.org/wiki/T.37
+TCP Wrapper	https://ja.wikipedia.org/wiki/TCP_Wrapper
+TMS9918	https://ja.wikipedia.org/wiki/TMS9918
+TRONプロジェクト	https://ja.wikipedia.org/wiki/TRON%E3%83%97%E3%83%AD%E3%82%B8%E3%82%A7%E3%82%AF%E3%83%88
+TROPO	https://ja.wikipedia.org/wiki/TROPO
+TWAIN	https://ja.wikipedia.org/wiki/TWAIN
+Tekla Structures	https://ja.wikipedia.org/wiki/Tekla_Structures
+Time to live	https://ja.wikipedia.org/wiki/Time_to_live
+Type of Service	https://ja.wikipedia.org/wiki/Type_of_Service
+UNIXドメインソケット	https://ja.wikipedia.org/wiki/UNIX%E3%83%89%E3%83%A1%E3%82%A4%E3%83%B3%E3%82%BD%E3%82%B1%E3%83%83%E3%83%88
+UNIXユーティリティの一覧	https://ja.wikipedia.org/wiki/UNIX%E3%83%A6%E3%83%BC%E3%83%86%E3%82%A3%E3%83%AA%E3%83%86%E3%82%A3%E3%81%AE%E4%B8%80%E8%A6%A7
+V.92	https://ja.wikipedia.org/wiki/V.92
+V6プラス	https://ja.wikipedia.org/wiki/V6%E3%83%97%E3%83%A9%E3%82%B9
+V9958	https://ja.wikipedia.org/wiki/V9958
+VCard	https://ja.wikipedia.org/wiki/VCard
+VDT作業	https://ja.wikipedia.org/wiki/VDT%E4%BD%9C%E6%A5%AD
+VLANホッピング	https://ja.wikipedia.org/wiki/VLAN%E3%83%9B%E3%83%83%E3%83%94%E3%83%B3%E3%82%B0
+VRAM	https://ja.wikipedia.org/wiki/VRAM
+VTAM	https://ja.wikipedia.org/wiki/VTAM
+Virtual Control Program Interface	https://ja.wikipedia.org/wiki/Virtual_Control_Program_Interface
+Virtual Local Area Network	https://ja.wikipedia.org/wiki/Virtual_Local_Area_Network
+Visual Basic for Applications	https://ja.wikipedia.org/wiki/Visual_Basic_for_Applications
+V言語	https://ja.wikipedia.org/wiki/V%E8%A8%80%E8%AA%9E
+WASAPI	https://ja.wikipedia.org/wiki/WASAPI
+WILLCOM CORE XGP	https://ja.wikipedia.org/wiki/WILLCOM_CORE_XGP
+WIRES-II	https://ja.wikipedia.org/wiki/WIRES-II
+WMLScript	https://ja.wikipedia.org/wiki/WMLScript
+Web Application Firewall	https://ja.wikipedia.org/wiki/Web_Application_Firewall
+WebXR	https://ja.wikipedia.org/wiki/WebXR
+WebXR Device API	https://ja.wikipedia.org/wiki/WebXR_Device_API
+Wi-Fi Protected Access	https://ja.wikipedia.org/wiki/Wi-Fi_Protected_Access
+WinSCP	https://ja.wikipedia.org/wiki/WinSCP
+Windows Management Instrumentation	https://ja.wikipedia.org/wiki/Windows_Management_Instrumentation
+World Wide Name	https://ja.wikipedia.org/wiki/World_Wide_Name
+WorldWideWeb	https://ja.wikipedia.org/wiki/WorldWideWeb
+X10 (プログラミング言語)	https://ja.wikipedia.org/wiki/X10_%28%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%E8%A8%80%E8%AA%9E%29
+X3D	https://ja.wikipedia.org/wiki/X3D
+X64	https://ja.wikipedia.org/wiki/X64
+XML署名	https://ja.wikipedia.org/wiki/XML%E7%BD%B2%E5%90%8D
+XOR交換アルゴリズム	https://ja.wikipedia.org/wiki/XOR%E4%BA%A4%E6%8F%9B%E3%82%A2%E3%83%AB%E3%82%B4%E3%83%AA%E3%82%BA%E3%83%A0
+XPCOM	https://ja.wikipedia.org/wiki/XPCOM
+XQuery	https://ja.wikipedia.org/wiki/XQuery
+XTバス	https://ja.wikipedia.org/wiki/XT%E3%83%90%E3%82%B9
+XUL	https://ja.wikipedia.org/wiki/XUL
+Yahoo!ユーザーインターフェイスライブラリ	https://ja.wikipedia.org/wiki/Yahoo%21%E3%83%A6%E3%83%BC%E3%82%B6%E3%83%BC%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%95%E3%82%A7%E3%82%A4%E3%82%B9%E3%83%A9%E3%82%A4%E3%83%96%E3%83%A9%E3%83%AA
+ZFS	https://ja.wikipedia.org/wiki/ZFS
+あんしんGPS	https://ja.wikipedia.org/wiki/%E3%81%82%E3%82%93%E3%81%97%E3%82%93GPS
+なでしこ (プログラミング言語)	https://ja.wikipedia.org/wiki/%E3%81%AA%E3%81%A7%E3%81%97%E3%81%93_%28%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%E8%A8%80%E8%AA%9E%29
+アットフリード	https://ja.wikipedia.org/wiki/%E3%82%A2%E3%83%83%E3%83%88%E3%83%95%E3%83%AA%E3%83%BC%E3%83%89
+アマデウス (CRS)	https://ja.wikipedia.org/wiki/%E3%82%A2%E3%83%9E%E3%83%87%E3%82%A6%E3%82%B9_%28CRS%29
+アレンの区間代数	https://ja.wikipedia.org/wiki/%E3%82%A2%E3%83%AC%E3%83%B3%E3%81%AE%E5%8C%BA%E9%96%93%E4%BB%A3%E6%95%B0
+アーキテクチャ記述言語	https://ja.wikipedia.org/wiki/%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3%E8%A8%98%E8%BF%B0%E8%A8%80%E8%AA%9E
+インターネットガバナンス作業部会	https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%8D%E3%83%83%E3%83%88%E3%82%AC%E3%83%90%E3%83%8A%E3%83%B3%E3%82%B9%E4%BD%9C%E6%A5%AD%E9%83%A8%E4%BC%9A
+インターネット層	https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%83%8D%E3%83%83%E3%83%88%E5%B1%A4
+インダストリー4.0	https://ja.wikipedia.org/wiki/%E3%82%A4%E3%83%B3%E3%83%80%E3%82%B9%E3%83%88%E3%83%AA%E3%83%BC4.0
+ウィキペディア最初の編集	https://ja.wikipedia.org/wiki/%E3%82%A6%E3%82%A3%E3%82%AD%E3%83%9A%E3%83%87%E3%82%A3%E3%82%A2%E6%9C%80%E5%88%9D%E3%81%AE%E7%B7%A8%E9%9B%86
+ウィリアムス管	https://ja.wikipedia.org/wiki/%E3%82%A6%E3%82%A3%E3%83%AA%E3%82%A2%E3%83%A0%E3%82%B9%E7%AE%A1
+ウェブ指向アーキテクチャ	https://ja.wikipedia.org/wiki/%E3%82%A6%E3%82%A7%E3%83%96%E6%8C%87%E5%90%91%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3
+エイホ–コラシック法	https://ja.wikipedia.org/wiki/%E3%82%A8%E3%82%A4%E3%83%9B%E2%80%93%E3%82%B3%E3%83%A9%E3%82%B7%E3%83%83%E3%82%AF%E6%B3%95
+エンドツーエンド暗号化	https://ja.wikipedia.org/wiki/%E3%82%A8%E3%83%B3%E3%83%89%E3%83%84%E3%83%BC%E3%82%A8%E3%83%B3%E3%83%89%E6%9A%97%E5%8F%B7%E5%8C%96
+エンドユーザー・デベロプメント	https://ja.wikipedia.org/wiki/%E3%82%A8%E3%83%B3%E3%83%89%E3%83%A6%E3%83%BC%E3%82%B6%E3%83%BC%E3%83%BB%E3%83%87%E3%83%99%E3%83%AD%E3%83%97%E3%83%A1%E3%83%B3%E3%83%88
+オブジェクトモデル	https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%96%E3%82%B8%E3%82%A7%E3%82%AF%E3%83%88%E3%83%A2%E3%83%87%E3%83%AB
+オブジェクトモデル化技法	https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%96%E3%82%B8%E3%82%A7%E3%82%AF%E3%83%88%E3%83%A2%E3%83%87%E3%83%AB%E5%8C%96%E6%8A%80%E6%B3%95
+オメガ符号	https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%A1%E3%82%AC%E7%AC%A6%E5%8F%B7
+オルタネートルート	https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%AB%E3%82%BF%E3%83%8D%E3%83%BC%E3%83%88%E3%83%AB%E3%83%BC%E3%83%88
+オンラインソフトウェア	https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%B3%E3%83%A9%E3%82%A4%E3%83%B3%E3%82%BD%E3%83%95%E3%83%88%E3%82%A6%E3%82%A7%E3%82%A2
+オンライントランザクション処理	https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%B3%E3%83%A9%E3%82%A4%E3%83%B3%E3%83%88%E3%83%A9%E3%83%B3%E3%82%B6%E3%82%AF%E3%82%B7%E3%83%A7%E3%83%B3%E5%87%A6%E7%90%86
+オーセンティケーテッド・レシーブド・チェーン	https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%BC%E3%82%BB%E3%83%B3%E3%83%86%E3%82%A3%E3%82%B1%E3%83%BC%E3%83%86%E3%83%83%E3%83%89%E3%83%BB%E3%83%AC%E3%82%B7%E3%83%BC%E3%83%96%E3%83%89%E3%83%BB%E3%83%81%E3%82%A7%E3%83%BC%E3%83%B3
+オープンソースソフトウェアとクローズドソースソフトウェアの比較	https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%BC%E3%83%97%E3%83%B3%E3%82%BD%E3%83%BC%E3%82%B9%E3%82%BD%E3%83%95%E3%83%88%E3%82%A6%E3%82%A7%E3%82%A2%E3%81%A8%E3%82%AF%E3%83%AD%E3%83%BC%E3%82%BA%E3%83%89%E3%82%BD%E3%83%BC%E3%82%B9%E3%82%BD%E3%83%95%E3%83%88%E3%82%A6%E3%82%A7%E3%82%A2%E3%81%AE%E6%AF%94%E8%BC%83
+オープンバッジ	https://ja.wikipedia.org/wiki/%E3%82%AA%E3%83%BC%E3%83%97%E3%83%B3%E3%83%90%E3%83%83%E3%82%B8
+カオの法則	https://ja.wikipedia.org/wiki/%E3%82%AB%E3%82%AA%E3%81%AE%E6%B3%95%E5%89%87
+カスタマ構内設備	https://ja.wikipedia.org/wiki/%E3%82%AB%E3%82%B9%E3%82%BF%E3%83%9E%E6%A7%8B%E5%86%85%E8%A8%AD%E5%82%99
+カッコウ探索	https://ja.wikipedia.org/wiki/%E3%82%AB%E3%83%83%E3%82%B3%E3%82%A6%E6%8E%A2%E7%B4%A2
+カハンの加算アルゴリズム	https://ja.wikipedia.org/wiki/%E3%82%AB%E3%83%8F%E3%83%B3%E3%81%AE%E5%8A%A0%E7%AE%97%E3%82%A2%E3%83%AB%E3%82%B4%E3%83%AA%E3%82%BA%E3%83%A0
+カラツバ法	https://ja.wikipedia.org/wiki/%E3%82%AB%E3%83%A9%E3%83%84%E3%83%90%E6%B3%95
+カリー化	https://ja.wikipedia.org/wiki/%E3%82%AB%E3%83%AA%E3%83%BC%E5%8C%96
+カルノー図	https://ja.wikipedia.org/wiki/%E3%82%AB%E3%83%AB%E3%83%8E%E3%83%BC%E5%9B%B3
+カルバック・ライブラー情報量	https://ja.wikipedia.org/wiki/%E3%82%AB%E3%83%AB%E3%83%90%E3%83%83%E3%82%AF%E3%83%BB%E3%83%A9%E3%82%A4%E3%83%96%E3%83%A9%E3%83%BC%E6%83%85%E5%A0%B1%E9%87%8F
+ガウス過程	https://ja.wikipedia.org/wiki/%E3%82%AC%E3%82%A6%E3%82%B9%E9%81%8E%E7%A8%8B
+ガンマ値	https://ja.wikipedia.org/wiki/%E3%82%AC%E3%83%B3%E3%83%9E%E5%80%A4
+キャッシュ (コンピュータシステム)	https://ja.wikipedia.org/wiki/%E3%82%AD%E3%83%A3%E3%83%83%E3%82%B7%E3%83%A5_%28%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0%29
+キャプチャー・ザ・フラッグ	https://ja.wikipedia.org/wiki/%E3%82%AD%E3%83%A3%E3%83%97%E3%83%81%E3%83%A3%E3%83%BC%E3%83%BB%E3%82%B6%E3%83%BB%E3%83%95%E3%83%A9%E3%83%83%E3%82%B0
+クリティカルパス法	https://ja.wikipedia.org/wiki/%E3%82%AF%E3%83%AA%E3%83%86%E3%82%A3%E3%82%AB%E3%83%AB%E3%83%91%E3%82%B9%E6%B3%95
+クリーネ代数	https://ja.wikipedia.org/wiki/%E3%82%AF%E3%83%AA%E3%83%BC%E3%83%8D%E4%BB%A3%E6%95%B0
+クロック・データ・リカバリ	https://ja.wikipedia.org/wiki/%E3%82%AF%E3%83%AD%E3%83%83%E3%82%AF%E3%83%BB%E3%83%87%E3%83%BC%E3%82%BF%E3%83%BB%E3%83%AA%E3%82%AB%E3%83%90%E3%83%AA
+グラフィティ (Palm)	https://ja.wikipedia.org/wiki/%E3%82%B0%E3%83%A9%E3%83%95%E3%82%A3%E3%83%86%E3%82%A3_%28Palm%29
+グレート・キャノン	https://ja.wikipedia.org/wiki/%E3%82%B0%E3%83%AC%E3%83%BC%E3%83%88%E3%83%BB%E3%82%AD%E3%83%A3%E3%83%8E%E3%83%B3
+コードの臭い	https://ja.wikipedia.org/wiki/%E3%82%B3%E3%83%BC%E3%83%89%E3%81%AE%E8%87%AD%E3%81%84
+ゴッパ符号	https://ja.wikipedia.org/wiki/%E3%82%B4%E3%83%83%E3%83%91%E7%AC%A6%E5%8F%B7
+ゴロム符号	https://ja.wikipedia.org/wiki/%E3%82%B4%E3%83%AD%E3%83%A0%E7%AC%A6%E5%8F%B7
+サポートベクターマシン	https://ja.wikipedia.org/wiki/%E3%82%B5%E3%83%9D%E3%83%BC%E3%83%88%E3%83%99%E3%82%AF%E3%82%BF%E3%83%BC%E3%83%9E%E3%82%B7%E3%83%B3
+サーチエンジンマーケティング	https://ja.wikipedia.org/wiki/%E3%82%B5%E3%83%BC%E3%83%81%E3%82%A8%E3%83%B3%E3%82%B8%E3%83%B3%E3%83%9E%E3%83%BC%E3%82%B1%E3%83%86%E3%82%A3%E3%83%B3%E3%82%B0
+ザ・マシン (コンピュータ・アーキテクチャ)	https://ja.wikipedia.org/wiki/%E3%82%B6%E3%83%BB%E3%83%9E%E3%82%B7%E3%83%B3_%28%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF%E3%83%BB%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3%29
+シェル芸	https://ja.wikipedia.org/wiki/%E3%82%B7%E3%82%A7%E3%83%AB%E8%8A%B8
+シグモイド関数	https://ja.wikipedia.org/wiki/%E3%82%B7%E3%82%B0%E3%83%A2%E3%82%A4%E3%83%89%E9%96%A2%E6%95%B0
+シャノンの情報源符号化定理	https://ja.wikipedia.org/wiki/%E3%82%B7%E3%83%A3%E3%83%8E%E3%83%B3%E3%81%AE%E6%83%85%E5%A0%B1%E6%BA%90%E7%AC%A6%E5%8F%B7%E5%8C%96%E5%AE%9A%E7%90%86
+シュガートアソシエイツ	https://ja.wikipedia.org/wiki/%E3%82%B7%E3%83%A5%E3%82%AC%E3%83%BC%E3%83%88%E3%82%A2%E3%82%BD%E3%82%B7%E3%82%A8%E3%82%A4%E3%83%84
+シルヴィオ・サヴァレーゼ	https://ja.wikipedia.org/wiki/%E3%82%B7%E3%83%AB%E3%83%B4%E3%82%A3%E3%82%AA%E3%83%BB%E3%82%B5%E3%83%B4%E3%82%A1%E3%83%AC%E3%83%BC%E3%82%BC
+シングルボードコンピュータ	https://ja.wikipedia.org/wiki/%E3%82%B7%E3%83%B3%E3%82%B0%E3%83%AB%E3%83%9C%E3%83%BC%E3%83%89%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF
+シーケンシャル・ファンクション・チャート	https://ja.wikipedia.org/wiki/%E3%82%B7%E3%83%BC%E3%82%B1%E3%83%B3%E3%82%B7%E3%83%A3%E3%83%AB%E3%83%BB%E3%83%95%E3%82%A1%E3%83%B3%E3%82%AF%E3%82%B7%E3%83%A7%E3%83%B3%E3%83%BB%E3%83%81%E3%83%A3%E3%83%BC%E3%83%88
+シーケンスペア	https://ja.wikipedia.org/wiki/%E3%82%B7%E3%83%BC%E3%82%B1%E3%83%B3%E3%82%B9%E3%83%9A%E3%82%A2
+ジェンセン・シャノン・ダイバージェンス	https://ja.wikipedia.org/wiki/%E3%82%B8%E3%82%A7%E3%83%B3%E3%82%BB%E3%83%B3%E3%83%BB%E3%82%B7%E3%83%A3%E3%83%8E%E3%83%B3%E3%83%BB%E3%83%80%E3%82%A4%E3%83%90%E3%83%BC%E3%82%B8%E3%82%A7%E3%83%B3%E3%82%B9
+ジャクソンの構造化プログラミング	https://ja.wikipedia.org/wiki/%E3%82%B8%E3%83%A3%E3%82%AF%E3%82%BD%E3%83%B3%E3%81%AE%E6%A7%8B%E9%80%A0%E5%8C%96%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0
+スイッチドファブリック	https://ja.wikipedia.org/wiki/%E3%82%B9%E3%82%A4%E3%83%83%E3%83%81%E3%83%89%E3%83%95%E3%82%A1%E3%83%96%E3%83%AA%E3%83%83%E3%82%AF
+スキーマ言語	https://ja.wikipedia.org/wiki/%E3%82%B9%E3%82%AD%E3%83%BC%E3%83%9E%E8%A8%80%E8%AA%9E
+スケープゴート木	https://ja.wikipedia.org/wiki/%E3%82%B9%E3%82%B1%E3%83%BC%E3%83%97%E3%82%B4%E3%83%BC%E3%83%88%E6%9C%A8
+スタック	https://ja.wikipedia.org/wiki/%E3%82%B9%E3%82%BF%E3%83%83%E3%82%AF
+ストラクチャード・テキスト	https://ja.wikipedia.org/wiki/%E3%82%B9%E3%83%88%E3%83%A9%E3%82%AF%E3%83%81%E3%83%A3%E3%83%BC%E3%83%89%E3%83%BB%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88
+スプレー木	https://ja.wikipedia.org/wiki/%E3%82%B9%E3%83%97%E3%83%AC%E3%83%BC%E6%9C%A8
+スループット	https://ja.wikipedia.org/wiki/%E3%82%B9%E3%83%AB%E3%83%BC%E3%83%97%E3%83%83%E3%83%88
+スーパーコンピュータ	https://ja.wikipedia.org/wiki/%E3%82%B9%E3%83%BC%E3%83%91%E3%83%BC%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF
+セキュリティ侵害インジケーター	https://ja.wikipedia.org/wiki/%E3%82%BB%E3%82%AD%E3%83%A5%E3%83%AA%E3%83%86%E3%82%A3%E4%BE%B5%E5%AE%B3%E3%82%A4%E3%83%B3%E3%82%B8%E3%82%B1%E3%83%BC%E3%82%BF%E3%83%BC
+セキュリティ記述子	https://ja.wikipedia.org/wiki/%E3%82%BB%E3%82%AD%E3%83%A5%E3%83%AA%E3%83%86%E3%82%A3%E8%A8%98%E8%BF%B0%E5%AD%90
+セキュリティ記述子定義言語	https://ja.wikipedia.org/wiki/%E3%82%BB%E3%82%AD%E3%83%A5%E3%83%AA%E3%83%86%E3%82%A3%E8%A8%98%E8%BF%B0%E5%AD%90%E5%AE%9A%E7%BE%A9%E8%A8%80%E8%AA%9E
+セグメント木	https://ja.wikipedia.org/wiki/%E3%82%BB%E3%82%B0%E3%83%A1%E3%83%B3%E3%83%88%E6%9C%A8
+セシィ–ウルマン法	https://ja.wikipedia.org/wiki/%E3%82%BB%E3%82%B7%E3%82%A3%E2%80%93%E3%82%A6%E3%83%AB%E3%83%9E%E3%83%B3%E6%B3%95
+セレクトロン管	https://ja.wikipedia.org/wiki/%E3%82%BB%E3%83%AC%E3%82%AF%E3%83%88%E3%83%AD%E3%83%B3%E7%AE%A1
+ソフトウェア危機	https://ja.wikipedia.org/wiki/%E3%82%BD%E3%83%95%E3%83%88%E3%82%A6%E3%82%A7%E3%82%A2%E5%8D%B1%E6%A9%9F
+タイミング図	https://ja.wikipedia.org/wiki/%E3%82%BF%E3%82%A4%E3%83%9F%E3%83%B3%E3%82%B0%E5%9B%B3
+ダイレクトSMTP	https://ja.wikipedia.org/wiki/%E3%83%80%E3%82%A4%E3%83%AC%E3%82%AF%E3%83%88SMTP
+ダグラス・エンゲルバート	https://ja.wikipedia.org/wiki/%E3%83%80%E3%82%B0%E3%83%A9%E3%82%B9%E3%83%BB%E3%82%A8%E3%83%B3%E3%82%B2%E3%83%AB%E3%83%90%E3%83%BC%E3%83%88
+チューリング陥穽	https://ja.wikipedia.org/wiki/%E3%83%81%E3%83%A5%E3%83%BC%E3%83%AA%E3%83%B3%E3%82%B0%E9%99%A5%E7%A9%BD
+テンプレート (プログラミング)	https://ja.wikipedia.org/wiki/%E3%83%86%E3%83%B3%E3%83%97%E3%83%AC%E3%83%BC%E3%83%88_%28%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%29
+デジタルウェルビーイング	https://ja.wikipedia.org/wiki/%E3%83%87%E3%82%B8%E3%82%BF%E3%83%AB%E3%82%A6%E3%82%A7%E3%83%AB%E3%83%93%E3%83%BC%E3%82%A4%E3%83%B3%E3%82%B0
+デジタル加入者線	https://ja.wikipedia.org/wiki/%E3%83%87%E3%82%B8%E3%82%BF%E3%83%AB%E5%8A%A0%E5%85%A5%E8%80%85%E7%B7%9A
+デナード則	https://ja.wikipedia.org/wiki/%E3%83%87%E3%83%8A%E3%83%BC%E3%83%89%E5%89%87
+デュアルチャネル	https://ja.wikipedia.org/wiki/%E3%83%87%E3%83%A5%E3%82%A2%E3%83%AB%E3%83%81%E3%83%A3%E3%83%8D%E3%83%AB
+データキューブ	https://ja.wikipedia.org/wiki/%E3%83%87%E3%83%BC%E3%82%BF%E3%82%AD%E3%83%A5%E3%83%BC%E3%83%96
+データサイエンス	https://ja.wikipedia.org/wiki/%E3%83%87%E3%83%BC%E3%82%BF%E3%82%B5%E3%82%A4%E3%82%A8%E3%83%B3%E3%82%B9
+データ通信サービス	https://ja.wikipedia.org/wiki/%E3%83%87%E3%83%BC%E3%82%BF%E9%80%9A%E4%BF%A1%E3%82%B5%E3%83%BC%E3%83%93%E3%82%B9
+ドッペルゲンガー・ドメイン	https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%83%E3%83%9A%E3%83%AB%E3%82%B2%E3%83%B3%E3%82%AC%E3%83%BC%E3%83%BB%E3%83%89%E3%83%A1%E3%82%A4%E3%83%B3
+ドメイン固有言語	https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A1%E3%82%A4%E3%83%B3%E5%9B%BA%E6%9C%89%E8%A8%80%E8%AA%9E
+ニューロモルフィック・エンジニアリング	https://ja.wikipedia.org/wiki/%E3%83%8B%E3%83%A5%E3%83%BC%E3%83%AD%E3%83%A2%E3%83%AB%E3%83%95%E3%82%A3%E3%83%83%E3%82%AF%E3%83%BB%E3%82%A8%E3%83%B3%E3%82%B8%E3%83%8B%E3%82%A2%E3%83%AA%E3%83%B3%E3%82%B0
+ヌル終端文字列	https://ja.wikipedia.org/wiki/%E3%83%8C%E3%83%AB%E7%B5%82%E7%AB%AF%E6%96%87%E5%AD%97%E5%88%97
+ネットフォレスト	https://ja.wikipedia.org/wiki/%E3%83%8D%E3%83%83%E3%83%88%E3%83%95%E3%82%A9%E3%83%AC%E3%82%B9%E3%83%88
+ネットワークエンジニア	https://ja.wikipedia.org/wiki/%E3%83%8D%E3%83%83%E3%83%88%E3%83%AF%E3%83%BC%E3%82%AF%E3%82%A8%E3%83%B3%E3%82%B8%E3%83%8B%E3%82%A2
+ネットワークオペレーティングシステム	https://ja.wikipedia.org/wiki/%E3%83%8D%E3%83%83%E3%83%88%E3%83%AF%E3%83%BC%E3%82%AF%E3%82%AA%E3%83%9A%E3%83%AC%E3%83%BC%E3%83%86%E3%82%A3%E3%83%B3%E3%82%B0%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0
+ノンス	https://ja.wikipedia.org/wiki/%E3%83%8E%E3%83%B3%E3%82%B9
+ハッシュ木	https://ja.wikipedia.org/wiki/%E3%83%8F%E3%83%83%E3%82%B7%E3%83%A5%E6%9C%A8
+ハフマン符号	https://ja.wikipedia.org/wiki/%E3%83%8F%E3%83%95%E3%83%9E%E3%83%B3%E7%AC%A6%E5%8F%B7
+ハンドルネーム	https://ja.wikipedia.org/wiki/%E3%83%8F%E3%83%B3%E3%83%89%E3%83%AB%E3%83%8D%E3%83%BC%E3%83%A0
+ハードウェア記述言語	https://ja.wikipedia.org/wiki/%E3%83%8F%E3%83%BC%E3%83%89%E3%82%A6%E3%82%A7%E3%82%A2%E8%A8%98%E8%BF%B0%E8%A8%80%E8%AA%9E
+ハードコア述語	https://ja.wikipedia.org/wiki/%E3%83%8F%E3%83%BC%E3%83%89%E3%82%B3%E3%82%A2%E8%BF%B0%E8%AA%9E
+バイナリ転送プロトコル	https://ja.wikipedia.org/wiki/%E3%83%90%E3%82%A4%E3%83%8A%E3%83%AA%E8%BB%A2%E9%80%81%E3%83%97%E3%83%AD%E3%83%88%E3%82%B3%E3%83%AB
+バイラルCM	https://ja.wikipedia.org/wiki/%E3%83%90%E3%82%A4%E3%83%A9%E3%83%ABCM
+バッカス・ナウア記法	https://ja.wikipedia.org/wiki/%E3%83%90%E3%83%83%E3%82%AB%E3%82%B9%E3%83%BB%E3%83%8A%E3%82%A6%E3%82%A2%E8%A8%98%E6%B3%95
+バージョン管理システム	https://ja.wikipedia.org/wiki/%E3%83%90%E3%83%BC%E3%82%B8%E3%83%A7%E3%83%B3%E7%AE%A1%E7%90%86%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0
+パターンマッチング	https://ja.wikipedia.org/wiki/%E3%83%91%E3%82%BF%E3%83%BC%E3%83%B3%E3%83%9E%E3%83%83%E3%83%81%E3%83%B3%E3%82%B0
+パンチカードシステム	https://ja.wikipedia.org/wiki/%E3%83%91%E3%83%B3%E3%83%81%E3%82%AB%E3%83%BC%E3%83%89%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0
+ビットプレーン	https://ja.wikipedia.org/wiki/%E3%83%93%E3%83%83%E3%83%88%E3%83%97%E3%83%AC%E3%83%BC%E3%83%B3
+ビンパッキング問題	https://ja.wikipedia.org/wiki/%E3%83%93%E3%83%B3%E3%83%91%E3%83%83%E3%82%AD%E3%83%B3%E3%82%B0%E5%95%8F%E9%A1%8C
+ファンクションポイント法	https://ja.wikipedia.org/wiki/%E3%83%95%E3%82%A1%E3%83%B3%E3%82%AF%E3%82%B7%E3%83%A7%E3%83%B3%E3%83%9D%E3%82%A4%E3%83%B3%E3%83%88%E6%B3%95
+フェニック木	https://ja.wikipedia.org/wiki/%E3%83%95%E3%82%A7%E3%83%8B%E3%83%83%E3%82%AF%E6%9C%A8
+フリンの分類	https://ja.wikipedia.org/wiki/%E3%83%95%E3%83%AA%E3%83%B3%E3%81%AE%E5%88%86%E9%A1%9E
+フローティングタッチディスプレイ	https://ja.wikipedia.org/wiki/%E3%83%95%E3%83%AD%E3%83%BC%E3%83%86%E3%82%A3%E3%83%B3%E3%82%B0%E3%82%BF%E3%83%83%E3%83%81%E3%83%87%E3%82%A3%E3%82%B9%E3%83%97%E3%83%AC%E3%82%A4
+ブラムの公理	https://ja.wikipedia.org/wiki/%E3%83%96%E3%83%A9%E3%83%A0%E3%81%AE%E5%85%AC%E7%90%86
+ブルーフカ法	https://ja.wikipedia.org/wiki/%E3%83%96%E3%83%AB%E3%83%BC%E3%83%95%E3%82%AB%E6%B3%95
+ブール回路	https://ja.wikipedia.org/wiki/%E3%83%96%E3%83%BC%E3%83%AB%E5%9B%9E%E8%B7%AF
+プラグアンドプレイ	https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%A9%E3%82%B0%E3%82%A2%E3%83%B3%E3%83%89%E3%83%97%E3%83%AC%E3%82%A4
+プリム法	https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AA%E3%83%A0%E6%B3%95
+プログラム仕様	https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%A0%E4%BB%95%E6%A7%98
+プログラム書法	https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%A0%E6%9B%B8%E6%B3%95
+プロジェクトマネジャー	https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AD%E3%82%B8%E3%82%A7%E3%82%AF%E3%83%88%E3%83%9E%E3%83%8D%E3%82%B8%E3%83%A3%E3%83%BC
+プロセス制御ブロック	https://ja.wikipedia.org/wiki/%E3%83%97%E3%83%AD%E3%82%BB%E3%82%B9%E5%88%B6%E5%BE%A1%E3%83%96%E3%83%AD%E3%83%83%E3%82%AF
+ホーン節	https://ja.wikipedia.org/wiki/%E3%83%9B%E3%83%BC%E3%83%B3%E7%AF%80
+ボックス化	https://ja.wikipedia.org/wiki/%E3%83%9C%E3%83%83%E3%82%AF%E3%82%B9%E5%8C%96
+ボロノイ図	https://ja.wikipedia.org/wiki/%E3%83%9C%E3%83%AD%E3%83%8E%E3%82%A4%E5%9B%B3
+ポリシーベース管理	https://ja.wikipedia.org/wiki/%E3%83%9D%E3%83%AA%E3%82%B7%E3%83%BC%E3%83%99%E3%83%BC%E3%82%B9%E7%AE%A1%E7%90%86
+ポータブルデータターミナル	https://ja.wikipedia.org/wiki/%E3%83%9D%E3%83%BC%E3%82%BF%E3%83%96%E3%83%AB%E3%83%87%E3%83%BC%E3%82%BF%E3%82%BF%E3%83%BC%E3%83%9F%E3%83%8A%E3%83%AB
+ポール・クリスティアーノ	https://ja.wikipedia.org/wiki/%E3%83%9D%E3%83%BC%E3%83%AB%E3%83%BB%E3%82%AF%E3%83%AA%E3%82%B9%E3%83%86%E3%82%A3%E3%82%A2%E3%83%BC%E3%83%8E
+マルコフ確率場	https://ja.wikipedia.org/wiki/%E3%83%9E%E3%83%AB%E3%82%B3%E3%83%95%E7%A2%BA%E7%8E%87%E5%A0%B4
+マージン分類器	https://ja.wikipedia.org/wiki/%E3%83%9E%E3%83%BC%E3%82%B8%E3%83%B3%E5%88%86%E9%A1%9E%E5%99%A8
+マーチングキューブ法	https://ja.wikipedia.org/wiki/%E3%83%9E%E3%83%BC%E3%83%81%E3%83%B3%E3%82%B0%E3%82%AD%E3%83%A5%E3%83%BC%E3%83%96%E6%B3%95
+メタクソ化	https://ja.wikipedia.org/wiki/%E3%83%A1%E3%82%BF%E3%82%AF%E3%82%BD%E5%8C%96
+メタバース	https://ja.wikipedia.org/wiki/%E3%83%A1%E3%82%BF%E3%83%90%E3%83%BC%E3%82%B9
+メモ化	https://ja.wikipedia.org/wiki/%E3%83%A1%E3%83%A2%E5%8C%96
+メールサーバ	https://ja.wikipedia.org/wiki/%E3%83%A1%E3%83%BC%E3%83%AB%E3%82%B5%E3%83%BC%E3%83%90
+モデル駆動型アーキテクチャ	https://ja.wikipedia.org/wiki/%E3%83%A2%E3%83%87%E3%83%AB%E9%A7%86%E5%8B%95%E5%9E%8B%E3%82%A2%E3%83%BC%E3%82%AD%E3%83%86%E3%82%AF%E3%83%81%E3%83%A3
+モンテカルロ木探索	https://ja.wikipedia.org/wiki/%E3%83%A2%E3%83%B3%E3%83%86%E3%82%AB%E3%83%AB%E3%83%AD%E6%9C%A8%E6%8E%A2%E7%B4%A2
+ユーザ・網インタフェース	https://ja.wikipedia.org/wiki/%E3%83%A6%E3%83%BC%E3%82%B6%E3%83%BB%E7%B6%B2%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%95%E3%82%A7%E3%83%BC%E3%82%B9
+ラウンドトリップタイム	https://ja.wikipedia.org/wiki/%E3%83%A9%E3%82%A6%E3%83%B3%E3%83%89%E3%83%88%E3%83%AA%E3%83%83%E3%83%97%E3%82%BF%E3%82%A4%E3%83%A0
+ラグハック	https://ja.wikipedia.org/wiki/%E3%83%A9%E3%82%B0%E3%83%8F%E3%83%83%E3%82%AF
+ランダムアクセス	https://ja.wikipedia.org/wiki/%E3%83%A9%E3%83%B3%E3%83%80%E3%83%A0%E3%82%A2%E3%82%AF%E3%82%BB%E3%82%B9
+ラーニング ツールズ インターオペラビリティ	https://ja.wikipedia.org/wiki/%E3%83%A9%E3%83%BC%E3%83%8B%E3%83%B3%E3%82%B0_%E3%83%84%E3%83%BC%E3%83%AB%E3%82%BA_%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%BC%E3%82%AA%E3%83%9A%E3%83%A9%E3%83%93%E3%83%AA%E3%83%86%E3%82%A3
+リッチコミュニケーションサービス	https://ja.wikipedia.org/wiki/%E3%83%AA%E3%83%83%E3%83%81%E3%82%B3%E3%83%9F%E3%83%A5%E3%83%8B%E3%82%B1%E3%83%BC%E3%82%B7%E3%83%A7%E3%83%B3%E3%82%B5%E3%83%BC%E3%83%93%E3%82%B9
+リンク層	https://ja.wikipedia.org/wiki/%E3%83%AA%E3%83%B3%E3%82%AF%E5%B1%A4
+レンダーファーム	https://ja.wikipedia.org/wiki/%E3%83%AC%E3%83%B3%E3%83%80%E3%83%BC%E3%83%95%E3%82%A1%E3%83%BC%E3%83%A0
+ロングタームサポート	https://ja.wikipedia.org/wiki/%E3%83%AD%E3%83%B3%E3%82%B0%E3%82%BF%E3%83%BC%E3%83%A0%E3%82%B5%E3%83%9D%E3%83%BC%E3%83%88
+ワークステーション	https://ja.wikipedia.org/wiki/%E3%83%AF%E3%83%BC%E3%82%AF%E3%82%B9%E3%83%86%E3%83%BC%E3%82%B7%E3%83%A7%E3%83%B3
+ワーシャル–フロイド法	https://ja.wikipedia.org/wiki/%E3%83%AF%E3%83%BC%E3%82%B7%E3%83%A3%E3%83%AB%E2%80%93%E3%83%95%E3%83%AD%E3%82%A4%E3%83%89%E6%B3%95
+ヴェイパーウェイヴ	https://ja.wikipedia.org/wiki/%E3%83%B4%E3%82%A7%E3%82%A4%E3%83%91%E3%83%BC%E3%82%A6%E3%82%A7%E3%82%A4%E3%83%B4
+一意性制約	https://ja.wikipedia.org/wiki/%E4%B8%80%E6%84%8F%E6%80%A7%E5%88%B6%E7%B4%84
+一般数体篩法	https://ja.wikipedia.org/wiki/%E4%B8%80%E8%88%AC%E6%95%B0%E4%BD%93%E7%AF%A9%E6%B3%95
+三分探索木	https://ja.wikipedia.org/wiki/%E4%B8%89%E5%88%86%E6%8E%A2%E7%B4%A2%E6%9C%A8
+三項演算子	https://ja.wikipedia.org/wiki/%E4%B8%89%E9%A0%85%E6%BC%94%E7%AE%97%E5%AD%90
+下位層プロトコル	https://ja.wikipedia.org/wiki/%E4%B8%8B%E4%BD%8D%E5%B1%A4%E3%83%97%E3%83%AD%E3%83%88%E3%82%B3%E3%83%AB
+不偏レンダリング	https://ja.wikipedia.org/wiki/%E4%B8%8D%E5%81%8F%E3%83%AC%E3%83%B3%E3%83%80%E3%83%AA%E3%83%B3%E3%82%B0
+世界コンピュータ将棋選手権	https://ja.wikipedia.org/wiki/%E4%B8%96%E7%95%8C%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%82%BF%E5%B0%86%E6%A3%8B%E9%81%B8%E6%89%8B%E6%A8%A9
+並行計算	https://ja.wikipedia.org/wiki/%E4%B8%A6%E8%A1%8C%E8%A8%88%E7%AE%97
+中心性	https://ja.wikipedia.org/wiki/%E4%B8%AD%E5%BF%83%E6%80%A7
+中置記法	https://ja.wikipedia.org/wiki/%E4%B8%AD%E7%BD%AE%E8%A8%98%E6%B3%95
+中間者攻撃	https://ja.wikipedia.org/wiki/%E4%B8%AD%E9%96%93%E8%80%85%E6%94%BB%E6%92%83
+主キー	https://ja.wikipedia.org/wiki/%E4%B8%BB%E3%82%AD%E3%83%BC
+予約語	https://ja.wikipedia.org/wiki/%E4%BA%88%E7%B4%84%E8%AA%9E
+予約語 (Ada)	https://ja.wikipedia.org/wiki/%E4%BA%88%E7%B4%84%E8%AA%9E_%28Ada%29
+予約語 (COBOL)	https://ja.wikipedia.org/wiki/%E4%BA%88%E7%B4%84%E8%AA%9E_%28COBOL%29
+事前共有鍵	https://ja.wikipedia.org/wiki/%E4%BA%8B%E5%89%8D%E5%85%B1%E6%9C%89%E9%8D%B5
+二値エントロピー関数	https://ja.wikipedia.org/wiki/%E4%BA%8C%E5%80%A4%E3%82%A8%E3%83%B3%E3%83%88%E3%83%AD%E3%83%94%E3%83%BC%E9%96%A2%E6%95%B0
+二分探索木	https://ja.wikipedia.org/wiki/%E4%BA%8C%E5%88%86%E6%8E%A2%E7%B4%A2%E6%9C%A8
+互換機	https://ja.wikipedia.org/wiki/%E4%BA%92%E6%8F%9B%E6%A9%9F
+交替性チューリング機械	https://ja.wikipedia.org/wiki/%E4%BA%A4%E6%9B%BF%E6%80%A7%E3%83%81%E3%83%A5%E3%83%BC%E3%83%AA%E3%83%B3%E3%82%B0%E6%A9%9F%E6%A2%B0
+人間のフィードバックによる強化学習	https://ja.wikipedia.org/wiki/%E4%BA%BA%E9%96%93%E3%81%AE%E3%83%95%E3%82%A3%E3%83%BC%E3%83%89%E3%83%90%E3%83%83%E3%82%AF%E3%81%AB%E3%82%88%E3%82%8B%E5%BC%B7%E5%8C%96%E5%AD%A6%E7%BF%92
+仕様及び記述言語	https://ja.wikipedia.org/wiki/%E4%BB%95%E6%A7%98%E5%8F%8A%E3%81%B3%E8%A8%98%E8%BF%B0%E8%A8%80%E8%AA%9E
+仕様記述言語	https://ja.wikipedia.org/wiki/%E4%BB%95%E6%A7%98%E8%A8%98%E8%BF%B0%E8%A8%80%E8%AA%9E
+令状のカナリア	https://ja.wikipedia.org/wiki/%E4%BB%A4%E7%8A%B6%E3%81%AE%E3%82%AB%E3%83%8A%E3%83%AA%E3%82%A2
+仮想スイッチ	https://ja.wikipedia.org/wiki/%E4%BB%AE%E6%83%B3%E3%82%B9%E3%82%A4%E3%83%83%E3%83%81
+仮想専用サーバ	https://ja.wikipedia.org/wiki/%E4%BB%AE%E6%83%B3%E5%B0%82%E7%94%A8%E3%82%B5%E3%83%BC%E3%83%90
+仮数	https://ja.wikipedia.org/wiki/%E4%BB%AE%E6%95%B0
+企業アプリケーション	https://ja.wikipedia.org/wiki/%E4%BC%81%E6%A5%AD%E3%82%A2%E3%83%97%E3%83%AA%E3%82%B1%E3%83%BC%E3%82%B7%E3%83%A7%E3%83%B3
+住性 (型理論)	https://ja.wikipedia.org/wiki/%E4%BD%8F%E6%80%A7_%28%E5%9E%8B%E7%90%86%E8%AB%96%29
+例示による問い合わせ	https://ja.wikipedia.org/wiki/%E4%BE%8B%E7%A4%BA%E3%81%AB%E3%82%88%E3%82%8B%E5%95%8F%E3%81%84%E5%90%88%E3%82%8F%E3%81%9B
+依存ファイル	https://ja.wikipedia.org/wiki/%E4%BE%9D%E5%AD%98%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB
+依存型	https://ja.wikipedia.org/wiki/%E4%BE%9D%E5%AD%98%E5%9E%8B
+個告	https://ja.wikipedia.org/wiki/%E5%80%8B%E5%91%8A
+停止性問題	https://ja.wikipedia.org/wiki/%E5%81%9C%E6%AD%A2%E6%80%A7%E5%95%8F%E9%A1%8C
+八進法	https://ja.wikipedia.org/wiki/%E5%85%AB%E9%80%B2%E6%B3%95
+公開鍵基盤	https://ja.wikipedia.org/wiki/%E5%85%AC%E9%96%8B%E9%8D%B5%E5%9F%BA%E7%9B%A4
+共有メモリ	https://ja.wikipedia.org/wiki/%E5%85%B1%E6%9C%89%E3%83%A1%E3%83%A2%E3%83%AA
+共通脆弱性タイプ一覧	https://ja.wikipedia.org/wiki/%E5%85%B1%E9%80%9A%E8%84%86%E5%BC%B1%E6%80%A7%E3%82%BF%E3%82%A4%E3%83%97%E4%B8%80%E8%A6%A7
+再入可能	https://ja.wikipedia.org/wiki/%E5%86%8D%E5%85%A5%E5%8F%AF%E8%83%BD
+再帰下降構文解析	https://ja.wikipedia.org/wiki/%E5%86%8D%E5%B8%B0%E4%B8%8B%E9%99%8D%E6%A7%8B%E6%96%87%E8%A7%A3%E6%9E%90
+冗字	https://ja.wikipedia.org/wiki/%E5%86%97%E5%AD%97
+分散ハッシュテーブル	https://ja.wikipedia.org/wiki/%E5%88%86%E6%95%A3%E3%83%8F%E3%83%83%E3%82%B7%E3%83%A5%E3%83%86%E3%83%BC%E3%83%96%E3%83%AB
+分枝価格法	https://ja.wikipedia.org/wiki/%E5%88%86%E6%9E%9D%E4%BE%A1%E6%A0%BC%E6%B3%95
+分枝限定法	https://ja.wikipedia.org/wiki/%E5%88%86%E6%9E%9D%E9%99%90%E5%AE%9A%E6%B3%95
+制約論理プログラミング	https://ja.wikipedia.org/wiki/%E5%88%B6%E7%B4%84%E8%AB%96%E7%90%86%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0
+制約論理プログラミング言語	https://ja.wikipedia.org/wiki/%E5%88%B6%E7%B4%84%E8%AB%96%E7%90%86%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0%E8%A8%80%E8%AA%9E
+力まかせ探索	https://ja.wikipedia.org/wiki/%E5%8A%9B%E3%81%BE%E3%81%8B%E3%81%9B%E6%8E%A2%E7%B4%A2
+加入者網終端装置	https://ja.wikipedia.org/wiki/%E5%8A%A0%E5%85%A5%E8%80%85%E7%B6%B2%E7%B5%82%E7%AB%AF%E8%A3%85%E7%BD%AE
+動的計画法	https://ja.wikipedia.org/wiki/%E5%8B%95%E7%9A%84%E8%A8%88%E7%94%BB%E6%B3%95
+勾配ブースティング	https://ja.wikipedia.org/wiki/%E5%8B%BE%E9%85%8D%E3%83%96%E3%83%BC%E3%82%B9%E3%83%86%E3%82%A3%E3%83%B3%E3%82%B0
+勾配法	https://ja.wikipedia.org/wiki/%E5%8B%BE%E9%85%8D%E6%B3%95
+勾配消失問題	https://ja.wikipedia.org/wiki/%E5%8B%BE%E9%85%8D%E6%B6%88%E5%A4%B1%E5%95%8F%E9%A1%8C
+区分化大域アドレス空間	https://ja.wikipedia.org/wiki/%E5%8C%BA%E5%88%86%E5%8C%96%E5%A4%A7%E5%9F%9F%E3%82%A2%E3%83%89%E3%83%AC%E3%82%B9%E7%A9%BA%E9%96%93
+区間木	https://ja.wikipedia.org/wiki/%E5%8C%BA%E9%96%93%E6%9C%A8
+半教師あり学習	https://ja.wikipedia.org/wiki/%E5%8D%8A%E6%95%99%E5%B8%AB%E3%81%82%E3%82%8A%E5%AD%A6%E7%BF%92
+単一換字式暗号	https://ja.wikipedia.org/wiki/%E5%8D%98%E4%B8%80%E6%8F%9B%E5%AD%97%E5%BC%8F%E6%9A%97%E5%8F%B7
+単一障害点	https://ja.wikipedia.org/wiki/%E5%8D%98%E4%B8%80%E9%9A%9C%E5%AE%B3%E7%82%B9
+危殆化	https://ja.wikipedia.org/wiki/%E5%8D%B1%E6%AE%86%E5%8C%96
+原像攻撃	https://ja.wikipedia.org/wiki/%E5%8E%9F%E5%83%8F%E6%94%BB%E6%92%83
+双模倣性	https://ja.wikipedia.org/wiki/%E5%8F%8C%E6%A8%A1%E5%80%A3%E6%80%A7
+反実仮想機械学習	https://ja.wikipedia.org/wiki/%E5%8F%8D%E5%AE%9F%E4%BB%AE%E6%83%B3%E6%A9%9F%E6%A2%B0%E5%AD%A6%E7%BF%92
+反復深化深さ優先探索	https://ja.wikipedia.org/wiki/%E5%8F%8D%E5%BE%A9%E6%B7%B1%E5%8C%96%E6%B7%B1%E3%81%95%E5%84%AA%E5%85%88%E6%8E%A2%E7%B4%A2
+同軸ケーブルモデム	https://ja.wikipedia.org/wiki/%E5%90%8C%E8%BB%B8%E3%82%B1%E3%83%BC%E3%83%96%E3%83%AB%E3%83%A2%E3%83%87%E3%83%A0
+否定応答	https://ja.wikipedia.org/wiki/%E5%90%A6%E5%AE%9A%E5%BF%9C%E7%AD%94
+否認不可	https://ja.wikipedia.org/wiki/%E5%90%A6%E8%AA%8D%E4%B8%8D%E5%8F%AF
+周辺DMAコントローラ	https://ja.wikipedia.org/wiki/%E5%91%A8%E8%BE%BADMA%E3%82%B3%E3%83%B3%E3%83%88%E3%83%AD%E3%83%BC%E3%83%A9
+営業支援システム	https://ja.wikipedia.org/wiki/%E5%96%B6%E6%A5%AD%E6%94%AF%E6%8F%B4%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0
+四倍精度浮動小数点数	https://ja.wikipedia.org/wiki/%E5%9B%9B%E5%80%8D%E7%B2%BE%E5%BA%A6%E6%B5%AE%E5%8B%95%E5%B0%8F%E6%95%B0%E7%82%B9%E6%95%B0
+四分木	https://ja.wikipedia.org/wiki/%E5%9B%9B%E5%88%86%E6%9C%A8
+回帰型ニューラルネットワーク	https://ja.wikipedia.org/wiki/%E5%9B%9E%E5%B8%B0%E5%9E%8B%E3%83%8B%E3%83%A5%E3%83%BC%E3%83%A9%E3%83%AB%E3%83%8D%E3%83%83%E3%83%88%E3%83%AF%E3%83%BC%E3%82%AF
+地理的トップレベルドメイン	https://ja.wikipedia.org/wiki/%E5%9C%B0%E7%90%86%E7%9A%84%E3%83%88%E3%83%83%E3%83%97%E3%83%AC%E3%83%99%E3%83%AB%E3%83%89%E3%83%A1%E3%82%A4%E3%83%B3
+型クラス	https://ja.wikipedia.org/wiki/%E5%9E%8B%E3%82%AF%E3%83%A9%E3%82%B9
+型付きラムダ計算	https://ja.wikipedia.org/wiki/%E5%9E%8B%E4%BB%98%E3%81%8D%E3%83%A9%E3%83%A0%E3%83%80%E8%A8%88%E7%AE%97
+基数木	https://ja.wikipedia.org/wiki/%E5%9F%BA%E6%95%B0%E6%9C%A8
+多値従属性	https://ja.wikipedia.org/wiki/%E5%A4%9A%E5%80%A4%E5%BE%93%E5%B1%9E%E6%80%A7
+多対一還元	https://ja.wikipedia.org/wiki/%E5%A4%9A%E5%AF%BE%E4%B8%80%E9%82%84%E5%85%83
+多腕バンディット問題	https://ja.wikipedia.org/wiki/%E5%A4%9A%E8%85%95%E3%83%90%E3%83%B3%E3%83%87%E3%82%A3%E3%83%83%E3%83%88%E5%95%8F%E9%A1%8C
+多要素認証	https://ja.wikipedia.org/wiki/%E5%A4%9A%E8%A6%81%E7%B4%A0%E8%AA%8D%E8%A8%BC
+多項式基底	https://ja.wikipedia.org/wiki/%E5%A4%9A%E9%A0%85%E5%BC%8F%E5%9F%BA%E5%BA%95
+子プロセス	https://ja.wikipedia.org/wiki/%E5%AD%90%E3%83%97%E3%83%AD%E3%82%BB%E3%82%B9
+字句解析	https://ja.wikipedia.org/wiki/%E5%AD%97%E5%8F%A5%E8%A7%A3%E6%9E%90
+宇宙船演算子	https://ja.wikipedia.org/wiki/%E5%AE%87%E5%AE%99%E8%88%B9%E6%BC%94%E7%AE%97%E5%AD%90
+定性推論	https://ja.wikipedia.org/wiki/%E5%AE%9A%E6%80%A7%E6%8E%A8%E8%AB%96
+実世界情報学科	https://ja.wikipedia.org/wiki/%E5%AE%9F%E4%B8%96%E7%95%8C%E6%83%85%E5%A0%B1%E5%AD%A6%E7%A7%91
+実行保護	https://ja.wikipedia.org/wiki/%E5%AE%9F%E8%A1%8C%E4%BF%9D%E8%AD%B7
+巡回冗長検査	https://ja.wikipedia.org/wiki/%E5%B7%A1%E5%9B%9E%E5%86%97%E9%95%B7%E6%A4%9C%E6%9F%BB
+左再帰	https://ja.wikipedia.org/wiki/%E5%B7%A6%E5%86%8D%E5%B8%B0
+差分故障解析	https://ja.wikipedia.org/wiki/%E5%B7%AE%E5%88%86%E6%95%85%E9%9A%9C%E8%A7%A3%E6%9E%90
+帯域制御	https://ja.wikipedia.org/wiki/%E5%B8%AF%E5%9F%9F%E5%88%B6%E5%BE%A1
+帯域遅延積	https://ja.wikipedia.org/wiki/%E5%B8%AF%E5%9F%9F%E9%81%85%E5%BB%B6%E7%A9%8D
+帰納バイアス	https://ja.wikipedia.org/wiki/%E5%B8%B0%E7%B4%8D%E3%83%90%E3%82%A4%E3%82%A2%E3%82%B9
+帰納プログラミング	https://ja.wikipedia.org/wiki/%E5%B8%B0%E7%B4%8D%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0
+帰納的可算言語	https://ja.wikipedia.org/wiki/%E5%B8%B0%E7%B4%8D%E7%9A%84%E5%8F%AF%E7%AE%97%E8%A8%80%E8%AA%9E
+帰納言語	https://ja.wikipedia.org/wiki/%E5%B8%B0%E7%B4%8D%E8%A8%80%E8%AA%9E
+弱鍵	https://ja.wikipedia.org/wiki/%E5%BC%B1%E9%8D%B5
+強化学習	https://ja.wikipedia.org/wiki/%E5%BC%B7%E5%8C%96%E5%AD%A6%E7%BF%92
+形式仕様記述	https://ja.wikipedia.org/wiki/%E5%BD%A2%E5%BC%8F%E4%BB%95%E6%A7%98%E8%A8%98%E8%BF%B0
+後向き連鎖	https://ja.wikipedia.org/wiki/%E5%BE%8C%E5%90%91%E3%81%8D%E9%80%A3%E9%8E%96
+復号手法	https://ja.wikipedia.org/wiki/%E5%BE%A9%E5%8F%B7%E6%89%8B%E6%B3%95
+思考ルーチン	https://ja.wikipedia.org/wiki/%E6%80%9D%E8%80%83%E3%83%AB%E3%83%BC%E3%83%81%E3%83%B3
+悪意ビット	https://ja.wikipedia.org/wiki/%E6%82%AA%E6%84%8F%E3%83%93%E3%83%83%E3%83%88
+情報システム	https://ja.wikipedia.org/wiki/%E6%83%85%E5%A0%B1%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0
+情報処理安全確保支援士	https://ja.wikipedia.org/wiki/%E6%83%85%E5%A0%B1%E5%87%A6%E7%90%86%E5%AE%89%E5%85%A8%E7%A2%BA%E4%BF%9D%E6%94%AF%E6%8F%B4%E5%A3%AB
+情報技術	https://ja.wikipedia.org/wiki/%E6%83%85%E5%A0%B1%E6%8A%80%E8%A1%93
+情報指向ネットワーク	https://ja.wikipedia.org/wiki/%E6%83%85%E5%A0%B1%E6%8C%87%E5%90%91%E3%83%8D%E3%83%83%E3%83%88%E3%83%AF%E3%83%BC%E3%82%AF
+意味ネットワーク	https://ja.wikipedia.org/wiki/%E6%84%8F%E5%91%B3%E3%83%8D%E3%83%83%E3%83%88%E3%83%AF%E3%83%BC%E3%82%AF
+感性ユーザインタフェース	https://ja.wikipedia.org/wiki/%E6%84%9F%E6%80%A7%E3%83%A6%E3%83%BC%E3%82%B6%E3%82%A4%E3%83%B3%E3%82%BF%E3%83%95%E3%82%A7%E3%83%BC%E3%82%B9
+抽象化レイヤー	https://ja.wikipedia.org/wiki/%E6%8A%BD%E8%B1%A1%E5%8C%96%E3%83%AC%E3%82%A4%E3%83%A4%E3%83%BC
+接尾辞木	https://ja.wikipedia.org/wiki/%E6%8E%A5%E5%B0%BE%E8%BE%9E%E6%9C%A8
+推移簡約	https://ja.wikipedia.org/wiki/%E6%8E%A8%E7%A7%BB%E7%B0%A1%E7%B4%84
+推移閉包	https://ja.wikipedia.org/wiki/%E6%8E%A8%E7%A7%BB%E9%96%89%E5%8C%85
+換字式暗号	https://ja.wikipedia.org/wiki/%E6%8F%9B%E5%AD%97%E5%BC%8F%E6%9A%97%E5%8F%B7
+攻性防壁	https://ja.wikipedia.org/wiki/%E6%94%BB%E6%80%A7%E9%98%B2%E5%A3%81
+数値流体力学	https://ja.wikipedia.org/wiki/%E6%95%B0%E5%80%A4%E6%B5%81%E4%BD%93%E5%8A%9B%E5%AD%A6
+文書スキーマ定義言語	https://ja.wikipedia.org/wiki/%E6%96%87%E6%9B%B8%E3%82%B9%E3%82%AD%E3%83%BC%E3%83%9E%E5%AE%9A%E7%BE%A9%E8%A8%80%E8%AA%9E
+文脈自由文法	https://ja.wikipedia.org/wiki/%E6%96%87%E8%84%88%E8%87%AA%E7%94%B1%E6%96%87%E6%B3%95
+既知平文攻撃	https://ja.wikipedia.org/wiki/%E6%97%A2%E7%9F%A5%E5%B9%B3%E6%96%87%E6%94%BB%E6%92%83
+日本語入力システムの一覧	https://ja.wikipedia.org/wiki/%E6%97%A5%E6%9C%AC%E8%AA%9E%E5%85%A5%E5%8A%9B%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0%E3%81%AE%E4%B8%80%E8%A6%A7
+時相論理	https://ja.wikipedia.org/wiki/%E6%99%82%E7%9B%B8%E8%AB%96%E7%90%86
+暗号史	https://ja.wikipedia.org/wiki/%E6%9A%97%E5%8F%B7%E5%8F%B2
+暗号論的擬似乱数生成器	https://ja.wikipedia.org/wiki/%E6%9A%97%E5%8F%B7%E8%AB%96%E7%9A%84%E6%93%AC%E4%BC%BC%E4%B9%B1%E6%95%B0%E7%94%9F%E6%88%90%E5%99%A8
+最下位ビット	https://ja.wikipedia.org/wiki/%E6%9C%80%E4%B8%8B%E4%BD%8D%E3%83%93%E3%83%83%E3%83%88
+最近傍探索	https://ja.wikipedia.org/wiki/%E6%9C%80%E8%BF%91%E5%82%8D%E6%8E%A2%E7%B4%A2
+最近傍法	https://ja.wikipedia.org/wiki/%E6%9C%80%E8%BF%91%E5%82%8D%E6%B3%95
+最長共通部分列問題	https://ja.wikipedia.org/wiki/%E6%9C%80%E9%95%B7%E5%85%B1%E9%80%9A%E9%83%A8%E5%88%86%E5%88%97%E5%95%8F%E9%A1%8C
+有限オートマトン	https://ja.wikipedia.org/wiki/%E6%9C%89%E9%99%90%E3%82%AA%E3%83%BC%E3%83%88%E3%83%9E%E3%83%88%E3%83%B3
+木構造の走査	https://ja.wikipedia.org/wiki/%E6%9C%A8%E6%A7%8B%E9%80%A0%E3%81%AE%E8%B5%B0%E6%9F%BB
+村上将太郎	https://ja.wikipedia.org/wiki/%E6%9D%91%E4%B8%8A%E5%B0%86%E5%A4%AA%E9%83%8E
+条件付き確率場	https://ja.wikipedia.org/wiki/%E6%9D%A1%E4%BB%B6%E4%BB%98%E3%81%8D%E7%A2%BA%E7%8E%87%E5%A0%B4
+桁上げ保存加算器	https://ja.wikipedia.org/wiki/%E6%A1%81%E4%B8%8A%E3%81%92%E4%BF%9D%E5%AD%98%E5%8A%A0%E7%AE%97%E5%99%A8
+植田大樹	https://ja.wikipedia.org/wiki/%E6%A4%8D%E7%94%B0%E5%A4%A7%E6%A8%B9
+検証可能秘密分散法	https://ja.wikipedia.org/wiki/%E6%A4%9C%E8%A8%BC%E5%8F%AF%E8%83%BD%E7%A7%98%E5%AF%86%E5%88%86%E6%95%A3%E6%B3%95
+楕円曲線暗号	https://ja.wikipedia.org/wiki/%E6%A5%95%E5%86%86%E6%9B%B2%E7%B7%9A%E6%9A%97%E5%8F%B7
+正則化	https://ja.wikipedia.org/wiki/%E6%AD%A3%E5%89%87%E5%8C%96
+水浸冷却技術	https://ja.wikipedia.org/wiki/%E6%B0%B4%E6%B5%B8%E5%86%B7%E5%8D%B4%E6%8A%80%E8%A1%93
+汎整数拡張	https://ja.wikipedia.org/wiki/%E6%B1%8E%E6%95%B4%E6%95%B0%E6%8B%A1%E5%BC%B5
+決定境界	https://ja.wikipedia.org/wiki/%E6%B1%BA%E5%AE%9A%E5%A2%83%E7%95%8C
+決定木	https://ja.wikipedia.org/wiki/%E6%B1%BA%E5%AE%9A%E6%9C%A8
+混同行列	https://ja.wikipedia.org/wiki/%E6%B7%B7%E5%90%8C%E8%A1%8C%E5%88%97
+無名再帰	https://ja.wikipedia.org/wiki/%E7%84%A1%E5%90%8D%E5%86%8D%E5%B8%B0
+玄箱	https://ja.wikipedia.org/wiki/%E7%8E%84%E7%AE%B1
+画像転送プロトコル	https://ja.wikipedia.org/wiki/%E7%94%BB%E5%83%8F%E8%BB%A2%E9%80%81%E3%83%97%E3%83%AD%E3%83%88%E3%82%B3%E3%83%AB
+異常検知	https://ja.wikipedia.org/wiki/%E7%95%B0%E5%B8%B8%E6%A4%9C%E7%9F%A5
+盗用検出	https://ja.wikipedia.org/wiki/%E7%9B%97%E7%94%A8%E6%A4%9C%E5%87%BA
+確率的で近似的に正しい学習	https://ja.wikipedia.org/wiki/%E7%A2%BA%E7%8E%87%E7%9A%84%E3%81%A7%E8%BF%91%E4%BC%BC%E7%9A%84%E3%81%AB%E6%AD%A3%E3%81%97%E3%81%84%E5%AD%A6%E7%BF%92
+神託機械	https://ja.wikipedia.org/wiki/%E7%A5%9E%E8%A8%97%E6%A9%9F%E6%A2%B0
+秘匿共通集合計算プロトコル	https://ja.wikipedia.org/wiki/%E7%A7%98%E5%8C%BF%E5%85%B1%E9%80%9A%E9%9B%86%E5%90%88%E8%A8%88%E7%AE%97%E3%83%97%E3%83%AD%E3%83%88%E3%82%B3%E3%83%AB
+第5世代移動通信システム	https://ja.wikipedia.org/wiki/%E7%AC%AC5%E4%B8%96%E4%BB%A3%E7%A7%BB%E5%8B%95%E9%80%9A%E4%BF%A1%E3%82%B7%E3%82%B9%E3%83%86%E3%83%A0
+組み込みスーパーコンピューティング	https://ja.wikipedia.org/wiki/%E7%B5%84%E3%81%BF%E8%BE%BC%E3%81%BF%E3%82%B9%E3%83%BC%E3%83%91%E3%83%BC%E3%82%B3%E3%83%B3%E3%83%94%E3%83%A5%E3%83%BC%E3%83%86%E3%82%A3%E3%83%B3%E3%82%B0
+組合せ最適化	https://ja.wikipedia.org/wiki/%E7%B5%84%E5%90%88%E3%81%9B%E6%9C%80%E9%81%A9%E5%8C%96
+経過実時間	https://ja.wikipedia.org/wiki/%E7%B5%8C%E9%81%8E%E5%AE%9F%E6%99%82%E9%96%93
+継続渡しスタイル	https://ja.wikipedia.org/wiki/%E7%B6%99%E7%B6%9A%E6%B8%A1%E3%81%97%E3%82%B9%E3%82%BF%E3%82%A4%E3%83%AB
+線形分類器	https://ja.wikipedia.org/wiki/%E7%B7%9A%E5%BD%A2%E5%88%86%E9%A1%9E%E5%99%A8
+線形帰還シフトレジスタ	https://ja.wikipedia.org/wiki/%E7%B7%9A%E5%BD%A2%E5%B8%B0%E9%82%84%E3%82%B7%E3%83%95%E3%83%88%E3%83%AC%E3%82%B8%E3%82%B9%E3%82%BF
+線形拘束オートマトン	https://ja.wikipedia.org/wiki/%E7%B7%9A%E5%BD%A2%E6%8B%98%E6%9D%9F%E3%82%AA%E3%83%BC%E3%83%88%E3%83%9E%E3%83%88%E3%83%B3
+線形時相論理	https://ja.wikipedia.org/wiki/%E7%B7%9A%E5%BD%A2%E6%99%82%E7%9B%B8%E8%AB%96%E7%90%86
+耐タンパ性	https://ja.wikipedia.org/wiki/%E8%80%90%E3%82%BF%E3%83%B3%E3%83%91%E6%80%A7
+肯定応答	https://ja.wikipedia.org/wiki/%E8%82%AF%E5%AE%9A%E5%BF%9C%E7%AD%94
+自動車ナンバー自動読取装置	https://ja.wikipedia.org/wiki/%E8%87%AA%E5%8B%95%E8%BB%8A%E3%83%8A%E3%83%B3%E3%83%90%E3%83%BC%E8%87%AA%E5%8B%95%E8%AA%AD%E5%8F%96%E8%A3%85%E7%BD%AE
+自己書き換えコード	https://ja.wikipedia.org/wiki/%E8%87%AA%E5%B7%B1%E6%9B%B8%E3%81%8D%E6%8F%9B%E3%81%88%E3%82%B3%E3%83%BC%E3%83%89
+自然言語処理	https://ja.wikipedia.org/wiki/%E8%87%AA%E7%84%B6%E8%A8%80%E8%AA%9E%E5%87%A6%E7%90%86
+虹彩認識	https://ja.wikipedia.org/wiki/%E8%99%B9%E5%BD%A9%E8%AA%8D%E8%AD%98
+蟻コロニー最適化	https://ja.wikipedia.org/wiki/%E8%9F%BB%E3%82%B3%E3%83%AD%E3%83%8B%E3%83%BC%E6%9C%80%E9%81%A9%E5%8C%96
+被演算子	https://ja.wikipedia.org/wiki/%E8%A2%AB%E6%BC%94%E7%AE%97%E5%AD%90
+要素管理	https://ja.wikipedia.org/wiki/%E8%A6%81%E7%B4%A0%E7%AE%A1%E7%90%86
+解集合プログラミング	https://ja.wikipedia.org/wiki/%E8%A7%A3%E9%9B%86%E5%90%88%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0
+計算幾何学	https://ja.wikipedia.org/wiki/%E8%A8%88%E7%AE%97%E5%B9%BE%E4%BD%95%E5%AD%A6
+計算木論理	https://ja.wikipedia.org/wiki/%E8%A8%88%E7%AE%97%E6%9C%A8%E8%AB%96%E7%90%86
+計算機イプシロン	https://ja.wikipedia.org/wiki/%E8%A8%88%E7%AE%97%E6%A9%9F%E3%82%A4%E3%83%97%E3%82%B7%E3%83%AD%E3%83%B3
+計算機科学	https://ja.wikipedia.org/wiki/%E8%A8%88%E7%AE%97%E6%A9%9F%E7%A7%91%E5%AD%A6
+計算等価性原理	https://ja.wikipedia.org/wiki/%E8%A8%88%E7%AE%97%E7%AD%89%E4%BE%A1%E6%80%A7%E5%8E%9F%E7%90%86
+記号接地問題	https://ja.wikipedia.org/wiki/%E8%A8%98%E5%8F%B7%E6%8E%A5%E5%9C%B0%E5%95%8F%E9%A1%8C
+識別的モデル	https://ja.wikipedia.org/wiki/%E8%AD%98%E5%88%A5%E7%9A%84%E3%83%A2%E3%83%87%E3%83%AB
+負論理	https://ja.wikipedia.org/wiki/%E8%B2%A0%E8%AB%96%E7%90%86
+超広帯域無線	https://ja.wikipedia.org/wiki/%E8%B6%85%E5%BA%83%E5%B8%AF%E5%9F%9F%E7%84%A1%E7%B7%9A
+転置インデックス	https://ja.wikipedia.org/wiki/%E8%BB%A2%E7%BD%AE%E3%82%A4%E3%83%B3%E3%83%87%E3%83%83%E3%82%AF%E3%82%B9
+述語変換意味論	https://ja.wikipedia.org/wiki/%E8%BF%B0%E8%AA%9E%E5%A4%89%E6%8F%9B%E6%84%8F%E5%91%B3%E8%AB%96
+逆ポーランド記法	https://ja.wikipedia.org/wiki/%E9%80%86%E3%83%9D%E3%83%BC%E3%83%A9%E3%83%B3%E3%83%89%E8%A8%98%E6%B3%95
+透過的データ暗号化	https://ja.wikipedia.org/wiki/%E9%80%8F%E9%81%8E%E7%9A%84%E3%83%87%E3%83%BC%E3%82%BF%E6%9A%97%E5%8F%B7%E5%8C%96
+逐次最小問題最適化法	https://ja.wikipedia.org/wiki/%E9%80%90%E6%AC%A1%E6%9C%80%E5%B0%8F%E5%95%8F%E9%A1%8C%E6%9C%80%E9%81%A9%E5%8C%96%E6%B3%95
+連長圧縮	https://ja.wikipedia.org/wiki/%E9%80%A3%E9%95%B7%E5%9C%A7%E7%B8%AE
+進化ロボティクス	https://ja.wikipedia.org/wiki/%E9%80%B2%E5%8C%96%E3%83%AD%E3%83%9C%E3%83%86%E3%82%A3%E3%82%AF%E3%82%B9
+進化戦略	https://ja.wikipedia.org/wiki/%E9%80%B2%E5%8C%96%E6%88%A6%E7%95%A5
+遺伝的プログラミング	https://ja.wikipedia.org/wiki/%E9%81%BA%E4%BC%9D%E7%9A%84%E3%83%97%E3%83%AD%E3%82%B0%E3%83%A9%E3%83%9F%E3%83%B3%E3%82%B0
+部分観測マルコフ決定過程	https://ja.wikipedia.org/wiki/%E9%83%A8%E5%88%86%E8%A6%B3%E6%B8%AC%E3%83%9E%E3%83%AB%E3%82%B3%E3%83%95%E6%B1%BA%E5%AE%9A%E9%81%8E%E7%A8%8B
+重み付き公平キューイング	https://ja.wikipedia.org/wiki/%E9%87%8D%E3%81%BF%E4%BB%98%E3%81%8D%E5%85%AC%E5%B9%B3%E3%82%AD%E3%83%A5%E3%83%BC%E3%82%A4%E3%83%B3%E3%82%B0
+量子焼きなまし法	https://ja.wikipedia.org/wiki/%E9%87%8F%E5%AD%90%E7%84%BC%E3%81%8D%E3%81%AA%E3%81%BE%E3%81%97%E6%B3%95
+関数従属性	https://ja.wikipedia.org/wiki/%E9%96%A2%E6%95%B0%E5%BE%93%E5%B1%9E%E6%80%A7
+階差機関	https://ja.wikipedia.org/wiki/%E9%9A%8E%E5%B7%AE%E6%A9%9F%E9%96%A2
+隠れマルコフモデル	https://ja.wikipedia.org/wiki/%E9%9A%A0%E3%82%8C%E3%83%9E%E3%83%AB%E3%82%B3%E3%83%95%E3%83%A2%E3%83%87%E3%83%AB
+集線装置	https://ja.wikipedia.org/wiki/%E9%9B%86%E7%B7%9A%E8%A3%85%E7%BD%AE
+電子割符	https://ja.wikipedia.org/wiki/%E9%9B%BB%E5%AD%90%E5%89%B2%E7%AC%A6
+静的型付け	https://ja.wikipedia.org/wiki/%E9%9D%99%E7%9A%84%E5%9E%8B%E4%BB%98%E3%81%91
+非加重結合法	https://ja.wikipedia.org/wiki/%E9%9D%9E%E5%8A%A0%E9%87%8D%E7%B5%90%E5%90%88%E6%B3%95
+非圧縮	https://ja.wikipedia.org/wiki/%E9%9D%9E%E5%9C%A7%E7%B8%AE
+項書き換え	https://ja.wikipedia.org/wiki/%E9%A0%85%E6%9B%B8%E3%81%8D%E6%8F%9B%E3%81%88
+高感度地震観測網	https://ja.wikipedia.org/wiki/%E9%AB%98%E6%84%9F%E5%BA%A6%E5%9C%B0%E9%9C%87%E8%A6%B3%E6%B8%AC%E7%B6%B2
+高速フーリエ変換	https://ja.wikipedia.org/wiki/%E9%AB%98%E9%80%9F%E3%83%95%E3%83%BC%E3%83%AA%E3%82%A8%E5%A4%89%E6%8F%9B
+高階差分解読法	https://ja.wikipedia.org/wiki/%E9%AB%98%E9%9A%8E%E5%B7%AE%E5%88%86%E8%A7%A3%E8%AA%AD%E6%B3%95

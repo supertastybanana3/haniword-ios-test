@@ -20,10 +20,17 @@ If a file contains material from more than one source, each part keeps its own t
    See HaniWordEnglish/LICENSE.
 
 3. Word lists and data (AzooKeyCore/Sources/HaniWordEnglish/Tables/,
-   AzooKeyCore/Sources/HaniWordLearning/Tables/)
+   AzooKeyCore/Sources/HaniWordLearning/Tables/,
+   AzooKeyCore/Sources/HaniWordDomains/Dictionaries/)
    Each list keeps the license of its source.
    See DATA_SOURCES.txt, SCOWL_COPYRIGHT.txt, ENGLISH_CONTEXT_COPYRIGHT.txt
    and EXTRA_DICTIONARIES_LICENSE.txt in those directories.
+   The domain dictionaries (AzooKeyCore/Sources/HaniWordDomains/Dictionaries/,
+   built from the domain dictionaries of HaniWord for Windows) are under
+   the Creative Commons Attribution-ShareAlike 4.0 International License
+   (CC BY-SA 4.0) and the terms of their materials.
+   See LICENSE.txt and the lists of source articles in licenses/
+   in that directory.
 
 4. zenz models (git submodules)
    Licensed by their authors (CC BY-SA 4.0). See each submodule.
@@ -53,6 +60,8 @@ If a file contains material from more than one source, each part keeps its own t
 - azooKey のもとのコードは MIT License（LICENSE-azooKey）。
 - Windows 版の HaniWord から写したコード（HaniWordEnglish/、AzooKeyCore/Sources/HaniWordLearning/FromWindows/、写した試験）は MIT License（HaniWordEnglish/LICENSE）。
 - 語の表・データは、それぞれの出どころのライセンス。
+  分野辞書（AzooKeyCore/Sources/HaniWordDomains/Dictionaries/。Windows 版の HaniWord の分野辞書から作ったもの）は
+  CC BY-SA 4.0 と材料ごとの条件（その置き場の LICENSE.txt、出典の記事の一覧は licenses/）。
 - zenz のモデルは、作者による CC BY-SA 4.0。
 - 変換器（LocalPackages/AzooKeyKanaKanjiConverter/）は、本家のコードも、そこに写した HaniWord の Windows 版の変換器の直しも MIT License。
 - それ以外の、HaniWord のために iPad 向けに加えた変更と追加（azooKey のファイルへの変更を含む）は、全権利留保です。

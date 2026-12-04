@@ -1,0 +1,8 @@
+分野辞書 domain_chemistry のうち、次の日本語版ウィキブックスのページの本文に出てくる語を素材にしたものがあります。
+ページの文章はクリエイティブ・コモンズ 表示-継承 4.0 国際 (CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/) の下で公開されています。
+使ったのは語 (名詞の連なり) だけで、読みは付け直して確かめています (改変)。
+
+高等学校化学/有機化合物の特徴	https://ja.wikibooks.org/wiki/%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1%E5%8C%96%E5%AD%A6/%E6%9C%89%E6%A9%9F%E5%8C%96%E5%90%88%E7%89%A9%E3%81%AE%E7%89%B9%E5%BE%B4
+高等学校化学I/化学結合	https://ja.wikibooks.org/wiki/%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1%E5%8C%96%E5%AD%A6I/%E5%8C%96%E5%AD%A6%E7%B5%90%E5%90%88
+高等学校化学I/物質と原子	https://ja.wikibooks.org/wiki/%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1%E5%8C%96%E5%AD%A6I/%E7%89%A9%E8%B3%AA%E3%81%A8%E5%8E%9F%E5%AD%90
+高等学校化学I/酸化還元反応	https://ja.wikibooks.org/wiki/%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1%E5%8C%96%E5%AD%A6I/%E9%85%B8%E5%8C%96%E9%82%84%E5%85%83%E5%8F%8D%E5%BF%9C

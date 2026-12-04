@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Tests/HaniWordDomainsTests/HaniWordDomainsTests.swift

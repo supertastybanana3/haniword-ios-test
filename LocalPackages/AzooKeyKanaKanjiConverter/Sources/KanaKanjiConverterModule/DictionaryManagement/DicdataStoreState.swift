@@ -29,6 +29,92 @@ package final class DicdataStoreState {
     private(set) var memoryLOUDS: LOUDS?
     private var staticConversionCacheEligibility: Bool?
 
+    // MARK: HaniWord (iPad): 分野辞書 (専門語の辞書)
+    // Windows 版の DicdataStore.domainIdentifiers・domainDirectoryURL・domainGeneration に当たるもの。
+    // Windows 版は変換サーバーが static に置き、設定を読み直すたびに世代を上げて持ち物を捨てる。
+    // iPad 版は変換器の状態 (この型) に持ち、updateDomainDictionaries で替わったときに、使わなくなった分野の持ち物を捨てる
+
+    /// 分野辞書の置き場 (`domain_<名前>.louds`・`.loudschars2`・`domain_<名前><番号>.loudstxt3`)。nil なら分野辞書を引かない
+    private(set) var domainDirectoryURL: URL?
+    /// 引く分野辞書の名前 (`domain_<名前>`)。並びは引く順
+    private(set) var domainIdentifiers: [String] = []
+    /// 読んだ分野辞書の LOUDS。読めなかったものも nil で覚えて、引くたびに開き直さない
+    private var domainLOUDSCache: [String: LOUDS?] = [:]
+    /// 読んだ分野辞書の .loudstxt3 (写像) を分野・番号ごとに。読めなかったものは nil で覚える。
+    /// 持たずに引くたびにファイルを開くと、1 キーごとの待ちが延びた (Windows 版 2026-10-22 の測り)
+    private var domainLoudstxtCache: [String: [Int: Data?]] = [:]
+    /// 分野辞書の 1 ファイルの大きさの上限 (配っている 11 分野では最大 60KB ほど)
+    static let domainFileMaxBytes = 8 << 20
+
+    /// 分野辞書の名前として使えるか (`domain_` ＋ 英小文字・数字・_ の 1〜32 字。ファイル名に使うので、置き場の外を指せないように)
+    static func isDomainIdentifier(_ identifier: String) -> Bool {
+        guard identifier.hasPrefix("domain_") else {
+            return false
+        }
+        let name = identifier.dropFirst("domain_".count)
+        return (1 ... 32).contains(name.count) && name.unicodeScalars.allSatisfy {
+            ("a" ... "z").contains($0) || ("0" ... "9").contains($0) || $0 == "_"
+        }
+    }
+
+    /// 分野辞書の置き場と、引く分野を替える。替わったら真を返す (呼んだ側は、作りかけの格子を捨てる)。
+    /// 使わなくなった分野の持ち物は捨て、次にオンにしたときに読み直す。置き場が替わったら全部読み直す。
+    /// 名前として使えないものと、重なった名前は外す
+    @discardableResult
+    func updateDomainDictionaries(directoryURL: URL?, identifiers: [String]) -> Bool {
+        var valid: [String] = []
+        if directoryURL != nil {
+            for identifier in identifiers where Self.isDomainIdentifier(identifier) && !valid.contains(identifier) {
+                valid.append(identifier)
+            }
+        }
+        guard directoryURL != self.domainDirectoryURL || valid != self.domainIdentifiers else {
+            return false
+        }
+        if directoryURL != self.domainDirectoryURL {
+            self.domainLOUDSCache = [:]
+            self.domainLoudstxtCache = [:]
+        } else {
+            let kept = Set(valid)
+            self.domainLOUDSCache = self.domainLOUDSCache.filter { kept.contains($0.key) }
+            self.domainLoudstxtCache = self.domainLoudstxtCache.filter { kept.contains($0.key) }
+        }
+        self.domainDirectoryURL = directoryURL
+        self.domainIdentifiers = valid
+        self.staticConversionCacheEligibility = nil
+        return true
+    }
+
+    /// 分野辞書の LOUDS (最初に引いたときに読む)。引く分野に無い名前・読めないものは nil
+    func domainLOUDS(_ identifier: String) -> LOUDS? {
+        guard let directory = self.domainDirectoryURL, self.domainIdentifiers.contains(identifier) else {
+            return nil
+        }
+        if let cached = self.domainLOUDSCache[identifier] {
+            return cached
+        }
+        let louds = LOUDS.loadDomainDictionary(identifier, directoryURL: directory, maxBytes: Self.domainFileMaxBytes)
+        if louds == nil {
+            debug("HaniWord: 分野辞書 \(identifier) の LOUDS を読めませんでした")
+        }
+        // 読めなかったことも覚える (.some(nil))
+        self.domainLOUDSCache[identifier] = .some(louds)
+        return louds
+    }
+
+    /// 分野辞書の .loudstxt3 の番号 shard のファイル (最初に引いたときに写像する)。引く分野に無い名前・読めないものは nil
+    func domainLoudstxt(_ identifier: String, shard: Int) -> Data? {
+        guard let directory = self.domainDirectoryURL, self.domainIdentifiers.contains(identifier) else {
+            return nil
+        }
+        if let cached = self.domainLoudstxtCache[identifier]?[shard] {
+            return cached
+        }
+        let data = LOUDS.mapDomainLoudstxt3(identifier, shard: shard, directoryURL: directory, maxBytes: Self.domainFileMaxBytes)
+        self.domainLoudstxtCache[identifier, default: [:]][shard] = .some(data)
+        return data
+    }
+
     func updateUserDictionaryURL(_ newURL: URL, forceReload: Bool) {
         if self.userDictionaryURL != newURL || forceReload {
             self.userDictionaryURL = newURL
@@ -101,9 +187,11 @@ package final class DicdataStoreState {
         if let staticConversionCacheEligibility {
             return staticConversionCacheEligibility
         }
+        // HaniWord (iPad): 分野辞書を引くときも、分野の選びで候補が変わるので共有しない
         guard self.learningMemoryManager.config.learningType == .nothing,
               self.dynamicUserDictionary.isEmpty,
-              self.dynamicUserShortcuts.isEmpty else {
+              self.dynamicUserShortcuts.isEmpty,
+              self.domainIdentifiers.isEmpty else {
             self.staticConversionCacheEligibility = false
             return false
         }

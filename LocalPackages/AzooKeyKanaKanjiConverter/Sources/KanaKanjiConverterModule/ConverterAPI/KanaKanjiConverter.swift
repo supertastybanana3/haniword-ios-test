@@ -432,6 +432,30 @@ public final class KanaKanjiConverter {
         self.dicdataStoreState.updateLearningConfig(newConfig)
     }
 
+    /// HaniWord (iPad): 分野辞書 (専門語の辞書) を置く。
+    /// - Parameters:
+    ///   - directoryURL: 分野辞書の置き場 (`domain_<名前>.louds`・`.loudschars2`・`domain_<名前><番号>.loudstxt3`。形は本体の辞書と同じ LOUDS)。nil なら引かない
+    ///   - identifiers: 引く分野辞書の名前 (`domain_<名前>`)。空なら引かない
+    /// 替わったときだけ、使わなくなった分野の持ち物を捨て、作りかけの格子と変換の覚えを捨てる (次の変換から新しい選びで引く)。
+    /// 確定の続きの学習 (直前に確定した語) は残す。同じ値で何度呼んでもよい
+    public func updateDomainDictionaries(directoryURL: URL?, identifiers: [String]) {
+        guard self.dicdataStoreState.updateDomainDictionaries(directoryURL: directoryURL, identifiers: identifiers) else {
+            return
+        }
+        for (sessionID, session) in self.sessions {
+            var fresh = ConversionSessionState()
+            fresh.completedData = session.completedData
+            fresh.lastData = session.lastData
+            self.sessions[sessionID] = fresh
+        }
+        self.zenzaiMemoizationCache = .init()
+    }
+
+    /// HaniWord (iPad): いま引いている分野辞書の名前 (updateDomainDictionaries で置いたもののうち、名前として使えるもの)
+    public var domainDictionaryIdentifiers: [String] {
+        self.dicdataStoreState.domainIdentifiers
+    }
+
     /// 確定操作後、内部状態のキャッシュを変更する関数。
     /// - Parameters:
     ///   - candidate: 確定された候補。

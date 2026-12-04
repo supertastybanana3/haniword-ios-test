@@ -162,6 +162,14 @@ struct SettingsHomeView: View {
                 }
                 .inheritSearchKeys()
 
+                // HaniWord: 分野辞書 (専門語の辞書) を分野ごとにオン・オフ
+                Section("分野辞書") {
+                    NavigationLink("分野ごとの専門用語") {
+                        HaniWordDomainSettingView()
+                    }
+                }
+                .searchKeys("分野辞書", "専門用語", "辞書", "法律", "医学", "数学")
+
                 Section("ユーザ辞書") {
                     BoolSettingView(.useOSUserDict)
                         .searchKeys("ユーザ辞書", "追加辞書")

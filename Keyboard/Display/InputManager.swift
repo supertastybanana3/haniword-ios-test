@@ -10,6 +10,7 @@ import AzooKeyUtils
 import CoreText
 import CustardKit
 import FoundationModels
+import HaniWordDomains
 import HaniWordEnglish
 import HaniWordLearning
 import KanaKanjiConverterModuleWithDefaultDictionary
@@ -69,6 +70,8 @@ final class InputManager {
     private var touchAdaptationUnsaved = 0
     /// 候補欄で「直」の印を付ける候補 (打ち間違いの候補)
     nonisolated(unsafe) static var typoMarkedCandidates: [Candidate] = []
+    /// HaniWord: 変換器に渡した分野辞書の名前 (本体アプリの設定の「分野辞書」から作ったもの。替わったときだけ渡し直す)
+    private var appliedDomainIdentifiers: [String]?
 
     enum ConversionStage {
         /// 打ったとき (段取りがオンなら辞書だけ)
@@ -197,7 +200,20 @@ final class InputManager {
         return zenzaiOn && HaniWordAIStatus.shared.aiUsable(weight: Self.currentZenzWeightURL())
     }
 
+    /// HaniWord: 分野辞書 (専門語の辞書) の設定を変換器に渡す。入っている分野は既定でオンで、設定でオフにした分野だけ外す (Windows 版と同じ)。
+    /// 変換のたびに設定を読み、替わったときだけ変換器が持ち物を捨てて読み直す (本体アプリで替えた設定は次の変換から効く)
+    @MainActor private func applyDomainDictionarySetting() {
+        @KeyboardSetting(.haniwordDomainsOff) var domainsOff
+        let identifiers = HaniWordDomainDictionaries.identifiers(off: domainsOff)
+        guard identifiers != self.appliedDomainIdentifiers else {
+            return
+        }
+        self.appliedDomainIdentifiers = identifiers
+        self.kanaKanjiConverter.updateDomainDictionaries(directoryURL: HaniWordDomainDictionaries.directoryURL, identifiers: identifiers)
+    }
+
     @MainActor private func getConvertRequestOptions(inputStylePreference: InputStyle? = nil, useZenzai: Bool = true) -> ConvertRequestOptions {
+        self.applyDomainDictionarySetting()
         let requireJapanesePrediction: Bool
         let requireEnglishPrediction: Bool
         switch (isSelected, inputStylePreference ?? .direct) {

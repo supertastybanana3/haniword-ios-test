@@ -41,6 +41,11 @@ jobs:
       - name: Build HaniWordEnglish (Rust, aarch64-apple-ios)
         run: HaniWordEnglish/scripts/build_xcframework.sh device
 
+      # HaniWord: 設定の画面の分野の一覧 (AzooKeyUtils) と、入れる分野辞書の一覧 (domains.txt) がそろっているか
+      - name: Check the domain names of the settings and the dictionaries
+        run: |
+          python3 -c 'import re, sys; ui = re.findall(r"\.init\(name: \"([a-z0-9_]+)\"", open("AzooKeyCore/Sources/AzooKeyUtils/KeyboardSetting/HaniWordDomainSetting.swift", encoding="utf-8").read()); d = [l.strip() for l in open("AzooKeyCore/Sources/HaniWordDomains/Dictionaries/domains.txt", encoding="utf-8") if l.strip() and not l.startswith("#")]; print("settings", sorted(ui)); print("domains.txt", sorted(d)); sys.exit(0 if sorted(ui) == sorted(d) and len(ui) == len(set(ui)) else 1)'
+
       - name: Build (Release, unsigned)
         run: |
           xcodebuild build -project azooKey.xcodeproj \
@@ -80,6 +85,14 @@ jobs:
           find "$APPEX" -path "*HaniWordLearning*" -name "*.tsv" -exec ls -l {} \;
           n=$(find "$APPEX" -path "*HaniWordLearning*" -name "homophone_words.tsv" | wc -l)
           [ "$n" -ge 1 ] || { echo "ERROR: learning guard tables are not in Keyboard.appex"; exit 1; }
+          echo "--- HaniWord domain dictionaries in appex ---"
+          find "$APPEX" -path "*HaniWordDomains*" -name "domains.txt" -exec cat {} \;
+          n=$(find "$APPEX" -path "*HaniWordDomains*" -name "domain_*.louds" | wc -l)
+          echo "domain dictionaries: $n"
+          [ "$n" -eq 11 ] || { echo "ERROR: expected 11 domain dictionaries in Keyboard.appex, found $n"; exit 1; }
+          du -sk "$(dirname "$(find "$APPEX" -path "*HaniWordDomains*" -name "domains.txt" | head -1)")"
+          n=$(find "$APP" -path "*HaniWordDomains*" -name "domain_*.louds" -not -path "*Keyboard.appex*" | wc -l)
+          [ "$n" -eq 0 ] || { echo "ERROR: domain dictionaries should be only in Keyboard.appex ($n outside)"; exit 1; }
           echo "--- HaniWord converter port in the keyboard binary (strings from the ported code) ---"
           python3 -c 'import sys; b = open(sys.argv[1], "rb").read(); print({s: b.count(s.encode()) for s in ["単漢字…", "z「", "っch"]})' "$APPEX/Keyboard"
 
@@ -187,6 +200,40 @@ jobs:
         with:
           name: converter_tests_log
           path: converter_tests.log
+          if-no-files-found: warn
+
+  # HaniWord: 分野辞書 (AzooKeyCore/Sources/HaniWordDomains) を、iPad 版と同じ変換器の写しで引く試験を Linux で
+  # (分野ごとのオン・オフ、設定を替えたときの読み直し、メモリと時間の見積もり)
+  domain_tests:
+    if: ${{ !inputs.snapshots && !inputs.english_tests }}
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Fetch the dictionary submodules of the converter
+        run: |
+          apt-get update -qq && apt-get install -y -qq gobjc > /dev/null
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init --depth 1 \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_dictionary_storage \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_emoji_dictionary_storage
+
+      - name: swift test (LocalPackages/HaniWordDomainsLinux)
+        run: |
+          set +e
+          HANIWORD_DOMAIN_DICTIONARIES=$PWD/AzooKeyCore/Sources/HaniWordDomains/Dictionaries \
+            swift test -c release --package-path LocalPackages/HaniWordDomainsLinux > domain_tests.log 2>&1
+          status=$?
+          grep -E "error:|Test Case|HANIWORD_|Executed|failed" domain_tests.log | head -200
+          exit $status
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: domain_tests_log
+          path: domain_tests.log
           if-no-files-found: warn
 
   # HaniWord: 学習の守り (AzooKeyCore/Sources/HaniWordLearning、Windows 版の learn_guard・learning_admission の写し) の試験を Linux で

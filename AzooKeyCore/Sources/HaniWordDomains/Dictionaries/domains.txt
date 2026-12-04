@@ -1,0 +1,12 @@
+# HaniWord の分野辞書 (キーボードが読む。本体アプリの設定の「分野辞書」で分野ごとにオフにできる。1 行 1 つ、# で始まる行は説明)
+architecture
+biology
+chemistry
+earth
+geography
+history
+it
+law
+math
+medicine
+religion

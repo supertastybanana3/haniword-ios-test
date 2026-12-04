@@ -1,0 +1,8 @@
+分野辞書 domain_it のうち、次の日本語版ウィキブックスのページの本文に出てくる語を素材にしたものがあります。
+ページの文章はクリエイティブ・コモンズ 表示-継承 4.0 国際 (CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/) の下で公開されています。
+使ったのは語 (名詞の連なり) だけで、読みは付け直して確かめています (改変)。
+
+高等学校情報/情報I/データの活用	https://ja.wikibooks.org/wiki/%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1%E6%83%85%E5%A0%B1/%E6%83%85%E5%A0%B1I/%E3%83%87%E3%83%BC%E3%82%BF%E3%81%AE%E6%B4%BB%E7%94%A8
+高等学校情報/情報の科学/CPUの処理の仕組み	https://ja.wikibooks.org/wiki/%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1%E6%83%85%E5%A0%B1/%E6%83%85%E5%A0%B1%E3%81%AE%E7%A7%91%E5%AD%A6/CPU%E3%81%AE%E5%87%A6%E7%90%86%E3%81%AE%E4%BB%95%E7%B5%84%E3%81%BF
+高等学校情報/情報の科学/論理回路と半導体	https://ja.wikibooks.org/wiki/%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1%E6%83%85%E5%A0%B1/%E6%83%85%E5%A0%B1%E3%81%AE%E7%A7%91%E5%AD%A6/%E8%AB%96%E7%90%86%E5%9B%9E%E8%B7%AF%E3%81%A8%E5%8D%8A%E5%B0%8E%E4%BD%93
+高等学校情報/情報の科学/負数と小数のデジタル表現	https://ja.wikibooks.org/wiki/%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1%E6%83%85%E5%A0%B1/%E6%83%85%E5%A0%B1%E3%81%AE%E7%A7%91%E5%AD%A6/%E8%B2%A0%E6%95%B0%E3%81%A8%E5%B0%8F%E6%95%B0%E3%81%AE%E3%83%87%E3%82%B8%E3%82%BF%E3%83%AB%E8%A1%A8%E7%8F%BE

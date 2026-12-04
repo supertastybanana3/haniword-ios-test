@@ -140,6 +140,10 @@ public final class DicdataStore {
     }
 
     func loadLOUDS(query: String, state: DicdataStoreState) -> LOUDS? {
+        // HaniWord (iPad): 分野辞書 (domain_<名前>) は状態の置き場から読む (本体の辞書の置き場は見ない)
+        if query.hasPrefix("domain_") {
+            return state.domainLOUDS(query)
+        }
         if query == "user" {
             if state.userDictionaryHasLoaded {
                 return state.userDictionaryLOUDS
@@ -333,10 +337,10 @@ public final class DicdataStore {
                 continue
             }
             let charIDs = characters.map(self.character2charId(_:))
-            let keys: [String] = if useMemory {
-                [String(firstCharacter), "user", "memory"]
-            } else {
-                [String(firstCharacter), "user"]
+            // HaniWord (iPad): 分野辞書 (オンの分野) も同じく引く (Windows 版の getLOUDSDataInRange の domainIdentifiers と同じ)
+            var keys: [String] = [String(firstCharacter), "user"] + state.domainIdentifiers
+            if useMemory {
+                keys.append("memory")
             }
             var updated = false
             var availableMaxIndex = 0
@@ -452,6 +456,16 @@ public final class DicdataStore {
         // Group indices by shard
         let dict = [Int: [Int]].init(grouping: indices, by: { $0 >> DictionaryBuilder.shardShift })
         var data: [DicdataElement] = []
+        // HaniWord (iPad): 分野辞書は状態の置き場の .loudstxt3 (写像して持つ) から引き、本体の辞書の置き場は見ない
+        if identifier.hasPrefix("domain_") {
+            for (key, value) in dict {
+                guard let binary = state.domainLoudstxt(identifier, shard: key) else {
+                    continue
+                }
+                data.append(contentsOf: LOUDS.parseLoudstxt3Binary(binary: binary, indices: value.map { $0 & DictionaryBuilder.localMask }))
+            }
+            return data
+        }
         if identifier == "user", let userDictionaryURL = state.userDictionaryURL {
             for (key, value) in dict {
                 let fileID = "\(identifier)\(key)"
@@ -804,6 +818,14 @@ public final class DicdataStore {
             userDictIndices.append(contentsOf: self.perfectMatchingSearch(query: "user", charIDs: charIDs, state: state))
         }
         result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: "user", indices: Set(consume userDictIndices), state: state))
+        // HaniWord (iPad): 分野辞書の予測 (Windows 版と同じく、予測に使える品詞の語だけ)
+        for domain in state.domainIdentifiers {
+            var domainIndices = self.startingFromPrefixSearch(query: domain, charIDs: charIDs, maxCount: maxCount, state: state)
+            if includeExactMatch, domainIndices.count < maxCount {
+                domainIndices.append(contentsOf: self.perfectMatchingSearch(query: domain, charIDs: charIDs, state: state))
+            }
+            result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: domain, indices: Set(consume domainIndices), state: state).filter { Self.predictionUsable[$0.rcid] })
+        }
         if state.learningMemoryManager.enabled {
             var memoryDictIndices = self.startingFromPrefixSearch(query: "memory", charIDs: charIDs, maxCount: maxCount, state: state)
             if includeExactMatch, memoryDictIndices.count < maxCount {

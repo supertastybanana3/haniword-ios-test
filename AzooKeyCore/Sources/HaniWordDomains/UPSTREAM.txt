@@ -1,0 +1,24 @@
+HaniWord for iPad の分野辞書 (専門語の辞書) の出どころ
+
+出どころ: HaniWord for Windows (https://github.com/supertastybanana3/HaniWord)
+  commit 9ba17c4e0ef1dcf6dc25b9e87913311e2272d957 (HaniWord 0.1.1) の domain_dictionaries/ (11 分野の *.tsv と LICENSE.txt)。
+
+書き出し方: 同じ commit の tools/domain/build_domain.py (と louds.py) で、Windows 版の配布物と同じ形に書き出した。
+  python3 tools/domain/build_domain.py --out <置き場> --chid <charID.chid> --licenses <置き場>/licenses \
+      architecture biology chemistry earth geography history it law math medicine religion
+  --chid は iPad 版の本体の辞書 (LocalPackages/AzooKeyKanaKanjiConverter の azooKey_dictionary_storage 4d41852) の
+  Dictionary/louds/charID.chid。Windows 版の本体の辞書 (b05798b) の charID.chid の末尾に 1 字足した表で、
+  分野辞書の読みはその字を使わないので、書き出したファイルは Windows 版の表で書いたものとバイト単位で同じ。
+  書き出したあと、build_domain.py が全部の語を読み戻して確かめている。
+
+Dictionaries/ の中身
+  domain_<名前>.louds・domain_<名前>.loudschars2・domain_<名前><番号>.loudstxt3
+      分野辞書 (azooKey の本体の辞書・学習と同じ LOUDS の形)。11 分野・36,135 語 (読みと表記の組)・180,399 ノード、計 3.0MB (3,043,582 バイト)
+  domains.txt   入っている分野の名前 (キーボードはここに並ぶ分野だけを引く。説明の行だけ iPad 向けに書き替えた)
+  LICENSE.txt   分野辞書のライセンス (domain_dictionaries/LICENSE.txt のまま。CC BY-SA 4.0 ほか、材料ごとの条件)
+  licenses/     出典の記事・ページの一覧 (domain_<名前>_wikipedia.txt・_wikibooks.txt。build_domain.py --licenses の書き出し)
+
+Windows 版の書き出しのうち入れていないもの (iPad 版では使わない)
+  domain_<名前>_boost.tsv・_signals.txt (分野の文脈での同音語の優遇・「よく打つ分野」。変換サーバーの融合採点が使う)
+  domain_<名前>_abbrev.txt (よく打つ分野の英字の略語。英字の打ち分けの語の表に足す)
+  オフにできない追加辞書 (domain_core_*)・方言 (domain_dialect_*)・くだけた言葉 (domain_slang_*)
