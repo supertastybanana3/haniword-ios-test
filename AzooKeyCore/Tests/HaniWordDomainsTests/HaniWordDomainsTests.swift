@@ -118,6 +118,57 @@ final class HaniWordDomainsTests: XCTestCase {
         )
     }
 
+    /// 調べ: かな 2 字の読みを、キーボードと同じ辞書の組 (いつも読む追加辞書・既定の設定) で直接の入力として変換し、
+    /// 読みがそのまま合う 1 番目の候補が記号 (○ など) になる読みを数える (AI なし)
+    func testShortReadingsWhoseFirstIsSymbol() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordShort")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
+        converter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides)
+        self.apply(converter, directory: dir)
+        var options = self.options(memory: memory)
+        options.requireJapanesePrediction = .autoMix
+        options.requireEnglishPrediction = .autoMix
+        options.specialCandidateProviders = [.calendar, .commaSeparatedNumber, .emailAddress, .timeExpression, .unicode, .version]
+        let kana = Array("あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん")
+        let isSymbol = { (text: String) in
+            !text.isEmpty && text.unicodeScalars.allSatisfy { c in
+                switch c.properties.generalCategory {
+                case .otherSymbol, .mathSymbol, .otherPunctuation, .dashPunctuation, .modifierSymbol, .currencySymbol: return true
+                default: return false
+                }
+            }
+        }
+        var hits: [String] = []
+        var anyInTop5 = 0
+        for a in kana {
+            for b in kana {
+                let reading = String([a, b])
+                var composing = ComposingText()
+                composing.insertAtCursorPosition(reading, inputStyle: .direct)
+                let results = converter.requestCandidates(composing, options: options).mainResults
+                converter.stopComposition()
+                let katakana = String(String.UnicodeScalarView(reading.unicodeScalars.map { (0x3041 ... 0x3096).contains($0.value) ? Unicode.Scalar($0.value + 0x60)! : $0 }))
+                let exact = results.filter { $0.data.map(\.ruby).joined() == katakana }
+                if let first = exact.first, isSymbol(first.text) {
+                    hits.append("\(reading)→\(first.text) (\(exact.prefix(4).map(\.text).joined(separator: " ")))")
+                }
+                if exact.prefix(5).contains(where: { isSymbol($0.text) }) {
+                    anyInTop5 += 1
+                }
+                if reading == "まる" {
+                    print("HANIWORD_SHORT まる main=\(results.prefix(6).map(\.text)) exact=\(exact.prefix(6).map(\.text))")
+                }
+            }
+        }
+        print("HANIWORD_SHORT readings=\(kana.count * kana.count) symbol_first=\(hits.count) symbol_in_top5=\(anyInTop5)")
+        for line in hits {
+            print("HANIWORD_SHORT_HIT \(line)")
+        }
+    }
+
     /// 入っている分野は 11 (Windows 版 0.1.2 の土台と同じ)、どの分野にも辞書のファイルがある
     func testPublishedDomainsAndFiles() throws {
         let dir = try self.dictionaries()
