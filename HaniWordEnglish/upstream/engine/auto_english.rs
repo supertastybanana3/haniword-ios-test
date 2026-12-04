@@ -4359,7 +4359,7 @@ fn unit_before_kana(run: &str) -> Option<usize> {
     QUANTITY_UNITS.iter().chain(LETTER_UNITS)
         .filter(|u| u.len() <= run.len() && (&run[..u.len()] == **u || (run[..u.len()].bytes().all(|b| b.is_ascii_lowercase()) && run[..u.len()].eq_ignore_ascii_case(u))))
         .map(|u| u.to_ascii_lowercase())
-        .filter(|u| u.len() >= 2 && !native_romaji_readable(u, false))
+        .filter(|u| u.len() >= 2 && !native_romaji_readable(u, false) && !micro_unit_as_kana(run, u.len()))
         .filter(|u| {
             let rest = &lower[u.len()..];
             // 単位のあとによく来る語 (以上・以下・以内・上・内) が続くなら長いほう (30bpmika = 30bpm 以下。bp + みか にしない)
@@ -4368,6 +4368,20 @@ fn unit_before_kana(run: &str) -> Option<usize> {
                 && (after_unit || !(unit(&run[..u.len() - 1]) && native_romaji_readable(&lower[u.len() - 1..], !FINISHING.get())))
         })
         .map(|u| u.len()).max()
+}
+
+/// 2026-12-05: 数字のすぐ後ろの、μ を u で打つ単位 (ug・um・ul・umol など、小文字で打った u で始まる単位) を、かなとして読む所か。
+/// 並び全体がかなとして読めて (907u = 907う・4ugai = 4うがい)、単位のすぐ後ろが助詞 (35ugno) でも単位の後ろによく来る語 (35ugizyou) でもないとき。
+/// 並びが入力の終わりで打っている途中なら打ちかけ込みで読む (907u は 907う)。単位そのもので終わる並び (35ug・64um) は打っている途中も単位
+/// (かなにすると、打ち終えで末尾の子音を戻す決まり (keep_trailing_stray) が 35うg に戻していた)。
+/// 前は u が単位の頭なので、打っている途中は u のまま、ug のあとが読める並びなら ug を単位にしていた (4ugai → 4ug + あい)
+fn micro_unit_as_kana(run: &str, unit_len: usize) -> bool {
+    let rest = &run[unit_len.min(run.len())..];
+    if rest.is_empty() && QUANTITY_UNITS.iter().chain(LETTER_UNITS).any(|u| *u == run) { return false; }
+    run.starts_with('u') && run[..unit_len.min(run.len())].bytes().all(|b| b.is_ascii_lowercase())
+        && !["ha", "ga", "wo", "no", "ni", "de", "to", "mo", "he", "ya"].iter().any(|p| rest.starts_with(p))
+        && !["izyou", "ijou", "ika", "inai", "ue", "uti", "uchi"].iter().any(|w| rest.starts_with(w))
+        && native_romaji_readable(&run.to_ascii_lowercase(), RUN_AT_END.get() && !FINISHING.get())
 }
 
 fn quantity_before(tokens: &[Token]) -> bool {
@@ -4409,7 +4423,7 @@ fn segment_quantity_run(run: &str, style: Style, after_number: bool, after_long_
             .map(|unit| Token { raw: unit.keys, kind: TokenKind::Romaji }).collect();
     }
     if after_number {
-        let length = QUANTITY_UNITS.iter().filter(|unit| run.starts_with(**unit))
+        let length = QUANTITY_UNITS.iter().filter(|unit| run.starts_with(**unit) && !micro_unit_as_kana(run, unit.len()))
             .filter(|unit| {
                 let rest = &run[unit.len()..];
                 rest.is_empty() || ["ha", "ga", "wo", "no", "ni", "de", "to", "mo", "he", "ya"].iter().any(|p| rest.starts_with(p))
@@ -4422,7 +4436,7 @@ fn segment_quantity_run(run: &str, style: Style, after_number: bool, after_long_
             if length < run.len() { tokens.extend(segment_run(&run[length..], style)); }
             return tokens;
         }
-        if !FINISHING.get() && QUANTITY_UNITS.iter().any(|unit| unit.starts_with(run)) {
+        if !FINISHING.get() && QUANTITY_UNITS.iter().any(|unit| unit.starts_with(run)) && !micro_unit_as_kana(run, run.len()) {
             return vec![Token { raw: run.into(), kind: TokenKind::English }];
         }
     }
@@ -5997,6 +6011,19 @@ mod tests {
         assert_eq!(finishing("sonnnakgdesu"), "sonnna[kg]desu");
         assert_eq!(finishing("saitekiphdesu"), "saiteki[ph]desu");
         assert_ne!(finishing("10mmade"), "10[mm]ade");
+        // 2026-12-05: μ を u で打つ単位は、並び全体がかなとして読めるなら単位にしない (数字のあとに う・うご… を打つ)。
+        // 入力の終わり・記号の前・助詞と単位の後ろによく来る語の前と、かなとして読めない並び (ugwo) は今までどおり単位
+        assert_eq!(show("907u"), "907u");
+        assert_eq!(finishing("907uta"), "907uta");
+        assert_eq!(finishing("4ugai"), "4ugai");
+        assert_eq!(show("3umaku"), "3umaku");
+        assert_eq!(finishing("35ug"), "35[ug]");
+        assert_eq!(show("35ug"), "35[ug]");
+        assert_eq!(finishing("64um"), "64[um]");
+        assert_eq!(finishing("35ugno"), "35[ug]no");
+        assert_eq!(finishing("35ugwo"), "35[ug]wo");
+        assert_eq!(finishing("35ugizyou"), "35[ug]izyou");
+        assert_eq!(finishing("82umol"), "82[umol]");
         assert!(!finishing("5pa-sento").contains("[pa]"));
         // 表に無い略語の一部の 2 字 (nmr の nm・ims の ms・aml の ml)、母音の抜け (kdasai の kda)・綴りの途中 (compare の mpa・mshita の ms・
         // kigengire の ng) は単位にしない

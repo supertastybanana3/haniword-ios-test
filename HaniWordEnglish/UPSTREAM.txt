@@ -36,3 +36,7 @@ e49dc1664903f5ece9819a88ea920d65337d37ae  SCOWL_COPYRIGHT.txt
 9eb2c005fb058a7c052f13235c15a50a9ed56a98  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)
 
 # shim/shared/src/next_word_language_files.rs <- crates/shared/src/lib.rs の NEXT_WORD_LANGUAGE_FILES
+
+# 上の commit のあとに、Windows 版の commit を 1 つだけ当てたもの (patches/non_windows.patch と重ならない)
+4f3760430eecb68b7e6c9075ef1628db2118514f  数字のすぐ後ろの u・ug・um など (μ を u で打つ単位) を、並び全体がかなとして読めるなら単位にしない (枝 a/numunit)
+caadf104958e3578386af3f40d576d9f08b6dfdc  auto_english.rs (当てたあと)

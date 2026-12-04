@@ -269,6 +269,18 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.3)
     }
 
+    /// はじめてキーボードを替えたときにシステムが出す案内 (Quickly Change Keyboards の Continue) を閉じる
+    private func dismissKeyboardTips(_ app: XCUIApplication, scenario: String) {
+        for label in ["Continue", "続ける"] {
+            let button = app.descendants(matching: .button).matching(NSPredicate(format: "label == %@", label)).firstMatch
+            if button.exists, button.isHittable {
+                print("HANIWORD_E2E \(scenario) dismiss tip \(label)")
+                button.tap()
+                Thread.sleep(forTimeInterval: 1.0)
+            }
+        }
+    }
+
     /// HaniWord のキーボードに切り替えて、キーの位置を返す。「a」を叩いて下線の字が出ればこのキーボード
     private func ensureHaniWordKeyboard(_ app: XCUIApplication, scenario: String) -> [String: CGPoint]? {
         let deadline = Date().addingTimeInterval(15)
@@ -280,7 +292,8 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.3)
         }
         Thread.sleep(forTimeInterval: 1.0)
-        for attempt in 0 ..< 6 {
+        for attempt in 0 ..< 8 {
+            dismissKeyboardTips(app, scenario: scenario)
             let keys = keyMap(app, scenario: scenario)
             // システムのキーボード (純正) はキーが見える。HaniWord のキーは見えない
             let systemKeyboard = app.keyboards.keys["a"].exists || app.keyboards.keys["A"].exists
@@ -419,6 +432,7 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         }
         Thread.sleep(forTimeInterval: 1.0)
         for attempt in 0 ..< 8 {
+            dismissKeyboardTips(app, scenario: scenario)
             let key = app.keyboards.keys["a"]
             if key.exists {
                 let before = stableState(app)
