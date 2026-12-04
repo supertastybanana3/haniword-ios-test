@@ -603,16 +603,34 @@ final class InputManager {
         debug("closeKeyboard: キーボードが閉じます")
         self.kanaKanjiConverter.commitUpdateLearningData()
         self.kanaKanjiConverter.updateUserDictionaryURL(Self.sharedContainerURL, forceReload: true)
-        // HaniWord: 1 段目の左のキーで選ぶ入力の道は、変換を待たずに今見えている字のまま確定する (下げたあとに確定がずれないように)
-        if self.modeKActive, !self.composingText.isEmpty {
-            self.altInputHandler?.commitShown()
-        }
+        // HaniWord: 今見えている字のまま確定を書く (1 段目の左のキーで選ぶ入力の道は、変換を待たずに。下げたあとに確定がずれないように)
+        self.commitShownTextBeforeClosing()
         self.displayedTextManager.closeKeyboard()
+        HaniWordAutoEnglish.forgetContext()
+        self.saveTouchAdaptation(force: true)
+    }
+
+    /// HaniWord: キーボードを下げる前・閉じる時に、今見えている字のまま確定を書く (利用者が選んだ確定としては覚えない)。
+    /// 下げたあと (viewWillDisappear) の書き込みは文書に届かないことがあり、下線の字が残って、戻したあとの改行で消えていた。
+    /// 1 段目の左のキーの入力の道は、計算を待たずに今見えている字で確定する
+    @MainActor func commitShownTextBeforeClosing() {
+        if self.modeKActive, !self.composingText.isEmpty, !self.isSelected, let handler = self.altInputHandler {
+            handler.commitShown()
+            if self.composingText.isEmpty {
+                return
+            }
+        }
         self.autoEnglishClosing = true
         _ = self.enter()
         self.autoEnglishClosing = false
-        HaniWordAutoEnglish.forgetContext()
-        self.saveTouchAdaptation(force: true)
+    }
+
+    /// HaniWord: 中に入力中の字が無ければ、文書に残った下線の字を外す (キーボードを出した時・直に字を入れる前・新しい入力の前)
+    @MainActor func unmarkStaleMarkedText() {
+        guard self.composingText.isEmpty, !self.isSelected else {
+            return
+        }
+        self.displayedTextManager.unmarkStaleMarkedText()
     }
 
     /// 「現在入力中として表示されている文字列で確定する」というセマンティクスを持った操作である。
@@ -715,6 +733,8 @@ final class InputManager {
         let text = self.keyboardLanguage == .ja_JP && !simpleInsert ? HaniWordAutoEnglish.keySymbolForm(text) : text
         // 直接入力の条件
         if self.shouldDirectInsert(text: text, simpleInsert: simpleInsert) {
+            // HaniWord: 中が空なら、文書に残った下線の字を先に外す (改行・空白が下線の字を置き換えて消さないように)
+            self.unmarkStaleMarkedText()
             // 必要に応じて確定する
             if !self.isSelected {
                 _ = self.enter()
@@ -743,6 +763,10 @@ final class InputManager {
         }
         let touch = HaniWordTouchRecorder.take()
         let startsComposition = self.composingText.isEmpty
+        if startsComposition {
+            // HaniWord: 新しい入力の最初の字の前に、文書に残った下線の字を外す (新しい未確定の字が置き換えて消さないように)
+            self.unmarkStaleMarkedText()
+        }
         if autoEnglishOn {
             let textBefore = self.composingText.isEmpty ? self.getSurroundingText().leftText : nil
             self.autoEnglish.willInput(keyText, inputStyle: inputStyle, composingText: self.composingText, textBefore: textBefore)

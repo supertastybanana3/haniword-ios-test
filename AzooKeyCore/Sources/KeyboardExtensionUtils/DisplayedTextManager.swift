@@ -111,6 +111,19 @@ final public class DisplayedTextManager {
         self.displayedLiveConversionText = nil
     }
 
+    /// HaniWord: 中に入力中の字が無いのに、文書に下線の字 (marked text) が残っているときのために下線を外す。
+    /// キーボードを下げて戻したあと、文書には下線の字が残っていても中は空になっていて、続く改行や字がその下線の字を置き換えて消していた。
+    /// UITextDocumentProxy は下線の有無を読めないので、中が空のときに念のため呼ぶ (下線が無ければ何も起きない見込み)
+    @MainActor public func unmarkStaleMarkedText() {
+        guard self.isMarkedTextEnabled, self.composingText.isEmpty, self.displayedLiveConversionText == nil else {
+            return
+        }
+        self.observeExpectedEdit(label: "unmarkText (stale)") {
+            HaniWordFirstKeyLog.note("unmarkText (stale)")
+            self.proxy?.unmarkText()
+        }
+    }
+
     /// 設定を更新する
     @MainActor public func updateSettings(isLiveConversionEnabled: Bool, isMarkedTextEnabled: Bool) {
         self.isLiveConversionEnabled = isLiveConversionEnabled

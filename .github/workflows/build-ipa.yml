@@ -477,6 +477,7 @@ jobs:
             -only-testing:KeyboardViewsTests/HaniWordTrackpadTests \
             -only-testing:KeyboardViewsTests/HaniWordKeyFlickTests \
             -only-testing:AzooKeyUtilsTests/NativePadKeyFlickSnapshotTests \
+            -only-testing:AzooKeyUtilsTests/HaniWordStaleMarkedTextTests \
             -resultBundlePath TestResults/snapshot.xcresult \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > TestResults/snapshot.log 2>&1 || echo "xcodebuild test failed"

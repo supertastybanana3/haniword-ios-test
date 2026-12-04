@@ -301,6 +301,8 @@ final class KeyboardViewController: UIInputViewController {
         self.setupKeyboardView()
         // HaniWord: 文字入力の言語を今の面に合わせる (前回を特殊な面 (絵文字など、言語「なし」) で閉じていると、次に出した最初の 1 字が直に入っていた)
         Self.action.syncKeyboardLanguage(KeyboardViewController.variableStates.keyboardLanguage)
+        // HaniWord: 下げたり閉じたりしたあとに文書に下線の字が残っていれば外す (中は空なので、続く改行や字が下線の字を消していた)
+        Self.action.unmarkStaleMarkedText()
         HaniWordFirstKeyLog.note("setupKeyboardView done language=\(KeyboardViewController.variableStates.keyboardLanguage)")
     }
 

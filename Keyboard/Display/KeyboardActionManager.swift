@@ -50,6 +50,11 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         self.inputManager.preloadZenzIfEnabled()
     }
 
+    /// HaniWord: 中に入力中の字が無ければ、文書に残った下線の字を外す (キーボードを出した時)
+    @MainActor func unmarkStaleMarkedText() {
+        self.inputManager.unmarkStaleMarkedText()
+    }
+
     /// HaniWord: 文字入力の言語を今の面に合わせる (違うときだけ)
     @MainActor func syncKeyboardLanguage(_ language: KeyboardLanguage) {
         self.inputManager.syncKeyboardLanguage(language)
@@ -452,6 +457,8 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             self.hideLearningMemory()
 
         case .dismissKeyboard:
+            // HaniWord: 下げる前に、今見えている字のまま確定を書く (下げたあとの書き込みは文書に届かず、下線の字が残っていた)
+            self.inputManager.commitShownTextBeforeClosing()
             self.delegate?.dismissKeyboard()
 
         case let .openApp(scheme):
