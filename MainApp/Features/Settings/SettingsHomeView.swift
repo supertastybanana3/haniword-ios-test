@@ -149,6 +149,8 @@ struct SettingsHomeView: View {
                     .searchKeys("Zenzai", "エフォート", "詳細設定")
                     BoolSettingView(.englishCandidate)
                         .searchKeys("英単語変換", "変換", "英語", "英語変換")
+                    BoolSettingView(.haniwordRightContext)
+                        .searchKeys("右の字", "同音", "カーソルの右", "文脈")
                     BoolSettingView(.typographyLetter)
                         .searchKeys("太字", "フォント", "タイポグラフィ", "装飾文字")
                     MarkedTextSettingView(.markedTextSetting)

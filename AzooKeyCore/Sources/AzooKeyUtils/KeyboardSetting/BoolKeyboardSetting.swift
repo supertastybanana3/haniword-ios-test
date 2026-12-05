@@ -88,6 +88,17 @@ public extension KeyboardSettingKey where Self == HaniWordTouchAdaptationSetting
     static var haniwordTouchAdaptation: Self { .init() }
 }
 
+public struct HaniWordRightContextSetting: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "カーソルの右の字も見て同音の字を選ぶ"
+    public static let explanation: LocalizedStringKey = "文の途中に打ったとき、打っている途中の仮表示 (辞書だけの変換) で、カーソルの右の字 (最初の改行まで 20 字) の頭の語との組み合わせも見て、同じ読みの字 (熱い・厚い など) を選び直します。左の字の終わりの語は、この設定によらず見ます。"
+    public static let defaultValue = true
+    public static let key: String = "haniword_right_context"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordRightContextSetting {
+    static var haniwordRightContext: Self { .init() }
+}
+
 public struct HaniWordModeKContextSetting: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "切り替えた入力で左の字を渡す"
     public static let explanation: LocalizedStringKey = "日本語の配列の 1 段目の左のキーで切り替えた入力で、入力欄の左の字と、同じ入力の中の前のかたまりの表記を変換に渡します。オフにすると渡しません（前の形）。"

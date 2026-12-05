@@ -50,6 +50,29 @@ jobs:
           git submodule foreach --recursive 'git lfs install --local && git lfs pull'
           ls -la zenz-v3.2-small-gguf zenz-v3.2-xsmall-gguf
 
+      # HaniWord: 同音の語の組み合わせの表 (Git LFS)。LFS の帯域を使わないよう、指し示しのファイル (中身は oid) の hash を鍵にして actions/cache に持つ
+      - name: Restore the colloc table from the cache
+        id: colloc_cache
+        uses: actions/cache@v4
+        with:
+          path: .colloc_cache/colloc_choices.tsv
+          key: colloc-${{ hashFiles('AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv') }}
+
+      - name: Fetch the colloc table (Git LFS) when it is not cached
+        if: steps.colloc_cache.outputs.cache-hit != 'true'
+        run: |
+          git lfs install --local
+          git lfs pull --include="AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv"
+          mkdir -p .colloc_cache
+          cp AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv .colloc_cache/colloc_choices.tsv
+
+      - name: Put the colloc table in place
+        run: |
+          cp .colloc_cache/colloc_choices.tsv AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv
+          if head -c 64 AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv | grep -q "git-lfs"; then echo "colloc table is still a pointer"; exit 1; fi
+          shasum -a 256 AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv
+          wc -l AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv
+
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: "26.3"

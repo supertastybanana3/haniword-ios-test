@@ -22,4 +22,8 @@ HaniWord の英字の打ち分けが読む表の出典 (HaniWord の Windows 版
   日本語版ウィキペディアの本文 (wikimedia/wikipedia 20231101.ja。2023-11-01 のダンプで、元は CC BY-SA 3.0 / GFDL、
   https://huggingface.co/datasets/wikimedia/wikipedia) を UniDic (unidic-lite) の読みで数えた回数。回数だけで本文は含みません。
   表は、CC BY-SA 3.0 の 4(b) (同じ許諾要素の後の版) により CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。
+- colloc_choices.tsv (同音の語の組み合わせの表): HaniWord の Windows 版の 2026-11-07 の表 (933,267 行、SHA-256 041bd75b2b6674df9c08dd1edf3f836391c410e2e396648ed2138257b084125f) から
+  1 行を外したもの (SHA-256 83c4d163e85f2de9cfcc588a3376af3b8dfc2d43fdf39e23128d72a4037446b3)。日本語版ウィキペディアと青空文庫で、同じ読みの語と前後の語の組の回数を数えたもの
+  (文そのものは入らない)。数える読みの選別に azooKey の辞書、語の切り方と読みに SudachiDict を使用。このファイルは CC BY-SA 4.0。
+  出どころの全文は EXTRA_DICTIONARIES_LICENSE.txt の「同音の語の組み合わせの表」。Git LFS で持つ (表を作り直したら、この項の版と SHA-256 を書き直す)。
 - okurigana_honsoku.tsv (送り仮名の本則の形と許容の形の組): 送り仮名の付け方 (昭和 48 年内閣告示) と常用漢字表の訓をもとに、azooKey の辞書の語から作成 (HaniWord の Windows 版と同じ表)。

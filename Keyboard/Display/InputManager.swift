@@ -55,7 +55,7 @@ final class InputManager {
     private var aiConvertedReading: String?
     /// 清書した前のほう (最後の文節を除く)
     private var refinedFront: HaniWordLiveStaging.RefinedFront?
-    /// HaniWord: 入力を始めたときの左右の文脈 (語の途中に短い読みを差し込んだときの辞書だけの変換に使う。下線を置く前に読む)
+    /// HaniWord: 入力を始めたときの左右の文脈 (語の途中に短い読みを差し込んだときの辞書だけの変換と、同音の字の選び直しに使う。下線を置く前に読む)
     private var insertionContext: (left: String, right: String)?
     /// 打つあいだの辞書だけの候補 (短い入力の次候補で、AI の変換を 2 番目に混ぜる元)
     private var draftResults: [Candidate] = []
@@ -90,6 +90,10 @@ final class InputManager {
     private var appliedDomainIdentifiers: [String]?
     /// HaniWord: 送り仮名の本則の形の、辞書の語の引き (読み・表記・左右の品詞 → 語。変換の間は覚えておく)
     private var okuriganaMemo: [String: DicdataElement?] = [:]
+    /// HaniWord: 同音の字の選び直しで引いた、読み・表記 → 辞書の語
+    private var collocMemo: [String: DicdataElement?] = [:]
+    /// HaniWord: 同音の語の組み合わせの表 (キーボードを出したときに裏で写像して読む。読み終わるまでは選び直さない)
+    static let collocLoader = HaniWordColloc.Loader(url: HaniWordColloc.tableURL)
 
     enum ConversionStage {
         /// 打ったとき (段取りがオンなら辞書だけ)
@@ -111,6 +115,8 @@ final class InputManager {
         @KeyboardSetting(.liveConversion) var liveConversion
         @KeyboardSetting(.markedTextSetting) var markedTextSetting
         HaniWordAutoEnglish.prepare()
+        // HaniWord: 同音の語の組み合わせの表を裏で読み始める
+        _ = Self.collocLoader
         // HaniWord: 学習の守り (Windows 版の変換サーバーの learn_guard と同じ)。表は裏で読む
         HaniWordLearningGuard.install()
 
@@ -1463,6 +1469,9 @@ final class InputManager {
         // HaniWord: かなで書いた語の途中に短い読みを差し込んだら、辞書だけの変換では左のかなとつなげて引き、語の途中ならかなのまま (Windows 版と同じ)
         if !useAI, let kana = self.insertionJoinKana(inputData, restoring: options) {
             HaniWordInsertionJoin.promote(&conversion.mainResults, kana: kana, reading: inputData.convertTarget, inputCount: inputData.input.count)
+        } else if let fixed = self.collocChosen(inputData, results: conversion.mainResults, dictionaryOnly: !useAI, restoring: options) {
+            // HaniWord: 前後の語との組み合わせの回数で同音の字を選び直した候補を 1 番目に、元の 1 番目を 2 番目に (Windows 版と同じ表と決まり)
+            conversion.mainResults.insert(fixed, at: 0)
         }
         // HaniWord: 打ち分けで英字の部分があれば、英字のままの候補を必ず出す (英字だけなら 1 番目。ライブ変換・Enter もその字)
         if self.keyboardLanguage == .ja_JP && HaniWordAutoEnglish.isEnabled {
@@ -2030,6 +2039,42 @@ extension InputManager {
             _ = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
         }
         return kana
+    }
+
+    /// HaniWord: 1 番目の候補 (読み全体) の同音の語を、組み合わせの表で選び直した候補 (替える所が無ければ nil)。
+    /// 辞書だけの変換では、入力を始めたときの左の字の終わりの語と、設定がオンならカーソルの右の字の頭の語も見る。引き直したら、変換器の格子を今の入力に戻す
+    @MainActor private func collocChosen(_ inputData: ComposingText, results: [Candidate], dictionaryOnly: Bool, restoring options: ConvertRequestOptions) -> Candidate? {
+        guard self.keyboardLanguage == .ja_JP, !self.isSelected, !self.modeKActive, let first = results.first,
+              HaniWordCandidates.reading(of: first) == HaniWordCandidates.katakana(inputData.convertTarget),
+              let table = Self.collocLoader.tableIfReady(), !table.isEmpty else {
+            return nil
+        }
+        @KeyboardSetting(.haniwordRightContext) var rightContext
+        let context = self.insertionContext ?? (left: "", right: "")
+        let outer = HaniWordColloc.outerContexts(left: context.left, right: context.right, useLeft: true, useRight: rightContext)
+        var converted = false
+        let fixed = HaniWordColloc.chosen(first, table: table, dictionaryOnly: dictionaryOnly, outer: outer) { ruby, word in
+            let key = "\(ruby)\t\(word)"
+            if let hit = self.collocMemo[key] {
+                return hit
+            }
+            converted = true
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(ruby.toHiragana(), inputStyle: .direct)
+            var lookupOptions = self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: false)
+            lookupOptions.N_best = 50
+            let found = self.kanaKanjiConverter.requestCandidates(composing, options: lookupOptions).mainResults
+                .first { $0.data.count == 1 && $0.data[0].word == word && $0.data[0].ruby == ruby }?.data.first
+            if self.collocMemo.count >= 512 {
+                self.collocMemo.removeAll()
+            }
+            self.collocMemo[key] = found
+            return found
+        }
+        if converted {
+            _ = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
+        }
+        return fixed
     }
 
     @MainActor func okuriganaLookup(ruby: String, word: String, lcid: Int, rcid: Int) -> DicdataElement? {
