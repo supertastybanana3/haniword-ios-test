@@ -1720,8 +1720,8 @@ extension InputManager {
     /// 手が止まってから打ち間違いの候補を調べるまで (AI の清書と同じ 200ms の少し後)
     static let typoDelayNanoseconds: UInt64 = HaniWordLiveStaging.refineDelayNanoseconds + 30_000_000
 
-    /// 読めない所を置き換え・入れ替えで直した替え方に 2 番目との差の決まりをかけ、表の英単語に決まった所の字を替える替え方を作らない (決めを待つ間はオフ)
-    static let typoReadableGuards = false
+    /// 読めない所を置き換え・入れ替えで直した替え方に 2 番目との差の決まりをかけ、表の英単語に決まった所の字を替える替え方を作らない
+    static let typoReadableGuards = true
 
     @MainActor static var typoCandidatesEnabled: Bool {
         @KeyboardSetting(.haniwordNeighborKeyCandidates) var enabled
