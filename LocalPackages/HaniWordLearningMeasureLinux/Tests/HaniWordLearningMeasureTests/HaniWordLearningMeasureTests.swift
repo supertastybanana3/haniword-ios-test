@@ -16,7 +16,7 @@ import HaniWordLearning
 import KanaKanjiConverterModuleWithDefaultDictionary
 import XCTest
 
-@MainActor
+// Linux の XCTest は @MainActor の試験の類を見つけられない (流すと落ちる) ので付けない
 final class HaniWordLearningMeasureTests: XCTestCase {
     private struct Test: Decodable {
         let role: String
