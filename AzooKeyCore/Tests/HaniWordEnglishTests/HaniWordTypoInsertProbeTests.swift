@@ -143,4 +143,66 @@ final class HaniWordTypoInsertProbeTests: XCTestCase {
             print("HANIWORD_TYPO_NARROW mode=\(label) harm_list=\(harmDetails)")
         }
     }
+
+    /// 置き換え (隣のキー) と入れ替えで読めなくした列で、前の形 (old) と英字の打ち分けに通す形 (fix) の直した数・誤った直・直なしを数える
+    func testSubstitutionAndSwap() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+        var neighbors: [Character: [Character]] = [:]
+        for (r, row) in rows.enumerated() {
+            let chars = Array(row)
+            for (i, c) in chars.enumerated() {
+                var list: [Character] = []
+                if i > 0 { list.append(chars[i - 1]) }
+                if i + 1 < chars.count { list.append(chars[i + 1]) }
+                for other in [r - 1, r + 1] where other >= 0 && other < rows.count {
+                    let o = Array(rows[other])
+                    for j in [i - 1, i, i + 1] where j >= 0 && j < o.count { list.append(o[j]) }
+                }
+                neighbors[c] = list
+            }
+        }
+        let englishIntended = ["slackdeyomitai", "notionnikakitai", "zoomdehanasitai", "figmawotukaitai", "excelwosiraberu", "githubnikousinsuru",
+                               "teamsnisasou", "kindledeyomukoto", "chromedehirakitai", "outlookdeokurimasu"]
+        let kanaIntended = ["hondeyomitai", "notonikakitai", "denwadehanasitai", "douguwotukaitai", "jisyowosiraberu", "kaisyanikousinsuru",
+                            "tomodatinisasou", "zassidesirukoto", "madowohirakitai", "tegamideokurimasu"]
+        for (label, old) in [("old", true), ("fix", false)] {
+            for (group, intendedList) in [("english", englishIntended), ("kana", kanaIntended)] {
+                var fixed = 0, wrong = 0, none = 0, total = 0
+                var wrongList: [String] = []
+                for intended in intendedList {
+                    let goal = self.intendedText(intended, converter: converter)
+                    let characters = Array(intended)
+                    var typos: [String] = []
+                    // 置き換え: 母音の 1 字を隣のキーに (2 つおきの所だけ、数を抑える)
+                    for index in characters.indices where "aiueo".contains(characters[index]) && index % 2 == 1 {
+                        for n in (neighbors[characters[index]] ?? []).prefix(2) where !"aiueo".contains(n) {
+                            var t = characters
+                            t[index] = n
+                            typos.append(String(t))
+                        }
+                    }
+                    // 入れ替え: 子音と母音の並びの入れ替え
+                    for index in 0 ..< characters.count - 1 where !"aiueo".contains(characters[index]) && "aiueo".contains(characters[index + 1]) && index % 3 == 0 {
+                        var t = characters
+                        t.swapAt(index, index + 1)
+                        typos.append(String(t))
+                    }
+                    for typoKeys in typos where HaniWordTypo.leftoverLatinCount(typoKeys) > HaniWordTypo.leftoverLatinCount(intended) {
+                        total += 1
+                        let chosen = self.choice(typoKeys, narrow: false, old: old, converter: converter)
+                        if chosen == goal {
+                            fixed += 1
+                        } else if let chosen {
+                            wrong += 1
+                            wrongList.append("\(typoKeys)->\(chosen)")
+                        } else {
+                            none += 1
+                        }
+                    }
+                }
+                print("HANIWORD_TYPO_SUBSWAP mode=\(label) group=\(group) typos=\(total) fixed=\(fixed) wrong=\(wrong) none=\(none) wrong_list=\(wrongList.prefix(12))")
+            }
+        }
+    }
 }
