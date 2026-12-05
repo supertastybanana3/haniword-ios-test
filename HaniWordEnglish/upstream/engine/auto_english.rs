@@ -4426,7 +4426,19 @@ fn unit_word_shape(lower: &str) -> bool {
 const LETTER_UNITS: &[&str] = &[
     "hPa", "mmHg", "kcal", "ppm", "ppb", "atm", "bpm", "dB", "eV", "keV", "MeV", "GeV", "Bq", "Gy", "Sv", "lx",
     "bps", "kbps", "Mbps", "Gbps", "KB", "MB", "GB", "TB", "pH",
+    // 2026-12-05 (単位の表記): 数字のすぐ後ろで単位の形にする表 (UNIT_CASE_FORMS) にあって、ここに無かった単位
+    "PB", "THz", "Tbps", "mAh", "Wh", "kWh", "kW",
 ];
+
+/// 2026-12-05: 数字のすぐ後ろに小文字で打った単位を、決まった大文字小文字の形にする表 (数える前に決めた。probe の unit_case_1205.md)。
+/// 1 字の単位 (m・g・w・v・a)・大文字小文字で意味の替わる単位 (mW と MW・ビットの Mb)・略語の表と重なる dB・形の替わらない単位 (kbps・fps) は入れない
+const UNIT_CASE_FORMS: &[&str] = &["KB", "MB", "GB", "TB", "PB", "Hz", "kHz", "MHz", "GHz", "THz", "Mbps", "Gbps", "Tbps", "mAh", "Wh", "kWh", "kW"];
+
+/// 数字のすぐ後ろに小文字だけで打った英字の語 w が単位の表 (UNIT_CASE_FORMS) にあれば、その形
+pub fn unit_case_after_number(w: &str) -> Option<&'static str> {
+    if w.is_empty() || !w.bytes().all(|b| b.is_ascii_lowercase()) { return None; }
+    UNIT_CASE_FORMS.iter().copied().find(|u| u.eq_ignore_ascii_case(w))
+}
 
 /// 2026-10-31: 数字のあとの 2 字以上の単位 (大文字小文字を問わない) の長さ。単位そのものはローマ字として読めず (pa = ぱ・min = みん は除く)、
 /// 後ろが無いか、ローマ字として読める並び (5kgizyou = 5kg以上・100kmueni・60hzmataha) のもの。前は 5|k|gi|じょう・[hzmata] になっていた。
@@ -6078,6 +6090,19 @@ mod tests {
     /// 2026-10-31: 数字のあとの 2 字以上の単位は、後ろが母音で始まる語でも単位 (5kgizyou = 5kg以上)。かなのすぐ後ろの単位は前の音を巻き込まない
     /// (sonnnakgdesu = そんな kg です)。読める単位 (5pa-sento の pa = ぱ) と、1 字短い単位でも読める並び (10mmade = 10m まで) は今までどおり
     #[test]
+    fn unit_case_forms_after_numbers() {
+        // 2026-12-05: 数字のすぐ後ろに小文字で打った単位の形 (単位の表)
+        assert_eq!(unit_case_after_number("gb"), Some("GB"));
+        assert_eq!(unit_case_after_number("mah"), Some("mAh"));
+        assert_eq!(unit_case_after_number("khz"), Some("kHz"));
+        // 大文字を交ぜて打った単位・表に無い単位 (形の替わらない kbps・1 字の m・意味の替わる mw) は無い
+        assert_eq!(unit_case_after_number("Gb"), None);
+        assert_eq!(unit_case_after_number("kbps"), None);
+        assert_eq!(unit_case_after_number("m"), None);
+        assert_eq!(unit_case_after_number("mw"), None);
+    }
+
+    #[test]
     fn units_after_numbers_and_kana() {
         set_test_words(&["google", "test", "hello", "windows", "home", "game", "sushi", "python", "ken", "anki", "shop", "check", "think", "github", "youtube", "type", "main", "push", "chat", "two", "able", "tests", "login"]);
         let finishing = |raw: &str| { FINISHING.set(true); let shown = show(raw); FINISHING.set(false); shown };
@@ -6110,6 +6135,11 @@ mod tests {
             ("mitekdasai", "[kda]"), ("ottemshita", "[ms]"), ("kigengirere", "[ng]"), ("korewocompareshite", "[mpa]"), ("tekban", "[kb]"), ("2Gbai", "[Gb]")] {
             assert!(!finishing(raw).contains(unit), "{raw}: {}", finishing(raw));
         }
+        // 2026-12-05 (単位の表記): 単位の表に足した単位も、数字のすぐ後ろで単位として区切る (前は 7250 + ま + h・7193 + p + b)
+        assert_eq!(finishing("7250mahde"), "7250[mah]de");
+        assert_eq!(finishing("7193pbno"), "7193[pb]no");
+        assert_eq!(finishing("480whno"), "480[wh]no");
+        assert_eq!(finishing("12kwhka"), "12[kwh]ka");
     }
 
     /// 2026-10-31: 化学・生物・地学を選んだ人は、小文字で打った数を含む化学式 (co2・h2o・caco3) を英字に。読める固まり 1 つと数

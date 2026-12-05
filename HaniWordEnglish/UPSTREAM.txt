@@ -61,6 +61,12 @@ f4daadc9d4f67858589e6a5c48a496122c621e31  a/bothcase: other_case_form も ordina
     同じ commit の composition.rs の部分 (english_run_forms への切り出しと、latin_word_at で前後の数字を語の外とみる) は、
     iPad 版では src/ffi.rs の insertion_plan (切り出す前と同じ形) と HaniWordCaseAlternate.latinWordAt に同じ決まりで当てた
 
+# さらに Windows 版の枝 a/unitcase の commit の auto_english.rs の部分を当てたもの (f4daadc → 2d03ffa の auto_english.rs の差分)
+2d03ffa511b06adacc4e1da50d8a7a77732cb18c  数字のすぐ後ろに小文字で打った英字の単位を、決まった大文字小文字の形 (GB・MHz・Mbps・mAh・kWh など) にし、単位の表に無い語は和文につながるときだけ直す表の形にしない
+aa9bf0bc72a512d4a0bb69037eca8c8f036bffca  auto_english.rs (当てたあと。unit_case_after_number・区切りの単位の表に足した単位と試験)
+    同じ commit の composition.rs の部分 (english_run_forms の、すぐ前が数字のときの単位の形・和文につながるときの表の形を当てない・単位の形にした語にもう一方の形を出さない) は、
+    iPad 版では src/ffi.rs の insertion_plan に同じ決まりで当てた
+
 # 表を 1 つだけ Windows 版の後の commit の形に替えたもの
 0a6937fad0b8f24b71b92bb5fc0073963ede62e7  english_brands.txt に変換の AI のモデルの名前 zenz を足す (写した後の blob 45d91ccffaf90c55830edb6594f5603caff15639)。
     同じ commit の english_words_extra.tsv (かなの読みから英字の語への表) は、iPad 版にその表を引く道が無いので写していない

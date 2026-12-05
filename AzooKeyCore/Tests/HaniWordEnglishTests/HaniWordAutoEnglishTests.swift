@@ -70,6 +70,12 @@ final class HaniWordAutoEnglishTests: XCTestCase {
         var contextComposing = ComposingText()
         self.type("githubdekanri", english: &context, composing: &contextComposing)
         XCTAssertEqual(context.caseAlternates, [HaniWordAutoEnglish.CaseAlternate(shown: "GitHub", other: "github")])
+        // 数字のすぐ後ろの単位は単位の表の形にし、もう一方の形は出さない (Windows 版 2d03ffa)
+        var unit = HaniWordAutoEnglish()
+        var unitComposing = ComposingText()
+        self.type("7193pbno", english: &unit, composing: &unitComposing)
+        XCTAssertEqual(unitComposing.convertTarget, "7193PBの")
+        XCTAssertEqual(unit.caseAlternates, [])
         // 英字の語の無い入力は空
         var kana = HaniWordAutoEnglish()
         var kanaComposing = ComposingText()

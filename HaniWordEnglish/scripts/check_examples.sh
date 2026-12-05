@@ -36,6 +36,10 @@ expect=(
   "35ug	35ug"
   # 句読点や / とつながったまま 1 つの英字の語になった並びも、英字の部分ごとに決まった表記 (Windows 版 52e5c89・9007a45)
   "kinouhagraphql/gitlabwotukatta	きのうはGraphQL/GitLabをつかった"
+  # 数字のすぐ後ろに小文字で打った単位は単位の表の形 (Windows 版 2d03ffa の試験と同じ組)
+  "7250mahde	7250mAhで"
+  "7193pbno	7193PBの"
+  "12kwhka	12kWhか"
   # 記号の形 (! ? ~ は全角、ほかは半角)
   "sugoi!	すごい！"
   "honntou?	ほんとう？"

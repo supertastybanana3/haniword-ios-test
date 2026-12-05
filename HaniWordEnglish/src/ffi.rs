@@ -142,8 +142,13 @@ pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_b
         match kind {
             TokenKind::English => {
                 // 決まった表記に直す (github → GitHub)。普通の英単語と同じ綴りの名前 (windows・zoom) は、和文にすき間なくつながっているときだけ
-                let glued = glued_to_japanese(&all_runs, k);
-                let fixed = canonical_case(&text).or_else(|| glued.then(|| auto_english::japanese_context_case(&text)).flatten())
+                // すぐ前が数字 (半角・全角) なら、単位の表の語は単位の形 (数字 + gb → GB・mah → mAh) にし、和文につながるときだけ直す表の形は当てない
+                // (Windows 版の composition.rs の english_run_forms と同じ。2d03ffa)
+                let after_number = k > 0 && all_runs[k - 1].1 == TokenKind::Romaji
+                    && all_runs[k - 1].0.chars().next_back().is_some_and(|c| c.is_ascii_digit() || ('０'..='９').contains(&c));
+                let glued = glued_to_japanese(&all_runs, k) && !after_number;
+                let unit = after_number.then(|| auto_english::unit_case_after_number(&text)).flatten();
+                let fixed = unit.or_else(|| canonical_case(&text)).or_else(|| glued.then(|| auto_english::japanese_context_case(&text)).flatten())
                     // 英字 1 字＋語 (jri-gu → Jリーグ・xziku → x軸) の字は、表の多い形に
                     .or_else(|| all_runs.get(k + 1).filter(|(_, kind)| *kind == TokenKind::Romaji)
                         .and_then(|(after, _)| auto_english::initial_word_case(&text, after)));
@@ -160,8 +165,9 @@ pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_b
                     Some(fixed) => fixed,
                     None => text,
                 };
-                // 表の表記と打ったままの形の、一覧の 2〜3 番に出すもう一方 (表記直しがオンで、拡張子の形でないとき。Windows 版 c6dcf49)
-                if auto_english::case_fix_enabled() && !kana_dot {
+                // 表の表記と打ったままの形の、一覧の 2〜3 番に出すもう一方 (表記直しがオンで、拡張子の形でないとき。Windows 版 c6dcf49)。
+                // 単位の形にした語 (数字のすぐ後ろの単位) は出さない (単位は決まった形。2d03ffa)
+                if auto_english::case_fix_enabled() && !kana_dot && unit.is_none() {
                     if let Some(other) = auto_english::other_case_form(&typed_run, &text) {
                         case_alternates.push((text.clone(), other));
                     }
