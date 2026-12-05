@@ -716,6 +716,12 @@ public final class DicdataStore {
                 pendingElements[i].element = pendingElements[i].element.adjustedData(Self.suppressedReadingAdjust)
             }
         }
+        // HaniWord (iPad): 顔文字 ((^_^;)・顔文字の追加辞書の行) も値を大きく下げ、文の候補・ライブ変換の道に交ぜない (格子には残すので、一覧の後ろには出る)
+        if HaniWordKaomoji.isEnabled {
+            for i in pendingElements.indices where HaniWordKaomoji.isKaomoji(pendingElements[i].element) {
+                pendingElements[i].element = pendingElements[i].element.adjustedData(HaniWordKaomoji.latticeAdjust)
+            }
+        }
         latticeNodes.reserveCapacity(pendingElements.count)
         for (element, endIndex) in pendingElements {
             makeNode(element, endIndex: endIndex)
@@ -929,6 +935,12 @@ public final class DicdataStore {
             }
             result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: "memory", indices: Set(consume memoryDictIndices), state: state))
             result.append(contentsOf: self.filterLearned(state.learningMemoryManager.temporaryPrefixMatch(charIDs: charIDs), state: state))
+        }
+        // HaniWord (iPad): 顔文字の予測も、格子と同じく値を大きく下げる (HaniWordKaomoji)
+        if HaniWordKaomoji.isEnabled {
+            for i in result.indices where HaniWordKaomoji.isKaomoji(result[i]) {
+                result[i] = result[i].adjustedData(HaniWordKaomoji.latticeAdjust)
+            }
         }
         return result
     }

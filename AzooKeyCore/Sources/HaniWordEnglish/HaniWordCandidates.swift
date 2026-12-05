@@ -20,10 +20,10 @@ public enum HaniWordCandidates {
         candidate.data.map(\.ruby).joined()
     }
 
-    /// 打った読み (reading) とちょうど同じ読みの最初の候補
+    /// 打った読み (reading) とちょうど同じ読みの最初の候補 (顔文字を交ぜた候補は飛ばす。ライブ変換・AI の変換の 1 つ目・仮表示に出さない)
     public static func firstExactReading(_ candidates: [Candidate], reading: String) -> Candidate? {
         let target = Self.katakana(reading)
-        return candidates.first { Self.reading(of: $0) == target }
+        return candidates.first { Self.reading(of: $0) == target && !HaniWordKaomoji.containsKaomoji($0) }
     }
 
     /// 1 番目の候補の読みが打った読みと違えば (誤り直し・予測)、読みがちょうど同じ最初の候補を 1 番目に上げる。
@@ -33,7 +33,8 @@ public enum HaniWordCandidates {
             return
         }
         let target = Self.katakana(reading)
-        guard Self.reading(of: first) != target, let index = candidates.firstIndex(where: { Self.reading(of: $0) == target }) else {
+        guard Self.reading(of: first) != target,
+              let index = candidates.firstIndex(where: { Self.reading(of: $0) == target && !HaniWordKaomoji.containsKaomoji($0) }) else {
             return
         }
         let exact = candidates.remove(at: index)

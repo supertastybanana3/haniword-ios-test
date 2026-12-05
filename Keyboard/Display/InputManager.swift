@@ -1399,7 +1399,7 @@ final class InputManager {
         let mixedAI = HaniWordLiveStaging.mixAIBesideDictionary(self.draftResults, ai: aiBest)
         // HaniWord: 2 番目に AI の変換を混ぜたら、大文字小文字のもう一方の形は 3 番目に戻す (Windows 版の「遅れて来た候補を足したあとも同じ所に戻す」)
         let aiSecond = mixedAI.count > 1 && aiBest.map { mixedAI[1].text == $0.text && mixedAI[0].text != $0.text } == true
-        let mixed = self.placingCaseAlternate(mixedAI, keepSecond: aiSecond)
+        let mixed = HaniWordKaomoji.movingToEnd(self.placingCaseAlternate(mixedAI, keepSecond: aiSecond))
         self.shownResults = mixed
         if let updateResult {
             updateResult { model in
@@ -1498,6 +1498,10 @@ final class InputManager {
         conversion.mainResults = self.insertingMisreadings(conversion.mainResults, inputData: inputData)
         // HaniWord: 英字の語の大文字小文字のもう一方の形 (表記直しの表の形と打ったままの小文字の形の、頭でない方) を一覧の 2 番目に (Windows 版 c6dcf49。1 番目は替えない)
         conversion.mainResults = self.placingCaseAlternate(conversion.mainResults, keepSecond: false)
+        // HaniWord: 顔文字 ((^_^;) など・顔文字の追加辞書の行) を交ぜた候補は一覧の一番下に (1 番目に出さない。絵文字の 3 番目の決まりとは別)。
+        // 頭の文節の候補 (ライブ変換で頭を確定するときの元) でも同じ
+        conversion.mainResults = HaniWordKaomoji.movingToEnd(conversion.mainResults)
+        conversion.firstClauseResults = HaniWordKaomoji.movingToEnd(conversion.firstClauseResults)
         let results = conversion
         if !useAI {
             self.draftResults = results.mainResults
@@ -1940,7 +1944,7 @@ extension InputManager {
             return
         }
         // HaniWord: 2 番目に「直」の候補を入れたら、大文字小文字のもう一方の形は 3 番目に戻す
-        let merged = self.placingCaseAlternate(mergedTypo, keepSecond: mergedTypo.count > 1 && mergedTypo[1] == candidate)
+        let merged = HaniWordKaomoji.movingToEnd(self.placingCaseAlternate(mergedTypo, keepSecond: mergedTypo.count > 1 && mergedTypo[1] == candidate))
         Self.typoMarkedCandidates = [candidate]
         self.shownResults = merged
         if update, let updateResult {
