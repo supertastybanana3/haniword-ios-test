@@ -23,6 +23,10 @@ on:
         description: "IPA を作らず、学習の点の抑えの前後を AI ありで数える (iPad のシミュレーター。組は暗号の probe_data/learn_plan_ai.jsonl.enc、結果も暗号で上げる)"
         type: boolean
         default: false
+      aitype_dict:
+        description: "IPA を作らず、AI/アイ の型の値を下げたときの数えを辞書だけ (Linux) で流す (替わった文のもとの行を探す)"
+        type: boolean
+        default: false
       aitype_eval:
         description: "IPA を作らず、AI/アイ の型の辞書の語の値を下げたときの直る・悪くなる数を数える (Linux の辞書だけと、シミュレーターの AI あり〈small・eL5H2sp〉。組と結果は暗号)"
         type: boolean
@@ -35,7 +39,7 @@ on:
 
 jobs:
   build:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval && !inputs.aitype_dict }}
     runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
     timeout-minutes: 60
     env:
@@ -171,7 +175,7 @@ jobs:
 
   # HaniWord: 英字の打ち分けの Rust の試験 (Windows 版の試験のうち Windows の API に関わらないもの) と、本物の表での打ち分けの例
   rust_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval && !inputs.aitype_dict }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -195,7 +199,7 @@ jobs:
 
   # HaniWord: 英字の打ち分けの入口 (Swift) と iPad 版と同じ版の変換器を Linux で組んで試す (HaniWordEnglish/linux。macOS が使えないときも確かめられる)
   swift_linux_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval && !inputs.aitype_dict }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 45
@@ -240,7 +244,7 @@ jobs:
 
   # HaniWord: 変換器の写し (本家 5a9c4f6 に Windows 版の変換器の直しを写し替えたもの) の試験。本家の試験と、写した直しの試験 (Tests/*/HaniWord)
   converter_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval && !inputs.aitype_dict }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 60
@@ -273,7 +277,7 @@ jobs:
   # HaniWord: 分野辞書・いつも読む追加辞書・方言とくだけた言葉の辞書 (AzooKeyCore/Sources/HaniWordDomains) を、iPad 版と同じ変換器の写しで引く試験を Linux で
   # (分野ごとのオン・オフ、追加辞書と印、方言・ネットスラングの切り替え、設定を替えたときの読み直し、メモリと時間の見積もり)
   domain_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval && !inputs.aitype_dict }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 45
@@ -306,7 +310,7 @@ jobs:
 
   # HaniWord: 学習の守り (AzooKeyCore/Sources/HaniWordLearning、Windows 版の learn_guard・learning_admission の写し) の試験を Linux で
   learning_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval && !inputs.aitype_dict }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 45
@@ -339,7 +343,7 @@ jobs:
 
   # HaniWord: キーボードの画面に結びつかない決まり (shift の状態の移り方) の試験を Linux で
   keyboard_logic_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure && !inputs.learning_measure_ai && !inputs.aitype_eval && !inputs.aitype_dict }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 20
@@ -765,7 +769,7 @@ jobs:
   # HaniWord: AI/アイ の型 (英字の語に、字の読みでも英語の発音でもないかなの読み) の本体の辞書の語の値を下げたときの、直る・悪くなる文の数 (辞書だけ、Linux)。
   # 手で起こすときだけ。組と値を下げる表は暗号の物を戻して使い、結果も暗号で上げる。記録には数だけ
   aitype_eval:
-    if: ${{ inputs.aitype_eval }}
+    if: ${{ inputs.aitype_eval || inputs.aitype_dict }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 90
@@ -798,7 +802,7 @@ jobs:
           HANIWORD_AITYPE_SET="$RUNNER_TEMP/aitype/set.jsonl" HANIWORD_AITYPE_OVERRIDES="$RUNNER_TEMP/aitype/overrides.tsv" HANIWORD_AITYPE_OUT="$RUNNER_TEMP/aitype/out" \
             swift test -c release --package-path LocalPackages/HaniWordLearningMeasureLinux --filter HaniWordAITypeEvalTests > aitype_dict.log 2>&1
           status=$?
-          grep -E "HANIWORD_AITYPE|\.swift:[0-9]+:[0-9]+: error: |Executed" aitype_dict.log | head -40
+          grep -E "HANIWORD_AITYPE|\.swift:[0-9]+:[0-9]+: error: |Executed" aitype_dict.log | head -60
           exit $status
 
       - name: Seal the outputs

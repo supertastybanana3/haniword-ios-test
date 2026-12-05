@@ -116,6 +116,28 @@ final class HaniWordAITypeEvalTests: XCTestCase {
             }
             print("HANIWORD_AITYPE variant=dict set=\(set) total=\(sentences.filter { $0.set == set }.count) base=\(b) new=\(n) fixed=\(fixed) broken=\(broken) changed=\(changed)")
         }
+        // 替わった文ごとに、読みが文の読みの中にある下げた行を 1 つずつだけ下げて、同じ替わり方になる行を探す (どの行の下げで替わったか)
+        let rows = lowered.keys.sorted()
+        for (i, sentence) in sentences.enumerated() where base[i] != new[i] {
+            let reading = Self.katakana(sentence.reading)
+            var causes: [String] = []
+            for key in rows {
+                let ruby = String(key.split(separator: "\t").first ?? "")
+                guard !ruby.isEmpty, reading.contains(ruby), let value = lowered[key] else {
+                    continue
+                }
+                converter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides.merging([key: value]) { _, b in b })
+                var composing = ComposingText()
+                composing.insertAtCursorPosition(sentence.reading, inputStyle: .direct)
+                let one = Self.top(converter.requestCandidates(composing, options: options).mainResults, reading: sentence.reading)
+                converter.stopComposition()
+                if one == new[i] {
+                    causes.append(key.replacingOccurrences(of: "\t", with: "/"))
+                }
+            }
+            // 記録に出すのは文の番号と辞書の行 (読み/表記) だけ
+            print("HANIWORD_AITYPE_CAUSE id=\(sentence.id) ok_before=\(base[i] == sentence.answer) ok_after=\(new[i] == sentence.answer) rows=\(causes.joined(separator: ","))")
+        }
         for (i, sentence) in sentences.enumerated() {
             if let data = try? JSONSerialization.data(withJSONObject: ["id": sentence.id, "set": sentence.set, "base": base[i], "new": new[i], "answer": sentence.answer]) {
                 lines.append(String(decoding: data, as: UTF8.self))
