@@ -43,6 +43,10 @@
   requestCandidates の結果では、組を含む候補を含まない候補の後ろに回す (head の組は先頭か助詞の直後のときだけ。Windows 版と同じ決まり)。
 - 辞書にある語の値の上書き (Windows 版の DicdataStore.valueOverrides、変換サーバーが value_adjustments.tsv から置く)。
   iPad 版は KanaKanjiConverter.updateValueOverrides で状態に置き、getDicdataFromLoudstxt3 で学習でない語の値を替える (Windows 版と同じ)。
+- 読み全体を 1 語で覆う辞書の候補 (Windows 版の dictionaryWordCandidates)。今の入力の格子を替えない (kana2lattice_all を直に呼び、セッションの状態に書かない)。
+  組の表で語を引く所 (キーボードの collocChosen) が使う。
+- iPad 版だけ: 前の格子を使い回すとき、前の変換の N_best が今より大きいと、遷移先の prevs が N_best より多いまま残り、updateNextNodes の insert が範囲の外で落ちた
+  (組の表で語を N_best 50 で引いたあと、今の入力を N_best 10 で引き直したとき)。N_best 本までに詰めてから入れる (上流にもある形)。
 
 ## 写していないもの
 - 5a9c4f6 で本家が同じ所を直しているもの: 壊れた学習のファイルの扱い (Windows 版の 2026-11-23 の点検 12。本家は #367 で、壊れた項目を飛ばして落ちない形にした)、

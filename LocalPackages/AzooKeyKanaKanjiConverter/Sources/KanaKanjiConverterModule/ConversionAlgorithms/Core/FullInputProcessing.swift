@@ -121,13 +121,15 @@ extension Kana2Kanji {
                 let newValue: PValue = ccValue + value
                 // 追加すべきindexを取得する
                 let lastindex: Int = (nextnode.prevs.lastIndex(where: {$0.totalValue >= newValue}) ?? -1) + 1
-                if lastindex == nBest {
+                // HaniWord (iPad): 前の格子を使い回すとき、前の変換の N_best が今より大きいと prevs が nBest より多いことがある。
+                // そのときも nBest 本までに詰めて範囲の中に入れる (前は == nBest だけを飛ばし、最後を 1 つ消してから insert して範囲の外で落ちた)
+                if lastindex >= nBest {
                     continue
                 }
                 let newnode: RegisteredNode = node.getRegisteredNode(index, value: newValue)
                 // カウントがオーバーしている場合は除去する
                 if nextnode.prevs.count >= nBest {
-                    nextnode.prevs.removeLast()
+                    nextnode.prevs.removeLast(nextnode.prevs.count - nBest + 1)
                 }
                 // removeしてからinsertした方が速い (insertはO(N)なので)
                 nextnode.prevs.insert(newnode, at: lastindex)

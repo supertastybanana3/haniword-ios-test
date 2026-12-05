@@ -466,6 +466,21 @@ public final class KanaKanjiConverter {
         self.dropLatticesKeepingLearningContext()
     }
 
+    /// HaniWord (iPad、Windows 版の dictionaryWordCandidates と同じ): 読み全体を 1 語で覆う辞書の候補の語 (値の高い順)。
+    /// 今の入力の格子・AI の持ち物を替えない (一覧を作る途中で短い読みを引いても、次の打ち足しで前の格子を使えるように)
+    public func dictionaryWordCandidates(_ inputData: ComposingText, options: ConvertRequestOptions) -> [DicdataElement] {
+        guard !inputData.convertTarget.isEmpty else {
+            return []
+        }
+        self.dicdataStoreState.updateIfRequired(options: options)
+        let ruby = inputData.convertTarget.toKatakana()
+        let result = self.converter.kana2lattice_all(inputData, N_best: options.N_best, needTypoCorrection: false, dicdataStoreState: self.dicdataStoreState)
+        return result.result.getCandidateData().map { self.converter.processClauseCandidate($0) }
+            .filter { $0.data.count == 1 && $0.data[0].ruby == ruby }
+            .sorted { $0.value > $1.value }
+            .map { $0.data[0] }
+    }
+
     /// HaniWord (iPad): 変換に出さない「語と読みの組」を置く (Windows 版の reading_suppress.tsv)。
     /// - Parameter table: "表記<TAB>読み (カタカナ)" → 先頭か助詞の直後のときだけ避けるか (Windows 版の 3 列目の head)。
     /// 当て方は Windows 版と同じ: 変換には出さず (head でない組は格子の道から外し、候補に入っていれば後ろへ)、候補の一覧からは消さずに最後へ回す。
