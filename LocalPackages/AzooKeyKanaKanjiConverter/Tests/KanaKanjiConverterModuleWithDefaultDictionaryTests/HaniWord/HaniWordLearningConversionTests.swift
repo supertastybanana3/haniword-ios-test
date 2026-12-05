@@ -112,6 +112,39 @@ final class HaniWordLearningConversionTests: XCTestCase {
         XCTAssertTrue(learnedTargetAppears(converter.requestCandidates(composing(reading), options: options(memory: dir))))
     }
 
+    /// HaniWord (iPad、学習の効きすぎの根の直し): Enter で 1 番目をそのまま確定したときの refreshLearningData は新しくは覚えない。
+    /// 弱め (ライブ変換が自分で確定した頭の文節) で覚えた語の点は、ふつうで覚えた語の点より低い (どちらも辞書の値＋持ち上げまで)
+    func testRefreshDoesNotLearnAndWeakLiftsLess() throws {
+        let dir = try self.temporaryDirectory("HaniWordLearnStrength")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let reading = "かがく"
+        let katakana = "カガク"
+        let before = converter.requestCandidates(composing(reading), options: options(memory: dir))
+        let top = try XCTUnwrap(before.mainResults.first?.text)
+        let target = try XCTUnwrap(before.mainResults.first { $0.text != top && $0.data.count == 1 && $0.data[0].ruby == katakana })
+        converter.stopComposition()
+        func learnedValue() -> PValue? {
+            let result = converter.requestCandidates(self.composing(reading), options: self.options(memory: dir))
+            converter.stopComposition()
+            return result.mainResults.lazy.compactMap { $0.data.count == 1 && $0.data[0].metadata.contains(.isLearned) && $0.data[0].word == target.text ? $0.data[0].value() : nil }.first
+        }
+        converter.refreshLearningData(target)
+        converter.stopComposition()
+        XCTAssertNil(learnedValue(), "refresh で覚えた")
+
+        converter.updateLearningData(target, strength: .weak)
+        converter.stopComposition()
+        let weak = try XCTUnwrap(learnedValue())
+        converter.resetMemory()
+        converter.updateLearningData(target, strength: .normal)
+        converter.stopComposition()
+        let normal = try XCTUnwrap(learnedValue())
+        XCTAssertLessThan(weak, normal)
+        let dictionaryValue = try XCTUnwrap(target.data.first?.value())
+        XCTAssertLessThanOrEqual(Float(normal), Float(dictionaryValue) + HaniWordLearningLift.firstLift + 0.05)
+    }
+
     /// 利用者が新しく作った語 (辞書に無い語の学習) にはユーザ辞書の印も付く。辞書の語を助詞でつないだ学習には付けない
     func testLearnedNewWordsAreMarkedAsUserDictionary() throws {
         let dir = try self.temporaryDirectory("HaniWordNewWords")

@@ -495,19 +495,37 @@ final class InputManager {
 
     /// HaniWord: 確定した候補を学習に書く。学習の守り (Windows 版の変換サーバーの learn_segments・learnOne と同じ決まり) を通らなければ書かない:
     /// パスワードらしい形・利用者が登録した語を含む候補・記号だけの読みは覚えない。記号だけの語と数字の書き方は 3 回選んで覚える。表を読み終える前は覚えない
-    @MainActor private func updateLearningData(_ candidate: Candidate) {
+    /// - strength: 確定の仕方 (候補を叩いた・空白で選んだ＝ふつう、ライブ変換が自分で確定した頭の文節＝弱め、選び直し＝強め。HaniWordLearningLift)
+    /// - Returns: 学習に書いたか
+    @MainActor @discardableResult private func updateLearningData(_ candidate: Candidate, strength: HaniWordLearningLift.Strength = .normal) -> Bool {
         // HaniWord: 覚えない欄 (ユーザー名・ワンタイムコード・カードの番号など、HaniWordFieldPolicy) では何も覚えない
         guard HaniWordFieldPolicy.currentFieldLearns else {
             self.kanaKanjiConverter.updateLearningData(HaniWordLearningGuard.notLearned(candidate))
-            return
+            return false
         }
         self.altInputHandler?.noteCommitted(candidate)
         // 読み間違いの本来の形 (「もしかして」の候補) は、読み間違いの読みで覚えない (読み間違いを強めない)
         if HaniWordLearningGuard.admit(candidate) && candidate.misreadingNote == nil {
-            self.kanaKanjiConverter.updateLearningData(candidate)
+            self.kanaKanjiConverter.updateLearningData(candidate, strength: strength)
+            return true
         } else {
             self.kanaKanjiConverter.updateLearningData(HaniWordLearningGuard.notLearned(candidate))
+            return false
         }
+    }
+
+    /// HaniWord: 入力の全部を確定した直前の確定 (選び直しの見分けに使う。読み・確定した候補・時刻・学習に書いたか)
+    private var lastFullCommit: (reading: String, candidate: Candidate, at: Date, learned: Bool, left: String)?
+
+    /// HaniWord: 選び直しか (確定した字を消して同じ読みを打ち直し、別の候補を選んだ)。読みが同じ・前の確定から 60 秒以内・左の文脈の終わりに前の字が残っていない・字が違う
+    @MainActor private func rechoiceTarget(reading: String, text: String) -> (candidate: Candidate, learned: Bool)? {
+        guard let last = self.lastFullCommit, HaniWordRechoice.isRechoice(
+            previousReading: last.reading, previousText: last.candidate.text, previousAt: last.at, previousLeft: last.left,
+            reading: reading, text: text, now: Date(), leftText: self.getSurroundingText().leftText
+        ) else {
+            return nil
+        }
+        return (last.candidate, last.learned)
     }
 
     /// 変換を選択した場合に呼ばれる
@@ -516,15 +534,27 @@ final class InputManager {
     @MainActor func complete(candidate: Candidate, byUser: Bool = true) {
         self.updateLog(candidate: candidate)
         let restore = self.autoEnglish.restoreText(fallback: self.composingText.convertTarget)
+        // HaniWord: 入力の全部を確定するときの読みと左の文脈 (選び直しの見分け)
+        let fullReading = self.composingText.convertTarget
+        let leftBefore = byUser ? self.getSurroundingText().leftText : ""
         self.composingText.prefixComplete(composingCount: candidate.composingCount)
         // HaniWord: 隣のキーの打ち間違いの候補を選んだら、英字の判定の知らせ・利用者の打鍵への合わせも、直した列で
         self.prepareCommitForTypo(candidate: candidate, byUser: byUser, consumesAll: self.composingText.isEmpty)
         self.lastCommitUndo = byUser && self.composingText.isEmpty ? (candidate.text, restore) : nil
         self.resetLiveStaging()
         self.autoEnglish.didComplete(text: candidate.text, remaining: self.composingText, byUser: byUser, selectedCandidate: byUser)
+        // HaniWord: 学習の強さ (ライブ変換が自分で確定した頭の文節は弱め、選び直しは強め。選び直しなら前に覚えた字の覚えを消す)
+        let rechoice = byUser && self.composingText.isEmpty ? self.rechoiceTarget(reading: fullReading, text: candidate.text) : nil
+        if let rechoice, rechoice.learned {
+            self.kanaKanjiConverter.forgetMemory(rechoice.candidate)
+        }
+        let strength: HaniWordLearningLift.Strength = !byUser ? .weak : rechoice != nil ? .strong : .normal
         self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: candidate.text, isSelected: self.isSelected)
-        self.updateLearningData(candidate)
+        let learned = self.updateLearningData(candidate, strength: strength)
         guard !self.composingText.isEmpty else {
+            if byUser {
+                self.lastFullCommit = (fullReading, candidate, Date(), learned, leftBefore)
+            }
             // ここで入力を停止する
             self.stopComposition()
             self.conversionCompleted(candidate: candidate)
@@ -698,6 +728,9 @@ final class InputManager {
         candidate.parseTemplate()
         self.updateLog(candidate: candidate)
         let restore = self.autoEnglish.restoreText(fallback: self.composingText.convertTarget)
+        // HaniWord: 入力の全部を確定するときの読み (選び直しの見分け)
+        let enterReading = self.composingText.convertTarget
+        let enterLeft = shouldModifyDisplayedText ? self.getSurroundingText().leftText : ""
         if shouldModifyDisplayedText {
             self.composingText.prefixComplete(composingCount: candidate.composingCount)
             self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: candidate.text, isSelected: self.isSelected)
@@ -711,6 +744,11 @@ final class InputManager {
             byUser: byUser,
             spaced: self.autoEnglishSpacedCommit
         )
+        // HaniWord: Enter で 1 番目をそのまま確定したときは新しくは覚えず、覚えている語の最後に使った日だけを新しくする (覚えない欄では何もしない)
+        if byUser && self.composingText.isEmpty && HaniWordFieldPolicy.currentFieldLearns {
+            self.kanaKanjiConverter.refreshLearningData(candidate)
+            self.lastFullCommit = (enterReading, candidate, Date(), false, enterLeft)
+        }
         if #available(iOS 27.0, *), !shouldModifyDisplayedText {
             // iOS 27以降では、ホスト側の変更後は表示を再更新せず入力状態だけを終了する。
             self.stopComposition()
