@@ -66,7 +66,7 @@ public enum HaniWordInsertionJoin {
         } else {
             return nil
         }
-        let belongs: (Character) -> Bool = script == .hiragana ? Self.isHiraganaLetter : Self.isKatakanaLetter
+        let belongs: (Character) -> Bool = { script == .hiragana ? Self.isHiraganaLetter($0) : Self.isKatakanaLetter($0) }
         var characters: [Character] = []
         for character in context.reversed() {
             guard belongs(character), characters.count < Self.maxTail else {

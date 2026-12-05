@@ -103,7 +103,7 @@ final class HaniWordInsertionJoinTests: XCTestCase {
         }
         let join: (String, String, String) -> String? = { reading, left, right in
             HaniWordInsertionJoin.insertedKana(reading: reading, left: left, right: right) { text in
-                best(text).flatMap { c in c.data.last.map { .init(text: c.text, lastLeftID: $0.lcid) } }
+                best(text).flatMap { c in c.data.last.map { HaniWordInsertionJoin.Converted(text: c.text, lastLeftID: $0.lcid) } }
             }
         }
         return (best, join)

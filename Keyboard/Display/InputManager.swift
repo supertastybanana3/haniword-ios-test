@@ -2024,7 +2024,7 @@ extension InputManager {
             guard let best = HaniWordCandidates.firstExactReading(results, reading: reading), let last = best.data.last else {
                 return nil
             }
-            return .init(text: best.text, lastLeftID: last.lcid)
+            return HaniWordInsertionJoin.Converted(text: best.text, lastLeftID: last.lcid)
         }
         if converted {
             _ = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
