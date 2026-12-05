@@ -259,6 +259,9 @@ public enum HaniWordTypo {
     /// 1 字足す型は、足す字の違う替え方どうしの変換の点の差がこれ以上のときだけ使う (どの字を足すかが確かなときだけ。
     /// Windows 版で辞書の点だけで 1 字足す直しを選ぶときの差と同じ)
     public static let insertionMargin = 6.0
+    /// 調べだけ (作業の枝): 1 打抜けの 1・2 番目との差を替える
+    nonisolated(unsafe) public static var probeInsertionMargin: Double? = nil
+    static var effectiveInsertionMargin: Double { probeInsertionMargin ?? insertionMargin }
     /// 比べる数の上限 (置き換え・入れ替え・1 字足す型を合わせて)
     public static let maxTotalAlternatives = 8
 
@@ -737,7 +740,7 @@ public enum HaniWordTypo {
             let sorted = insertionValues.sorted(by: >)
             let margin = sorted.count >= 2 ? sorted[0] - sorted[1] : .infinity
             let needed = candidate.alternative.readableGain > 0 ? Self.readableThreshold : Self.threshold
-            if margin >= Self.insertionMargin, candidate.gain >= needed, best.map({ candidate.gain > $0.gain }) ?? true {
+            if margin >= Self.effectiveInsertionMargin, candidate.gain >= needed, best.map({ candidate.gain > $0.gain }) ?? true {
                 best = candidate
             }
         }
@@ -804,7 +807,7 @@ public enum HaniWordTypo {
         guard let best = sorted.first else {
             return nil
         }
-        if sorted.count >= 2, best.value - sorted[1].value < Self.insertionMargin {
+        if sorted.count >= 2, best.value - sorted[1].value < Self.effectiveInsertionMargin {
             return nil
         }
         let conversionGain = best.value - Double(base.value)
