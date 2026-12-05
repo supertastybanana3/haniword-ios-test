@@ -715,6 +715,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/kaomoji"
           .github/scripts/addon.sh unseal probe_data/kaomoji_probe.jsonl.enc "$RUNNER_TEMP/kaomoji/input.jsonl"
           echo "lines: $(wc -l < "$RUNNER_TEMP/kaomoji/input.jsonl" | tr -d ' ')"
+          .github/scripts/addon.sh unseal probe_data/english_kana_probe.jsonl.enc "$RUNNER_TEMP/kaomoji/ek_input.jsonl"
+          echo "ek lines: $(wc -l < "$RUNNER_TEMP/kaomoji/ek_input.jsonl" | tr -d ' ')"
 
       - name: Run the probe on the simulator
         timeout-minutes: 60
@@ -724,13 +726,14 @@ jobs:
           TEST_RUNNER_HANIWORD_ZENZ_WEIGHT="$PWD/../zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf" \
           TEST_RUNNER_HANIWORD_KAOMOJI_PROBE_INPUT="$RUNNER_TEMP/kaomoji/input.jsonl" \
           TEST_RUNNER_HANIWORD_KAOMOJI_PROBE_OUTPUT="$RUNNER_TEMP/kaomoji/out" \
+          TEST_RUNNER_HANIWORD_EK_PROBE_INPUT="$RUNNER_TEMP/kaomoji/ek_input.jsonl" \
           xcodebuild test -scheme AzooKeyCore-Package -configuration Release ENABLE_TESTABILITY=YES \
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:HaniWordEnglishTests/HaniWordKaomojiProbeTests \
             CODE_SIGNING_ALLOWED=NO > ../kaomoji_probe.log 2>&1
           status=$?
           # 記録には数だけ (文の中身は出さない)
-          grep -E "HANIWORD_KAOMOJI_PROBE_(START|SUMMARY)" ../kaomoji_probe.log | head -20
+          grep -E "HANIWORD_(KAOMOJI|EK)_PROBE_(START|SUMMARY)" ../kaomoji_probe.log | head -20
           grep -E "\.swift:[0-9]+:[0-9]+: error: " ../kaomoji_probe.log | head -30
           ../.github/scripts/addon.sh summary ../kaomoji_probe.log
           ls -la "$RUNNER_TEMP/kaomoji/out" || true
@@ -739,7 +742,7 @@ jobs:
       - name: Seal the outputs
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/kaomoji/input.jsonl"
+          rm -f "$RUNNER_TEMP/kaomoji/input.jsonl" "$RUNNER_TEMP/kaomoji/ek_input.jsonl"
           mkdir -p kaomoji_out
           cp "$RUNNER_TEMP"/kaomoji/out/*.jsonl kaomoji_out/ 2>/dev/null || true
           mv kaomoji_probe.log kaomoji_out/ 2>/dev/null || true

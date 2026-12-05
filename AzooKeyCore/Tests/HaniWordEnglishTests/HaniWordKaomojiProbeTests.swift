@@ -65,8 +65,8 @@ final class HaniWordKaomojiProbeTests: XCTestCase {
 
     private var directory = FileManager.default.temporaryDirectory
 
-    /// キーボードの getConvertRequestOptions と同じ (学習は使わない)
-    private func options(zenz: URL?) -> ConvertRequestOptions {
+    /// キーボードの getConvertRequestOptions と同じ (学習は使わない)。left は AI に渡す左の文脈
+    private func options(zenz: URL?, left: String = "") -> ConvertRequestOptions {
         ConvertRequestOptions(
             N_best: 10,
             requireJapanesePrediction: .autoMix,
@@ -81,7 +81,7 @@ final class HaniWordKaomojiProbeTests: XCTestCase {
             sharedContainerURL: self.directory,
             textReplacer: .withDefaultEmojiDictionary(),
             specialCandidateProviders: [.calendar, .commaSeparatedNumber, .emailAddress, .timeExpression, .unicode, .version, .typography],
-            zenzaiMode: zenz.map { .on(weight: $0, inferenceLimit: 3, personalizationMode: nil, versionDependentMode: .v3(.init(leftSideContext: "", maxLeftSideContextLength: 20))) } ?? .off,
+            zenzaiMode: zenz.map { .on(weight: $0, inferenceLimit: 3, personalizationMode: nil, versionDependentMode: .v3(.init(leftSideContext: left, maxLeftSideContextLength: 20))) } ?? .off,
             metadata: .init(versionString: "HaniWord kaomoji probe")
         )
     }
@@ -241,5 +241,114 @@ final class HaniWordKaomojiProbeTests: XCTestCase {
             }
         }
         try (lines.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("kaomoji_probe.jsonl"), atomically: true, encoding: .utf8)
+    }
+
+    private struct EnglishKanaInput: Decodable {
+        let id: String
+        let keys: String
+        /// 英字の語 (打ち分けで英字のまま入れた形) と、そのすぐ後ろのかなの打った列
+        let eng: String
+        let kana: String
+    }
+
+    private struct EnglishKanaRow: Encodable {
+        let id: String
+        let variant: String
+        /// whole: 打った列をそのまま (キーボードと同じ)。kana: かなだけ (左の文脈なし)。kana_left: かなだけで、AI に英字の語を左の文脈として渡す
+        let mode: String
+        let stage: String
+        let target: String
+        let top: [Item]
+        let clause: [Item]
+        let live: String
+    }
+
+    /// 英字の語のすぐ後ろのかなが、文の頭として変換されていないかの調べ。入力は HANIWORD_EK_PROBE_INPUT (JSONL: id・keys・eng・kana)
+    func testEnglishKanaProbe() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let inputPath = environment["HANIWORD_EK_PROBE_INPUT"], FileManager.default.fileExists(atPath: inputPath),
+              let outputPath = environment["HANIWORD_KAOMOJI_PROBE_OUTPUT"] else {
+            throw XCTSkip("HANIWORD_EK_PROBE_INPUT が無いので流さない")
+        }
+        HaniWordAutoEnglish.prepare()
+        let deadline = Date().addingTimeInterval(20)
+        while !HaniWordAutoEnglish.isReady && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        let outputDirectory = URL(fileURLWithPath: outputPath, isDirectory: true)
+        try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        self.directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_ek_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: self.directory) }
+        _ = try self.writeEmojiUserDictionary()
+        let inputs = try String(contentsOfFile: inputPath, encoding: .utf8).split(whereSeparator: \.isNewline)
+            .compactMap { try? JSONDecoder().decode(EnglishKanaInput.self, from: Data($0.utf8)) }
+        print("HANIWORD_EK_PROBE_START inputs=\(inputs.count) ai=\(Self.zenzWeight != nil)")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        var lines: [String] = []
+        var variants: [(String, URL?)] = [("dict", nil)]
+        if let zenz = Self.zenzWeight {
+            variants.append(("ai", zenz))
+        }
+        func newConverter() -> KanaKanjiConverter {
+            let converter = KanaKanjiConverter.withDefaultDictionary()
+            converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
+            converter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides)
+            converter.updateDomainDictionaries(
+                directoryURL: HaniWordDomainDictionaries.directoryURL,
+                identifiers: HaniWordDomainDictionaries.allIdentifiers(off: [], dialects: [], internetSlang: false),
+                readingCorrectionIdentifiers: HaniWordDomainDictionaries.readingCorrectionIdentifiers(),
+                rareSpellingIdentifiers: HaniWordDomainDictionaries.rareSpellingIdentifiers()
+            )
+            return converter
+        }
+        for (variant, zenz) in variants {
+            for input in inputs {
+                // whole: キーボードと同じく 1 字ずつ打ち分けに通し、打ち終えた所の仮表示 (辞書だけ) と清書 (AI)、次候補 (空白) で打ち終えた所
+                let converter = newConverter()
+                HaniWordAutoEnglish.forgetContext()
+                var english = HaniWordAutoEnglish()
+                var composing = ComposingText()
+                for c in input.keys {
+                    let key = String(c)
+                    if !english.scriptInput(key, composingText: &composing, textBefore: composing.isEmpty ? "" : nil) {
+                        english.willInput(key, inputStyle: .roman2kana, composingText: composing, textBefore: composing.isEmpty ? "" : nil)
+                        composing.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: .roman2kana)
+                        english.didInput(composingText: &composing)
+                    }
+                    _ = converter.requestCandidates(composing, options: self.options(zenz: nil))
+                }
+                let inputRow = input
+                func record(_ mode: String, _ stage: String, _ input: ComposingText, _ result: ConversionResult) {
+                    let (list, clause) = self.arranged(result.mainResults, clause: result.firstClauseResults, english: english, input: input, rule: true)
+                    let live = HaniWordCandidates.firstExactReading(list, reading: input.convertTarget)?.text ?? input.convertTarget
+                    let row = EnglishKanaRow(id: inputRow.id, variant: variant, mode: mode, stage: stage, target: input.convertTarget,
+                                             top: list.prefix(6).map(self.item), clause: clause.prefix(3).map(self.item), live: live)
+                    if let line = try? encoder.encode(row) {
+                        lines.append(String(decoding: line, as: UTF8.self))
+                    }
+                }
+                record("whole", "draft", composing, converter.requestCandidates(composing, options: self.options(zenz: nil)))
+                if let zenz {
+                    record("whole", "refine", composing, converter.requestCandidates(composing, options: self.options(zenz: zenz)))
+                }
+                _ = english.finish(composingText: &composing)
+                record("whole", "space", composing, converter.requestCandidates(composing, options: self.options(zenz: zenz)))
+                // kana: かなだけを文の頭として / kana_left: かなだけで、AI に英字の語を左の文脈として
+                var kana = ComposingText()
+                for c in input.kana {
+                    kana.insertAtCursorPosition(String(c), inputStyle: .roman2kana)
+                }
+                let kanaConverter = newConverter()
+                record("kana", "space", kana, kanaConverter.requestCandidates(kana, options: self.options(zenz: zenz)))
+                if zenz != nil {
+                    let leftConverter = newConverter()
+                    record("kana_left", "space", kana, leftConverter.requestCandidates(kana, options: self.options(zenz: zenz, left: input.eng)))
+                }
+            }
+        }
+        try (lines.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("ek_probe.jsonl"), atomically: true, encoding: .utf8)
+        print("HANIWORD_EK_PROBE_SUMMARY rows=\(lines.count)")
     }
 }
