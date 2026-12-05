@@ -13,7 +13,7 @@ public enum HaniWordHomophoneList {
     public static let defaultMargin: Float = 3.0
     /// 辞書だけの一覧 (打つあいだ・AI を使わない設定) にもかけるか。辞書だけの一覧は格子の全文の候補が並ぶので、今は AI ありの一覧だけ
     public static let appliesToDictionaryOnly = false
-    /// 替える所を「自立語＋すぐ後ろの付属語 (助詞・助動詞・動詞の接尾と非自立・かなだけの語) 2 つまで」のまとまりにし、その読みを 3 語までで覆う並びから同音語を取るか (案 Z)。
+    /// 替える所を「自立語＋すぐ後ろの付属語 (自立語でない語・かなだけの語) 2 つまで」のまとまりにし、その読みを 3 語までで覆う並びから同音語を取るか (案 Z)。
     /// AI が 自立語＋付属語 を辞書の道と違う切り方にしたとき (名詞＋動詞の接尾 して)、語だけを替えると連接が悪く線を越えた
     public static let replacesSpans = false
 
@@ -69,7 +69,10 @@ public enum HaniWordHomophoneList {
             var seen: Set<String> = [element.word]
             var scored: [Variant] = []
             for sequence in alternatives(element) {
+                // 頭の語は漢字を含み、元の自立語と表記が違い、品詞の大きな分け (名詞・動詞・形容詞・副詞など) が同じ。残りはかなだけ
+                // (品詞をそろえないと、名詞を同じ読みの動詞に替えた全文 (家 → 言え の型) が入った。Windows 版と同じ決まり)
                 guard let head = sequence.first, sequence.count <= (spans ? 3 : 2), sequence.map(\.ruby).joined() == element.ruby, Self.hasKanji(head.word),
+                      head.word != word0.word, Self.majorPOS(head.lcid) == Self.majorPOS(word0.lcid),
                       sequence.dropFirst().allSatisfy({ !Self.hasKanji($0.word) }) else {
                     continue
                 }
@@ -100,10 +103,17 @@ public enum HaniWordHomophoneList {
         return Array(chosen.filter { $0.gap <= margin }.prefix(limit))
     }
 
-    /// まとまりの後ろに付ける付属語か (助詞・助動詞・動詞の接尾と非自立、ほかはかなだけの語)
+    /// まとまりの後ろに付ける語か (自立語でない語、またはかなだけの語。Windows 版と同じ決まり)
     static func isAttached(_ element: DicdataElement) -> Bool {
-        let c = element.lcid
-        return (147...554).contains(c) || (868...1280).contains(c) || !Self.hasKanji(element.word)
+        !Self.isContentWord(element) || !Self.hasKanji(element.word)
+    }
+
+    /// 品詞の大きな分け (IPADIC の left-id.def の並び。記号・形容詞・助詞・助動詞・接続詞・接頭詞・動詞・副詞・名詞。ほかは品詞の番号そのもの。Windows 版の majorPOS と同じ)
+    static func majorPOS(_ cid: Int) -> Int {
+        for (k, range) in [4...10, 11...146, 147...368, 369...554, 555...556, 557...560, 561...1280, 1281...1282, 1283...1314].enumerated() where range.contains(cid) {
+            return -1 - k
+        }
+        return cid
     }
 
     /// 1 語の同音語だけで替える形 (Windows 版の homophoneListVariants と同じ)
