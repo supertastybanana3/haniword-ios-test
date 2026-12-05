@@ -127,5 +127,25 @@ final class HaniWordTypoEnglishTests: XCTestCase {
         XCTAssertFalse(HaniWordTypo.latinMatches(candidate("Slackでk"), allowed: "Slack"))
         XCTAssertFalse(HaniWordTypo.latinMatches(candidate("でk"), allowed: ""))
         XCTAssertTrue(HaniWordTypo.latinMatches(candidate("で"), allowed: ""))
+        // 英字のまとまりがどれも表の英単語のときだけ使う (打ち間違いでできた並び・表に無い名前を替えた並びは使わない)
+        XCTAssertEqual(expected.words, ["Slack"])
+        let known: (String) -> Bool = { ["slack", "github"].contains($0.lowercased()) }
+        XCTAssertTrue(HaniWordTypo.latinAllowed(candidate("Slackで"), expected: expected, originalWords: ["slack", "kitqi"], known: known))
+        // 元の入力に無い英字のまとまり (表に無い名前を替えてできた、表の語に見える並び) は使わない
+        XCTAssertFalse(HaniWordTypo.latinAllowed(candidate("Slackで"), expected: expected, originalWords: ["slackx"], known: known))
+        var typoRun = ComposingText()
+        typoRun.insertAtCursorPosition("Slack", inputStyle: .direct)
+        typoRun.insertAtCursorPosition("で", inputStyle: .direct)
+        typoRun.insertAtCursorPosition("kitqi", inputStyle: .direct)
+        let typoExpected = HaniWordTypo.expected("x", composer: { _ in typoRun })
+        XCTAssertEqual(typoExpected.words, ["Slack", "kitqi"])
+        XCTAssertFalse(HaniWordTypo.latinAllowed(candidate("Slackでkitqi"), expected: typoExpected, originalWords: ["slack", "kitqi"], known: known))
+    }
+
+    /// 英字の名前＋かな の正しい列 (表に無い自作の名前) には、名前の英字を替えた「直」を出さない
+    func testNoTypoForUnknownLatinNames() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        XCTAssertNil(self.typoChoice("zentrixwomiru", converter: converter))
+        XCTAssertNil(self.typoChoice("velbrikdetukuru", converter: converter))
     }
 }

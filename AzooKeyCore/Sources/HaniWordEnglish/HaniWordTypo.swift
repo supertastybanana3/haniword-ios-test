@@ -627,20 +627,38 @@ public enum HaniWordTypo {
     /// alternatives を convert (打った列を辞書だけで変換した 1 番目の候補) で比べ、元の列 original より十分よい 1 つ。無ければ nil。
     /// 点は (替えた列の候補の点 − 元の列の候補の点) + 空間の点。元の列に読めない並びがあり、替えた列で減るときは閾値を下げる。
     /// deadline を過ぎたら、残りの替えた列は変換しない (辞書のまだ読んでいない所を初めて引くと 1 回で 1 秒を越えることがある)
-    /// 替えた列の変換と照らし合わせる形: 読み (入力中の字) と、英字の要素として入れた英字 (英字の打ち分けで英字のまま入れた字)。
-    /// composer が無ければ今までどおり (全部ローマ字かなの入力として読み、候補の英字は 1 字も許さない)
-    static func expected(_ keys: String, composer: ((String) -> ComposingText)?) -> (reading: String, latin: String) {
+    /// 替えた列の変換と照らし合わせる形: 読み (入力中の字) と、英字の要素として入れた英字 (英字の打ち分けで英字のまま入れた字) と、
+    /// そのまとまりごとの語 (続けて入れた英字の並び)。composer が無ければ今までどおり (全部ローマ字かなの入力として読み、候補の英字は 1 字も許さない)
+    static func expected(_ keys: String, composer: ((String) -> ComposingText)?) -> (reading: String, latin: String, words: [String]) {
         guard let composer else {
-            return (Self.romanReading(keys), "")
+            return (Self.romanReading(keys), "", [])
         }
         let composing = composer(keys)
-        let latin = composing.input.compactMap { element -> Character? in
-            guard element.inputStyle == .direct, case let .character(c) = element.piece, c.isASCII, c.isLetter else {
-                return nil
+        var latin = ""
+        var words: [String] = []
+        var current = ""
+        for element in composing.input {
+            if element.inputStyle == .direct, case let .character(c) = element.piece, c.isASCII, c.isLetter {
+                latin.append(c)
+                current.append(c)
+            } else if !current.isEmpty {
+                words.append(current)
+                current = ""
             }
-            return c
         }
-        return (composing.convertTarget, String(latin))
+        if !current.isEmpty {
+            words.append(current)
+        }
+        return (composing.convertTarget, latin, words)
+    }
+
+    /// 替えた列の候補の英字を使ってよいか: 候補の英字が打ち分けで英字のまま入れた字とちょうど同じで、その英字のまとまりがどれも、
+    /// 表の英単語 (英単語の表・社名と製品名の表・文脈の表・覚えた英字の語) で、元の入力にもそのまま英字のまとまりとしてあるとき (originalWords は小文字)。
+    /// 打ち間違いでできた読めない並び (kitqi) や、表に無い名前を替えてできた並び (表の語に見える頭だけの並びも) は使わない
+    static func latinAllowed(_ candidate: Candidate, expected: (reading: String, latin: String, words: [String]), originalWords: Set<String>,
+                             known: (String) -> Bool) -> Bool {
+        Self.latinMatches(candidate, allowed: expected.latin)
+            && expected.words.allSatisfy { known($0) && originalWords.contains($0.lowercased()) }
     }
 
     /// 候補の英字が、打ち分けで英字のまま入れた字 (allowed) とちょうど同じか (allowed が空なら、英字が 1 字も無いか)
@@ -656,6 +674,8 @@ public enum HaniWordTypo {
             return nil
         }
         var best: HaniWordTypoChoice?
+        // 元の入力の英字のまとまり (替えた列の英字は、この中の表の英単語だけを許す)
+        let originalWords = Set(Self.expected(original, composer: composer).words.map { $0.lowercased() })
         // 1 字足す型: 比べ終えた物の変換の点 (1 つでも比べずに終えたら使わない)
         var insertionValues: [Double] = []
         var insertionBest: HaniWordTypoChoice?
@@ -678,8 +698,8 @@ public enum HaniWordTypo {
                 continue
             }
             // 替えた列の候補に英字が残るなら (読めない並び) 使わない。英単語の綴りの直しはここではしない。
-            // 英字の語を含む入力 (composer あり) では、打ち分けで英字のまま入れた字と同じ英字だけを許す
-            guard Self.latinMatches(candidate, allowed: expected.latin) else {
+            // 英字の語を含む入力 (composer あり) では、打ち分けで英字のまま入れた字と同じで、表の英単語の英字だけを許す
+            guard Self.latinAllowed(candidate, expected: expected, originalWords: originalWords, known: HaniWordAutoEnglish.isKnownLatinWord) else {
                 continue
             }
             let conversionGain = Double(candidate.value) - Double(base.value)
@@ -757,6 +777,7 @@ public enum HaniWordTypo {
         guard spots.count == 2, let base = convert(original) else {
             return nil
         }
+        let originalWords = Set(Self.expected(original, composer: composer).words.map { $0.lowercased() })
         let order = spots.keys.sorted()
         var results: [(alternative: HaniWordTypoAlternative, candidate: Candidate, value: Double)] = []
         // 2 か所の足し方の組を全部比べる (1 か所だけ足した列は、もう 1 か所が読めないままなので、点で足す字を絞れない)
@@ -772,7 +793,7 @@ public enum HaniWordTypo {
                 let expected = Self.expected(text, composer: composer)
                 guard Self.leftoverLatinCount(text) == 0, let candidate = convert(text), candidate.text != base.text,
                       HaniWordCandidates.reading(of: candidate) == HaniWordCandidates.katakana(expected.reading),
-                      Self.latinMatches(candidate, allowed: expected.latin) else {
+                      Self.latinAllowed(candidate, expected: expected, originalWords: originalWords, known: HaniWordAutoEnglish.isKnownLatinWord) else {
                     continue
                 }
                 let alternative = HaniWordTypoAlternative(typed: text, index: order[0] + 1, from: characters[order[0]], to: first, spatial: 2 * Self.insertionWeight, readableGain: leftover, kind: .pair)
