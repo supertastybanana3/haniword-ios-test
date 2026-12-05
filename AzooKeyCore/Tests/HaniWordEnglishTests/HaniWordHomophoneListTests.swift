@@ -1,0 +1,107 @@
+//
+//  HaniWordHomophoneListTests.swift
+//  HaniWord: 1 番の全文のうち、同音語に替えたときの辞書の道の点の差がいちばん小さい所 1 か所を、差の小さい順に 2 つまで替えた全文を 2・3 番に足す
+//  (HaniWordHomophoneList。Windows 版の HomophoneListTests と同じ形の試験を、自作の語の並びで)
+//
+
+import Foundation
+@testable import HaniWordEnglish
+import KanaKanjiConverterModuleWithDefaultDictionary
+import XCTest
+
+final class HaniWordHomophoneListTests: XCTestCase {
+    private func e(_ word: String, _ ruby: String, _ lcid: Int, value: Float) -> DicdataElement {
+        DicdataElement(word: word, ruby: ruby, lcid: lcid, rcid: lcid, mid: MIDData.一般.mid, value: PValue(value))
+    }
+
+    /// 道の点は語の値の和 (連接は 0 とみる)
+    private static func sum(_ data: [DicdataElement]) -> PValue {
+        PValue(data.reduce(Float(0)) { $0 + Float($1.value()) })
+    }
+
+    private func texts(_ found: [[DicdataElement]]) -> [String] {
+        found.map { $0.map(\.word).joined() }
+    }
+
+    func testPicksTheClosestWordAndAddsUpToTwo() {
+        // 自作の語の並び: 本|を|返す。同音語の差は 帰す 0.5・還す 1.0・孵す 4.0、本 の同音語 (仮の語) は 2.0
+        let best = [e("本", "ホン", 1285, value: -6), e("を", "ヲ", 300, value: -1), e("返す", "カエス", 600, value: -9)]
+        let table: [String: [DicdataElement]] = [
+            "カエス": [e("返す", "カエス", 600, value: -9), e("帰す", "カエス", 600, value: -9.5), e("還す", "カエス", 600, value: -10),
+                     e("孵す", "カエス", 600, value: -13)],
+            "ホン": [e("本", "ホン", 1285, value: -6), e("翻", "ホン", 1285, value: -8)],
+            "ヲ": [e("尾", "ヲ", 1285, value: -1.2)],
+        ]
+        let variants = { (margin: Float) in
+            self.texts(HaniWordHomophoneList.variants(best, alternatives: { table[$0.ruby] ?? [] }, pathValue: Self.sum, margin: margin))
+        }
+        XCTAssertEqual(variants(3.0), ["本を帰す", "本を還す"])
+        // 線より遠い同音語は足さない。いちばん僅差でも線を越えれば何も足さない
+        XCTAssertEqual(variants(0.7), ["本を帰す"])
+        XCTAssertEqual(variants(0.3), [])
+        // 助詞 (を) は同音語を探さない (尾 は差 0.2 でも選ばれない)
+        XCTAssertFalse(variants(3.0).contains("本尾返す"))
+    }
+
+    func testTieGoesToTheLaterWordAndNonContentWordsAreSkipped() {
+        // 差が同じなら後ろの所 (文の終わりの述語)。非自立の名詞 (1310) は見ない
+        let best = [e("本", "ホン", 1285, value: -6), e("を", "ヲ", 300, value: -1), e("返す", "カエス", 600, value: -9),
+                    e("こと", "コト", 1310, value: -3)]
+        let table: [String: [DicdataElement]] = [
+            "カエス": [e("帰す", "カエス", 600, value: -9.5)],
+            "ホン": [e("翻", "ホン", 1285, value: -6.5)],
+            "コト": [e("事", "コト", 1310, value: -3)],
+        ]
+        let found = HaniWordHomophoneList.variants(best, alternatives: { table[$0.ruby] ?? [] }, pathValue: Self.sum, margin: 3.0)
+        XCTAssertEqual(self.texts(found), ["本を帰すこと"])
+        // 1 番 (元の並び) そのものは返さない
+        XCTAssertFalse(found.contains { $0.map(\.word) == best.map(\.word) })
+    }
+
+    func testSkipsKanaOnlyWordsAndSentencesAlreadyListed() {
+        // かなだけの語 (かえす) は替えない。もう一覧にある全文を除いて、近い順に 2 つ
+        let best = [e("本", "ホン", 1285, value: -6), e("を", "ヲ", 300, value: -1), e("返す", "カエス", 600, value: -9)]
+        let table: [String: [DicdataElement]] = [
+            "カエス": [e("かえす", "カエス", 600, value: -9.1), e("帰す", "カエス", 600, value: -9.2), e("還す", "カエス", 600, value: -9.3),
+                     e("孵す", "カエス", 600, value: -9.6)],
+        ]
+        let variants = { (present: Set<String>) in
+            self.texts(HaniWordHomophoneList.variants(best, alternatives: { table[$0.ruby] ?? [] }, pathValue: Self.sum, margin: 3.0, present: present))
+        }
+        XCTAssertEqual(variants([]), ["本を帰す", "本を還す"])
+        XCTAssertEqual(variants(["本を帰す", "本を還す"]), ["本を孵す"])
+        XCTAssertTrue(HaniWordHomophoneList.hasKanji("還す") && HaniWordHomophoneList.hasKanji("時々") && !HaniWordHomophoneList.hasKanji("かえす"))
+    }
+
+    func testContentWordClasses() {
+        XCTAssertTrue(HaniWordHomophoneList.isContentWord(e("返す", "カエス", 600, value: 0)))
+        XCTAssertTrue(HaniWordHomophoneList.isContentWord(e("熱い", "アツイ", 20, value: 0)))
+        XCTAssertTrue(HaniWordHomophoneList.isContentWord(e("本", "ホン", 1285, value: 0)))
+        XCTAssertFalse(HaniWordHomophoneList.isContentWord(e("を", "ヲ", 300, value: 0)))
+        XCTAssertFalse(HaniWordHomophoneList.isContentWord(e("こと", "コト", 1310, value: 0)))
+        XCTAssertFalse(HaniWordHomophoneList.isContentWord(e("田中", "タナカ", 1290, value: 0)))
+        XCTAssertFalse(HaniWordHomophoneList.isContentWord(e("三", "サン", 1295, value: 0)))
+    }
+
+    func testInsertsRightAfterTheFirstOnly() {
+        // 一覧の 1 番 (読み全体) にかけ、替えた全文を 2・3 番に。1 番とほかの並びは替えない
+        let data = [e("本", "ホン", 1285, value: -6), e("を", "ヲ", 300, value: -1), e("返す", "カエス", 600, value: -9)]
+        let first = Candidate(text: "本を返す", value: -16, composingCount: .inputCount(10), lastMid: MIDData.一般.mid, data: data)
+        let kana = Candidate(text: "ほんをかえす", value: -14.5, composingCount: .inputCount(10), lastMid: MIDData.一般.mid,
+                             data: [DicdataElement(word: "ほんをかえす", ruby: "ホンヲカエス", cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -14.5)])
+        let head = Candidate(text: "本", value: -6, composingCount: .inputCount(3), lastMid: MIDData.一般.mid, data: [data[0]])
+        let table: [String: [DicdataElement]] = [
+            "カエス": [e("帰す", "カエス", 600, value: -9.5), e("還す", "カエス", 600, value: -10)],
+        ]
+        let result = HaniWordHomophoneList.inserting([first, kana, head], reading: "ほんをかえす", margin: 3.0,
+                                                     alternatives: { table[$0.ruby] ?? [] }, pathValue: Self.sum)
+        XCTAssertEqual(result.candidates.map(\.text), ["本を返す", "本を帰す", "本を還す", "ほんをかえす", "本"])
+        XCTAssertEqual(result.added, ["本を帰す", "本を還す"])
+        // 足した候補は 1 番と同じ打った長さ・語の並びは替えた形
+        XCTAssertEqual(result.candidates[1].data.map(\.word), ["本", "を", "帰す"])
+        // 1 番が読み全体でないとき (頭の文節・予測が 1 番) は何もしない
+        let notFull = HaniWordHomophoneList.inserting([head, first], reading: "ほんをかえす", margin: 3.0, alternatives: { table[$0.ruby] ?? [] }, pathValue: Self.sum)
+        XCTAssertEqual(notFull.candidates.map(\.text), ["本", "本を返す"])
+        XCTAssertTrue(notFull.added.isEmpty)
+    }
+}

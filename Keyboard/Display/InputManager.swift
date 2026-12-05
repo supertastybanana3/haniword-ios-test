@@ -1547,6 +1547,12 @@ final class InputManager {
         // HaniWord: 予測 (読みの続きを補う候補) を、頭の文節の別の候補の 3 つ目のすぐ後ろへ (1 番目は動かさない。全文の候補・頭の候補の順は替えない)。
         // 2 番目・3 番目・4 番目に置く決まり (学習・絵文字・もしかして・英字の形) と、一番下に置く顔文字は、このあとにかける
         conversion.mainResults = HaniWordCandidates.placingPredictionsAfterHeads(conversion.mainResults, reading: inputData.convertTarget)
+        // HaniWord: 1 番の全文のうち、同音語に替えたときの辞書の道の点の差がいちばん小さい所 1 か所を、その所の同音語 2 つまでに替えた全文を 2・3 番に
+        // (Windows 版と同じ決まり。AI ありの一覧は全文が AI の 1 つだけになり、別の同音語の全文が出なかった。同音語は辞書だけで引き、AI はもう 1 回回さない。
+        // 学習・絵文字・もしかして・英字の形の 2〜4 番の決まりは、このあとにかける)
+        if useAI || HaniWordHomophoneList.appliesToDictionaryOnly {
+            conversion.mainResults = self.insertingHomophoneVariants(conversion.mainResults, inputData: inputData)
+        }
         // HaniWord: 学習の守りで格子に入れなかった学習の語 (まれな難読語など) を、一覧の 2 番目に (1 番目は変えない。Windows 版と同じ)
         conversion.mainResults = HaniWordLearningGuard.promotingDroppedLearnedCandidates(conversion.mainResults, reading: inputData.convertTarget)
         // HaniWord: 打った読みにちょうど合う絵文字を一覧の 3 番目に (iPad の純正は 2〜3 番目に絵文字を混ぜる。1 番目・2 番目は変えない)
@@ -2201,6 +2207,28 @@ extension InputManager {
             self.collocMemo[key] = found
             return found
         }
+    }
+
+    /// HaniWord: 同音語の全文を 1 番のすぐ後ろに (HaniWordHomophoneList)。同音語は辞書だけで引き、一覧を作るあいだだけ読みごとに覚える。
+    /// 引くのは変換器の格子を替えない口 (dictionaryWordCandidates) なので、今の入力の格子は戻さなくてよい
+    @MainActor private func insertingHomophoneVariants(_ candidates: [Candidate], inputData: ComposingText) -> [Candidate] {
+        guard self.keyboardLanguage == .ja_JP, !self.modeKActive else {
+            return candidates
+        }
+        var lookupOptions = self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: false)
+        lookupOptions.N_best = 20
+        let converter = self.kanaKanjiConverter
+        var memo: [String: [DicdataElement]] = [:]
+        return HaniWordHomophoneList.inserting(candidates, reading: inputData.convertTarget, margin: HaniWordHomophoneList.defaultMargin, alternatives: { element in
+            if let hit = memo[element.ruby] {
+                return hit
+            }
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(element.ruby.toHiragana(), inputStyle: .direct)
+            let found = converter.dictionaryWordCandidates(composing, options: lookupOptions)
+            memo[element.ruby] = found
+            return found
+        }, pathValue: { converter.pathValue($0) }).candidates
     }
 
     @MainActor func okuriganaLookup(ruby: String, word: String, lcid: Int, rcid: Int) -> DicdataElement? {

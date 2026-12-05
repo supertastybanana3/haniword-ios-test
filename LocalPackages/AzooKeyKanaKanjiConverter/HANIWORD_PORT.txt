@@ -44,7 +44,9 @@
 - 辞書にある語の値の上書き (Windows 版の DicdataStore.valueOverrides、変換サーバーが value_adjustments.tsv から置く)。
   iPad 版は KanaKanjiConverter.updateValueOverrides で状態に置き、getDicdataFromLoudstxt3 で学習でない語の値を替える (Windows 版と同じ)。
 - 読み全体を 1 語で覆う辞書の候補 (Windows 版の dictionaryWordCandidates)。今の入力の格子を替えない (kana2lattice_all を直に呼び、セッションの状態に書かない)。
-  組の表で語を引く所 (キーボードの collocChosen) が使う。
+  組の表で語を引く所 (キーボードの collocChosen) と、全文の候補に同音語を替えた全文を足す決まり (HaniWordEnglish の HaniWordHomophoneList、
+  Windows 版の homophone_list.swift) が使う。
+- 語の並びの辞書の道の点 (Windows 版の fusionPathValue の式。iPad 版の名前は pathValue)。HaniWordHomophoneList が使う。
 - iPad 版だけ: 前の格子を使い回すとき、前の変換の N_best が今より大きいと、遷移先の prevs が N_best より多いまま残り、updateNextNodes の insert が範囲の外で落ちた
   (組の表で語を N_best 50 で引いたあと、今の入力を N_best 10 で引き直したとき)。N_best 本までに詰めてから入れる (上流にもある形)。
 
