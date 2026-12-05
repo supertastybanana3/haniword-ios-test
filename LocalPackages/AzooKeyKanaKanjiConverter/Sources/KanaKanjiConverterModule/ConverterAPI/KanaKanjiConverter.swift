@@ -1281,13 +1281,24 @@ public final class KanaKanjiConverter {
         // 文節のみ変換するパターン（上位5件）
         let uniqueFirstClauseCandidates = self.candidates(
             self.getUniqueCandidate((consume clauseResult).lazy.map {(candidateData: CandidateData) -> Candidate in
-                let first = candidateData.clauses.first!
-                let count = max(0, first.clause.dataEndIndex)
+                // HaniWord (iPad): 英字 1 字の語が続く所 (日本語の入力で英字になった所は 1 字ずつの文節になる) は、頭の文節の候補では 1 つにつなぐ
+                // (頭の文節の候補が英字 1 字にならないように。文節の切り方と候補の値は替えない。DicdataStore.continuesLatinRun)
+                var last = 0
+                while last + 1 < candidateData.clauses.count {
+                    let end = candidateData.clauses[last].clause.dataEndIndex
+                    guard end >= 0, end + 1 < candidateData.data.count,
+                          DicdataStore.continuesLatinRun(candidateData.data[end], candidateData.data[end + 1]) else {
+                        break
+                    }
+                    last += 1
+                }
+                let head = candidateData.clauses[0 ... last]
+                let count = max(0, head.last!.clause.dataEndIndex)
                 return Candidate(
-                    text: first.clause.text,
-                    value: first.value,
-                    composingCount: first.clause.ranges.reduce(into: .inputCount(0)) { $0 = .composite($0, $1.count) },
-                    lastMid: first.clause.mid,
+                    text: head.map { $0.clause.text }.joined(),
+                    value: head.last!.value,
+                    composingCount: head.flatMap { $0.clause.ranges }.reduce(into: .inputCount(0)) { $0 = .composite($0, $1.count) },
+                    lastMid: head.last!.clause.mid,
                     data: Array(candidateData.data[0...count])
                 )
             }),

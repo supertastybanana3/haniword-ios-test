@@ -1275,6 +1275,20 @@ public final class DicdataStore {
         return false
     }
 
+    /// HaniWord (iPad): 英字 1 字の語 (表記＝読みの ASCII の英字・数字 1 字。日本語の入力で英字になった所は、変換器がその場で 1 字ずつ固有名詞の語にする) が続く所か。
+    /// 文節の境目の決まりでは固有名詞のあとの固有名詞で切れるので、英字の語が 1 字ずつの文節になり、頭の文節の候補が 1 字になっていた。
+    /// 続く所は文節を切らない (値と最良の道は替えない。替わるのは文節の切り方だけ)
+    public static func continuesLatinRun(_ former: DicdataElement, _ latter: DicdataElement) -> Bool {
+        Self.isLatinLetterWord(former) && Self.isLatinLetterWord(latter)
+    }
+
+    private static func isLatinLetterWord(_ element: DicdataElement) -> Bool {
+        guard element.word.count == 1, element.word == element.ruby, let scalar = element.word.unicodeScalars.first else {
+            return false
+        }
+        return scalar.isASCII && (scalar.properties.isAlphabetic || ("0"..."9").contains(Character(scalar)))
+    }
+
     /// wordTypesの初期化時に使うのみ。
     private static let BOS_EOS_wordIDs: Set<Int> = [CIDData.BOS.cid, CIDData.EOS.cid]
     /// wordTypesの初期化時に使うのみ。
