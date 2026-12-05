@@ -20,6 +20,16 @@ public enum HaniWordCandidates {
         candidate.data.map(\.ruby).joined()
     }
 
+    /// 英字の語のすぐ後ろから打ち始めた かな (英字の語を確定してから かな を新しく打つ形) を、文頭からでなく 名詞・一般 (1285) の右からつなぐ。
+    /// 1285 は、Windows 版が英字とかなを 1 つの読みで変換するとき英字 1 字ずつに当てる品詞と同じ。
+    /// 左の字 (確定済みの字) の最後が半角の英字 (A–Z・a–z) のときだけ。全角の英字・空白・改行・数字・かな・漢字・記号の後ろと文の頭は nil (今までどおり文頭から)
+    public static func leftContextRcid(leftText: String) -> Int? {
+        guard let last = leftText.last, last.isASCII, last.isLetter else {
+            return nil
+        }
+        return CIDData.一般名詞.cid
+    }
+
     /// 打った読み (reading) とちょうど同じ読みの最初の候補 (顔文字を交ぜた候補は飛ばす。ライブ変換・AI の変換の 1 つ目・仮表示に出さない)
     public static func firstExactReading(_ candidates: [Candidate], reading: String) -> Candidate? {
         let target = Self.katakana(reading)

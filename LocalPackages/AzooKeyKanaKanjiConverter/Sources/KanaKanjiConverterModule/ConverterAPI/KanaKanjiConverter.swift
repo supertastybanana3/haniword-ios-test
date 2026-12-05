@@ -487,6 +487,15 @@ public final class KanaKanjiConverter {
         self.dropLatticesKeepingLearningContext()
     }
 
+    /// HaniWord (iPad): 辞書の変換の頭を、左の語の右の品詞 (rcid) からつなぐ (新しく打ち始めた所のすぐ左が英字の語なら 名詞・一般 の 1285)。
+    /// nil なら文の頭 (今までどおり)。替わったときだけ、作りかけの格子と変換の覚えを捨てる。同じ値で何度呼んでもよい
+    public func updateLeftContext(rcid: Int?) {
+        guard self.dicdataStoreState.updateLeftContextRcid(rcid) else {
+            return
+        }
+        self.dropLatticesKeepingLearningContext()
+    }
+
     /// HaniWord (iPad): 辞書の選びが替わったので、全部のセッションの作りかけの格子と変換の覚えを捨てる (確定の続きの学習は残す)
     private func dropLatticesKeepingLearningContext() {
         for (sessionID, session) in self.sessions {
