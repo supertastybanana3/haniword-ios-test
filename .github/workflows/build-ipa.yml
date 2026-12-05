@@ -759,6 +759,8 @@ jobs:
     timeout-minutes: 170
     strategy:
       fail-fast: false
+      # ほかの作業の CI (macOS) を待たせないよう、同時に流すのは 3 本まで
+      max-parallel: 3
       matrix: ${{ fromJSON(inputs.stage_matrix || '{"set":["none"]}') }}
     env:
       HW_PACK_KEY: ${{ secrets.HW_PACK_KEY }}

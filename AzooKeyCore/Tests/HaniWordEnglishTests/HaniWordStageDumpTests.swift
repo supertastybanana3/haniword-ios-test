@@ -218,35 +218,27 @@ final class HaniWordStageDumpTests: XCTestCase {
         return found
     }
 
-    /// キーボードの collocChosen と同じ (外の文脈は確定した頭だけ。右の字は無い)。引き直したら変換器の格子を今の入力に戻す
-    private func collocChosen(_ converter: KanaKanjiConverter, _ input: ComposingText, results: [Candidate], dictionaryOnly: Bool, left: String, restoring options: ConvertRequestOptions) -> Candidate? {
+    /// キーボードの collocChosen と同じ (外の文脈は確定した頭だけ。右の字は無い)。語は今の入力の格子を替えない口 (dictionaryWordCandidates) で N_best 50 で引く
+    private func collocChosen(_ converter: KanaKanjiConverter, _ input: ComposingText, results: [Candidate], dictionaryOnly: Bool, left: String) -> Candidate? {
         guard let first = results.first, HaniWordCandidates.reading(of: first) == HaniWordCandidates.katakana(input.convertTarget), !self.collocTable.isEmpty else {
             return nil
         }
         let outer = HaniWordColloc.outerContexts(left: left, right: "", useLeft: true, useRight: true)
-        var converted = false
-        let fixed = HaniWordColloc.chosen(first, table: self.collocTable, dictionaryOnly: dictionaryOnly, outer: outer) { ruby, word in
+        return HaniWordColloc.chosen(first, table: self.collocTable, dictionaryOnly: dictionaryOnly, outer: outer) { ruby, word in
             let key = "\(ruby)\t\(word)"
             if let hit = self.collocMemo[key] {
                 return hit
             }
-            converted = true
             var composing = ComposingText()
             composing.insertAtCursorPosition(Self.hiragana(ruby), inputStyle: .direct)
             self.conversions += 1
-            let found = converter.requestCandidates(composing, options: self.options(zenz: nil, left: "", nBest: 50)).mainResults
-                .first { $0.data.count == 1 && $0.data[0].word == word && $0.data[0].ruby == ruby }?.data.first
+            let found = converter.dictionaryWordCandidates(composing, options: self.options(zenz: nil, left: "", nBest: 50)).first { $0.word == word && $0.ruby == ruby }
             if self.collocMemo.count >= 512 {
                 self.collocMemo.removeAll()
             }
             self.collocMemo[key] = found
             return found
         }
-        if converted {
-            self.conversions += 1
-            _ = converter.requestCandidates(input, options: options)
-        }
-        return fixed
     }
 
     private static func placingCaseAlternate(_ candidates: [Candidate], english: HaniWordAutoEnglish, keepSecond: Bool) -> [Candidate] {
@@ -276,7 +268,7 @@ final class HaniWordStageDumpTests: XCTestCase {
         if LiveConversionManager.prefersExactReading && HaniWordAutoEnglish.pendingRomanTail(of: input).isEmpty {
             HaniWordCandidates.preferExactReading(&list, reading: reading)
         }
-        if let fixed = self.collocChosen(converter, input, results: list, dictionaryOnly: !useAI, left: left, restoring: options) {
+        if let fixed = self.collocChosen(converter, input, results: list, dictionaryOnly: !useAI, left: left) {
             list.insert(fixed, at: 0)
             tags[fixed.text] = tags[fixed.text] ?? "colloc"
         }
