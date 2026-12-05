@@ -11,7 +11,7 @@ import XCTest
 
 final class HaniWordTypoMissedKeyProbeTests: XCTestCase {
     private enum Mode: String, CaseIterable {
-        case now, spaceOnly = "1", trailing = "1b", margin12 = "2a", margin18 = "2b", stop = "3"
+        case now, spaceOnly = "1", trailing = "1b", margin12 = "2a", margin18 = "2b", stop = "3", pauseTail = "P", pauseTailNoInsert = "Q"
     }
 
     override func setUp() async throws {
@@ -66,7 +66,7 @@ final class HaniWordTypoMissedKeyProbeTests: XCTestCase {
             return !(element.inputStyle == .direct && c.isASCII && c.isLetter)
         } : nil
         var insertion = insertable != nil || !english.englishActive
-        if mode == .stop || (mode == .spaceOnly && !atSpace) {
+        if mode == .stop || ((mode == .spaceOnly || mode == .pauseTailNoInsert) && !atSpace) {
             insertion = false
         }
         var alternatives = HaniWordTypo.alternatives(typed: typed, touches: [], model: .standard(landscape: false), insertion: insertion,
@@ -84,7 +84,8 @@ final class HaniWordTypoMissedKeyProbeTests: XCTestCase {
         // 1b: 最後の読めない子音 (打ちかけ) の所を替える・そこに足す替え方を作らない
         let tail = HaniWordAutoEnglish.pendingRomanTail(of: composing)
         let tailStart = typed.count - tail.count
-        if mode == .trailing, !tail.isEmpty {
+        let skipTail = mode == .trailing || ((mode == .pauseTail || mode == .pauseTailNoInsert) && !atSpace)
+        if skipTail, !tail.isEmpty {
             alternatives = alternatives.filter { $0.index < tailStart }
         }
         HaniWordTypo.probeInsertionMargin = mode == .margin12 ? 12 : (mode == .margin18 ? 18 : nil)
@@ -102,7 +103,7 @@ final class HaniWordTypoMissedKeyProbeTests: XCTestCase {
             : HaniWordTypo.choose(original: typed, alternatives: alternatives, readableMargin: HaniWordTypo.insertionMargin, composer: composer, convert: convert)
         if chosen == nil, insertion {
             chosen = HaniWordTypo.choosePair(original: typed, insertable: insertable, composer: composer, convert: convert)
-            if mode == .trailing, let pair = chosen, !tail.isEmpty, pair.alternative.index >= tailStart {
+            if skipTail, let pair = chosen, !tail.isEmpty, pair.alternative.index >= tailStart {
                 chosen = nil
             }
         }
@@ -178,12 +179,16 @@ final class HaniWordTypoMissedKeyProbeTests: XCTestCase {
             }
         }
         print("HANIWORD_TYPO_MISSED sets A=\(missed.count) (end=\(missed.filter(\.end).count)) B=\(subswap.count) C_inputs=\(englishIntended.count + kanaIntended.count + names.count)")
-        for mode in Mode.allCases {
+        for mode in [Mode.now, .pauseTail, .pauseTailNoInsert] {
             var a: [String: Int] = [:]
+            var aPause: [String: Int] = [:]
             for item in missed {
                 let chosen = self.choice(item.keys, mode: mode, atSpace: true, converter: converter)
                 let key = (item.end ? "end_" : "mid_") + (chosen == item.goal ? "fixed" : (chosen == nil ? "none" : "wrong"))
                 a[key, default: 0] += 1
+                // 参考: 手が止まったとき
+                let paused = self.choice(item.keys, mode: mode, atSpace: false, converter: converter)
+                aPause[paused == item.goal ? "fixed" : (paused == nil ? "none" : "wrong"), default: 0] += 1
             }
             var b: [String: Int] = [:]
             for item in subswap {
@@ -214,7 +219,7 @@ final class HaniWordTypoMissedKeyProbeTests: XCTestCase {
             }
             let aFixed = (a["end_fixed"] ?? 0) + (a["mid_fixed"] ?? 0)
             let aWrong = (a["end_wrong"] ?? 0) + (a["mid_wrong"] ?? 0)
-            print("HANIWORD_TYPO_MISSED mode=\(mode.rawValue) A_fixed=\(aFixed) A_wrong=\(aWrong) A=\(a.sorted { $0.key < $1.key }) B=\(b.sorted { $0.key < $1.key }) C_pause=\(cPause) C_pause_tail=\(cPauseTail) C_final=\(cFinal)")
+            print("HANIWORD_TYPO_MISSED mode=\(mode.rawValue) A_fixed=\(aFixed) A_wrong=\(aWrong) A=\(a.sorted { $0.key < $1.key }) A_pause=\(aPause.sorted { $0.key < $1.key }) B=\(b.sorted { $0.key < $1.key }) C_pause=\(cPause) C_pause_tail=\(cPauseTail) C_final=\(cFinal)")
             print("HANIWORD_TYPO_MISSED mode=\(mode.rawValue) C_examples=\(cExamples)")
         }
     }
