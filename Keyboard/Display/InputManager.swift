@@ -2099,4 +2099,9 @@ extension InputManager {
         @KeyboardSetting(.haniwordModeKEnglish) var english
         return english
     }
+
+    var altDomainsOff: [String] {
+        @KeyboardSetting(.haniwordDomainsOff) var off
+        return off
+    }
 }

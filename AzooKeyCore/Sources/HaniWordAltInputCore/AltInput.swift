@@ -50,6 +50,8 @@ import KanaKanjiConverterModule
     var altWideSearch: Bool { get }
     /// 大文字から英単語を読むか (設定の試し)
     var altEnglishWords: Bool { get }
+    /// 設定でオフにした分野辞書の分野の名前
+    var altDomainsOff: [String] { get }
 }
 
 public extension AltInputHost {
@@ -63,6 +65,10 @@ public extension AltInputHost {
 
     var altEnglishWords: Bool {
         false
+    }
+
+    var altDomainsOff: [String] {
+        []
     }
 }
 
