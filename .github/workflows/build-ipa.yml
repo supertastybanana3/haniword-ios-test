@@ -725,7 +725,7 @@ jobs:
           TEST_RUNNER_HANIWORD_ZENZ_WEIGHT="$PWD/../zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf" \
           TEST_RUNNER_HANIWORD_LISTDUMP_INPUT="$RUNNER_TEMP/listdump/input.jsonl" \
           TEST_RUNNER_HANIWORD_LISTDUMP_OUTPUT="$RUNNER_TEMP/listdump/out" \
-          TEST_RUNNER_HANIWORD_LISTDUMP_HM="x2,x3,x5" \
+          TEST_RUNNER_HANIWORD_LISTDUMP_HM="x2,x3,x5,z2,z3,z5" \
           xcodebuild test -scheme AzooKeyCore-Package -configuration Release ENABLE_TESTABILITY=YES \
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:HaniWordEnglishTests/HaniWordListDumpTests \
