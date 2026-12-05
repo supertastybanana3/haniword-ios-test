@@ -465,11 +465,41 @@ final class HaniWordStageDumpTests: XCTestCase {
         )
         converter.updateDomainPredictionRestriction(domains: HaniWordDomainDictionaries.predictionRestrictedIdentifiers,
                                                     minimumRatio: HaniWordDomainDictionaries.predictionMinimumRatio)
-        var lines: [String] = []
+        // 1 文ごとに書き足す (途中で落ちても続きから流せるように)。流している文の番号を印に書き、印が残っていたら (前の流しがその文で落ちた) 落ちた印の行を書いて飛ばす
+        let file = outputDirectory.appendingPathComponent("dump_\(variant).jsonl", isDirectory: false)
+        let mark = outputDirectory.appendingPathComponent("running_\(variant).txt", isDirectory: false)
+        let timesFile = outputDirectory.appendingPathComponent("hm_ms_\(variant).txt", isDirectory: false)
+        if !FileManager.default.fileExists(atPath: file.path) {
+            FileManager.default.createFile(atPath: file.path, contents: nil)
+        }
+        if !FileManager.default.fileExists(atPath: timesFile.path) {
+            FileManager.default.createFile(atPath: timesFile.path, contents: nil)
+        }
+        var done = Set((try? String(contentsOf: file, encoding: .utf8))?.split(whereSeparator: \.isNewline).compactMap { line -> String? in
+            (try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])?["id"] as? String
+        } ?? [])
+        let output = try FileHandle(forWritingTo: file)
+        defer { try? output.close() }
+        try output.seekToEnd()
+        let timesOutput = try FileHandle(forWritingTo: timesFile)
+        defer { try? timesOutput.close() }
+        try timesOutput.seekToEnd()
+        if let crashed = try? String(contentsOf: mark, encoding: .utf8), !crashed.isEmpty, !done.contains(crashed) {
+            let index = inputs.firstIndex { $0.id == crashed } ?? -1
+            print("HANIWORD_STAGEDUMP_CRASHED row=\(index)")
+            try output.write(contentsOf: Data((String(decoding: try JSONSerialization.data(withJSONObject: ["id": crashed, "variant": variant, "crashed": true], options: [.sortedKeys]), as: UTF8.self) + "\n").utf8))
+            done.insert(crashed)
+        }
+        var rows = 0
         var romanCount = 0
         var englishCount = 0
         var restTotal = 0
-        for input in inputs {
+        for (index, input) in inputs.enumerated() where !done.contains(input.id) {
+            try input.id.write(to: mark, atomically: true, encoding: .utf8)
+            if index % 25 == 0 {
+                print("HANIWORD_STAGEDUMP_ROW row=\(index)")
+            }
+            self.homophoneMilliseconds = []
             HaniWordAutoEnglish.forgetContext()
             converter.stopComposition()
             let (english, composing, style) = Self.typed(input.reading)
@@ -479,17 +509,20 @@ final class HaniWordStageDumpTests: XCTestCase {
             restTotal += top.rest.count
             let row = Row(id: input.id, g: input.g ?? "", text: input.text, reading: input.reading, variant: variant, input: style,
                           english: english.englishActive, full: top.full, head: top.head, shown: top.shown, rest: top.rest)
-            lines.append(String(decoding: try encoder.encode(row), as: UTF8.self))
+            try output.write(contentsOf: Data((String(decoding: try encoder.encode(row), as: UTF8.self) + "\n").utf8))
+            if !self.homophoneMilliseconds.isEmpty {
+                try timesOutput.write(contentsOf: Data((self.homophoneMilliseconds.map { String(format: "%.3f", $0) }.joined(separator: "\n") + "\n").utf8))
+            }
+            rows += 1
         }
+        try "".write(to: mark, atomically: true, encoding: .utf8)
         converter.stopComposition()
-        let file = outputDirectory.appendingPathComponent("dump_\(variant).jsonl", isDirectory: false)
-        try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
-        let times = self.homophoneMilliseconds.sorted()
+        let times = ((try? String(contentsOf: timesFile, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline).compactMap { Double($0) }.sorted()
         if !times.isEmpty {
             let at = { (q: Double) in times[min(times.count - 1, Int(Double(times.count - 1) * q))] }
             print(String(format: "HANIWORD_STAGEDUMP_TIME hm_lists=%d median_ms=%.2f p90_ms=%.2f p99_ms=%.2f max_ms=%.2f", times.count, at(0.5), at(0.9), at(0.99), times.last ?? 0))
-            try (times.map { String(format: "%.3f", $0) }.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("hm_ms_\(variant).txt"), atomically: true, encoding: .utf8)
         }
-        print("HANIWORD_STAGEDUMP_SUMMARY variant=\(variant) rows=\(lines.count) roman=\(romanCount) english=\(englishCount) top_rest=\(restTotal) conversions=\(self.conversions) seconds=\(Int(Date().timeIntervalSince(started)))")
+        try "done".write(to: outputDirectory.appendingPathComponent("done_\(variant).txt"), atomically: true, encoding: .utf8)
+        print("HANIWORD_STAGEDUMP_SUMMARY variant=\(variant) rows=\(rows) roman=\(romanCount) english=\(englishCount) top_rest=\(restTotal) conversions=\(self.conversions) seconds=\(Int(Date().timeIntervalSince(started)))")
     }
 }
