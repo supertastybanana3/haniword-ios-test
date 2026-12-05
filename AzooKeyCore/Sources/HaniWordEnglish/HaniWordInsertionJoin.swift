@@ -128,6 +128,20 @@ public enum HaniWordInsertionJoin {
         return reading
     }
 
+    /// 変換の一覧から、読み全体に合う辞書の変換の 1 番目を選ぶ。変換器が足す「読みをそのままかな・カタカナにした候補」(1 語・固有名詞の品詞) は除く
+    /// (短い読みでは、その候補が辞書の変換より前に来ることがある)
+    public static func dictionaryBest(_ results: [Candidate], reading: String) -> Candidate? {
+        let ruby = Self.katakana(reading)
+        return results.first { candidate in
+            guard HaniWordCandidates.reading(of: candidate) == ruby else {
+                return false
+            }
+            let plain = candidate.data.count == 1 && candidate.data[0].lcid == CIDData.固有名詞.cid
+                && (candidate.text == Self.hiragana(ruby) || candidate.text == ruby)
+            return !plain
+        }
+    }
+
     /// 一覧の 1 番目を、かなの表記の候補 (読み全体) にする。一覧にあればそれを前へ、無ければ作る。どちらも覚えない (1 字のかなを強めない)
     public static func promote(_ results: inout [Candidate], kana: String, reading: String, inputCount: Int) {
         let ruby = Self.katakana(reading)

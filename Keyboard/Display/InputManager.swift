@@ -2021,7 +2021,7 @@ extension InputManager {
             var composing = ComposingText()
             composing.insertAtCursorPosition(reading, inputStyle: .direct)
             let results = self.kanaKanjiConverter.requestCandidates(composing, options: sideOptions).mainResults
-            guard let best = HaniWordCandidates.firstExactReading(results, reading: reading), let last = best.data.last else {
+            guard let best = HaniWordInsertionJoin.dictionaryBest(results, reading: reading), let last = best.data.last else {
                 return nil
             }
             return HaniWordInsertionJoin.Converted(text: best.text, lastLeftID: last.lcid)

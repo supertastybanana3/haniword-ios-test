@@ -91,27 +91,30 @@ final class HaniWordInsertionJoinTests: XCTestCase {
     }
 
     /// 既定の辞書で変換する (キーボードの辞書だけの変換と同じ形)
-    private static func converter() -> (best: (String) -> Candidate?, join: (String, String, String) -> String?) {
+    /// first は今のキーボードの 1 番目 (読み全体に合う最初の候補)、best は決まりが引く辞書の変換の 1 番目
+    private static func converter() -> (first: (String) -> Candidate?, best: (String) -> Candidate?, join: (String, String, String) -> String?) {
         let converter = KanaKanjiConverter.withDefaultDictionary()
         let options = Self.options()
-        let best: (String) -> Candidate? = { reading in
+        let results: (String) -> [Candidate] = { reading in
             var composing = ComposingText()
             composing.insertAtCursorPosition(reading, inputStyle: .direct)
             let results = converter.requestCandidates(composing, options: options).mainResults
             converter.stopComposition()
-            return HaniWordCandidates.firstExactReading(results, reading: reading)
+            return results
         }
+        let first: (String) -> Candidate? = { HaniWordCandidates.firstExactReading(results($0), reading: $0) }
+        let best: (String) -> Candidate? = { HaniWordInsertionJoin.dictionaryBest(results($0), reading: $0) }
         let join: (String, String, String) -> String? = { reading, left, right in
             HaniWordInsertionJoin.insertedKana(reading: reading, left: left, right: right) { text in
                 best(text).flatMap { c in c.data.last.map { HaniWordInsertionJoin.Converted(text: c.text, lastLeftID: $0.lcid) } }
             }
         }
-        return (best, join)
+        return (first, best, join)
     }
 
     /// 既定の辞書で: 語の途中はかな、助詞のあとの語・助詞とつながる形は今までどおり
     func testWithDefaultDictionary() {
-        let (best, join) = Self.converter()
+        let (_, best, join) = Self.converter()
         // 調べ: 左のかなだけ・つなげた列の 1 番目の語の並びと品詞の番号
         for reading in ["ねこを", "ねこをたく", "とおくの", "とおくのうみ"] {
             let c = best(reading)
@@ -127,10 +130,10 @@ final class HaniWordInsertionJoinTests: XCTestCase {
     /// 調べ: 作った組で、辞書だけの変換の 1 番目が替わる数。inside は語の途中 (かなが正しい)、afterParticle は助詞などのあとの語 (漢字が正しい)。
     /// 記録は HANIWORD_INSJOIN の行 (例の中身は出さない)
     func testCountsOnMadeCases() {
-        let (best, join) = Self.converter()
+        let (first, _, join) = Self.converter()
         var insideFixed = 0, insideAlready = 0, insideMissed = 0
         for (left, reading, right) in Self.inside {
-            let base = best(reading)?.text
+            let base = first(reading)?.text
             let joined = join(reading, left, right)
             if base == reading {
                 insideAlready += 1
@@ -143,7 +146,7 @@ final class HaniWordInsertionJoinTests: XCTestCase {
         var particleKept = 0, particleBroken = 0
         var brokenIndices: [Int] = []
         for (n, (left, reading, right)) in Self.afterParticle.enumerated() {
-            if let joined = join(reading, left, right), joined != best(reading)?.text {
+            if let joined = join(reading, left, right), joined != first(reading)?.text {
                 particleBroken += 1
                 brokenIndices.append(n)
             } else {
