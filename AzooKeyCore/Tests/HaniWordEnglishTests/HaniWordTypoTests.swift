@@ -1121,7 +1121,7 @@ final class HaniWordTypoLatinProbeTests: XCTestCase {
 /// 打ち落としの組と、正しく打った文 (日本語だけ・英字まじり) で、出た「直」と、比べた替え方の数・時間を数える。記録は HANIWORD_TYPO_READABLE の行 (数だけ)
 final class HaniWordTypoReadableProbeTests: XCTestCase {
     /// 重いので、数えるときだけ true にする
-    static let enabled = true
+    static let enabled = false
     /// 打った列・正しく打った列・型 (cv: 字のあとの字を落とした、n: ん の n を落とした)
     static let drops: [(String, String, String)] = [
         ("kiunnwomigaita", "kibunnwomigaita", "cv"),
