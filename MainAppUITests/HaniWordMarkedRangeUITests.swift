@@ -638,4 +638,65 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
     func test9e_NativeUIKitReassign() {
         runInsertion(scenario: "native_uikit_reassign", mode: "uikit_reassign", live: nil, startAtEnd: false, native: true)
     }
+
+    // MARK: - 寸法の測り (操作の数の物差しの画面の数値)
+
+    /// キーボードのあたり (画面の下 6 割) の要素を、種類・字・枠で記録に出す (打つ字は自作の短い語)
+    private func dumpKeyboardArea(_ app: XCUIApplication, label: String) {
+        let screen = app.frame
+        print("HANIWORD_BAR \(label) screen=\(screen.size.width)x\(screen.size.height)")
+        for element in app.descendants(matching: .any).allElementsBoundByIndex.prefix(400) {
+            let frame = element.frame
+            guard frame.minY > screen.height * 0.4, frame.width > 0, frame.width < screen.width else {
+                continue
+            }
+            print("HANIWORD_BAR \(label) type=\(element.elementType.rawValue) label=\(element.label.prefix(16)) frame=\(Int(frame.minX)),\(Int(frame.minY)),\(Int(frame.width)),\(Int(frame.height))")
+        }
+    }
+
+    /// 手で起こす job (bar_metrics、環境変数 HANIWORD_BAR_METRICS=1) のときだけ: 純正の日本語 (ローマ字) キーボードと HaniWord で自作の語を打ち、
+    /// 候補欄と広げた欄を撮る。純正はキーボードのあたりの要素の枠も記録に出す
+    func test10_BarMetrics() throws {
+        guard ProcessInfo.processInfo.environment["HANIWORD_BAR_METRICS"] == "1" else {
+            throw XCTSkip("寸法の測りのときだけ")
+        }
+        let scenario = "bar"
+        let words = ["kyouha", "asitanoasamoharerusouda"]
+        let app = launch(mode: "uikit", cursor: 0)
+        if ensureNativeJapaneseKeyboard(app, scenario: scenario) {
+            for word in words {
+                typeWord(app, .native, word)
+                Thread.sleep(forTimeInterval: 1.5)
+                snapshot("\(scenario)_native_\(word.count)")
+                dumpKeyboardArea(app, label: "native_\(word.count)")
+                // 広げるボタン: キーボードのあたりのボタンの名前を出し、候補を広げる名前のものを押す
+                let names = ["候補", "展開", "candidate", "Candidate", "More", "more", "expand", "Expand", "chevron"]
+                let buttons = app.descendants(matching: .button).allElementsBoundByIndex.filter { $0.frame.minY > app.frame.height * 0.4 }
+                print("HANIWORD_BAR native_\(word.count) buttons=\(buttons.map(\.label).joined(separator: "|"))")
+                if let expand = buttons.first(where: { button in names.contains { button.label.contains($0) } }) {
+                    expand.tap()
+                    Thread.sleep(forTimeInterval: 1.0)
+                    snapshot("\(scenario)_native_\(word.count)_open")
+                    dumpKeyboardArea(app, label: "native_\(word.count)_open")
+                    expand.tap()
+                    Thread.sleep(forTimeInterval: 0.8)
+                }
+                pressReturn(app, .native)
+            }
+        } else {
+            snapshot("\(scenario)_nonative")
+            print("HANIWORD_BAR no native keyboard")
+        }
+        if let keys = ensureHaniWordKeyboard(app, scenario: scenario) {
+            for word in words {
+                typeWord(app, .haniword(keys), word)
+                Thread.sleep(forTimeInterval: 2.0)
+                snapshot("\(scenario)_haniword_\(word.count)")
+                pressReturn(app, .haniword(keys))
+            }
+        } else {
+            snapshot("\(scenario)_nohaniword")
+            print("HANIWORD_BAR no HaniWord keyboard keys")
+        }
+    }
 }
