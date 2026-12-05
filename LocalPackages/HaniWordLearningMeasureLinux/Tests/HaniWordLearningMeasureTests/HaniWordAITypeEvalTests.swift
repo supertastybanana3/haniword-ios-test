@@ -102,6 +102,12 @@ final class HaniWordAITypeEvalTests: XCTestCase {
         }
         let base = run(HaniWordDomainDictionaries.valueOverrides)
         let new = run(HaniWordDomainDictionaries.valueOverrides.merging(lowered) { _, b in b })
+        // 揺れの大きさ: 下げずにもう 1 回流して、1 回目と替わった文の数 (前の問い合わせで辞書だけの変換が揺れることがある)
+        let again = run(HaniWordDomainDictionaries.valueOverrides)
+        for set in Array(Set(sentences.map(\.set))).sorted() {
+            let n = sentences.indices.filter { sentences[$0].set == set && base[$0] != again[$0] }.count
+            print("HANIWORD_AITYPE_NOISE variant=dict set=\(set) changed_without_lowering=\(n)")
+        }
         print("HANIWORD_AITYPE_START variant=dict sentences=\(sentences.count) lowered=\(lowered.count)")
         var lines: [String] = []
         for set in Array(Set(sentences.map(\.set))).sorted() {
