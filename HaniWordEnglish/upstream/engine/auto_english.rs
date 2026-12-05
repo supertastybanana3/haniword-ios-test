@@ -52,6 +52,9 @@ struct Words {
     /// 2026-11-06 (英単語＋する): サ変の形 (する・した・して …) のすぐ前なら英字にまとめる語 (english_suru_words.txt。release = れぇあせ・commit + する = こっみつる
     /// のように、ローマ字として読んだかなが変換の辞書で日本語の語にならない英単語。promote_before_suru)
     suru: HashSet<String>,
+    /// 2026-12-05: 英単語の表 (english_words_scowl.txt) に無く、ほかの表 (用語・表記直し・社名・製品名・利用者の語) にだけある語。
+    /// set はこれらの表の語を全部含むので、ふつうの英単語か (ordinary_english_word) は set からこれを除いて見る
+    table_only: HashSet<String>,
 }
 
 static WORDS: OnceLock<Words> = OnceLock::new();
@@ -126,6 +129,7 @@ fn load_words() -> Option<Words> {
     let mut edge_priority = HashSet::new();
     let mut personal = HashSet::new();
     let mut brands = HashSet::new();
+    let mut table_only = HashSet::new();
     let dir = test_env("AZK_WORDS_DIR").map(std::path::PathBuf::from).or_else(dll_dir)?;
     let n_split: HashMap<String, String> = std::fs::read_to_string(dir.join("english_n_split.txt"))
         .unwrap_or_default()
@@ -154,6 +158,7 @@ fn load_words() -> Option<Words> {
                     w = &w[1..];
                     if !w.is_empty() && w.chars().all(|c| c.is_ascii_alphabetic()) {
                         edge_priority.insert(w.to_ascii_lowercase());
+                        if !set.contains(&w.to_ascii_lowercase()) { table_only.insert(w.to_ascii_lowercase()); }
                         set.insert(w.to_ascii_lowercase());
                     }
                     continue;
@@ -175,6 +180,10 @@ fn load_words() -> Option<Words> {
                 if (name == "english_brands.txt" || name == "english_products.txt") && !set.contains(&w.to_ascii_lowercase()) {
                     brands.insert(w.to_ascii_lowercase());
                 }
+                // 英単語の表は最初に読むので、ここまでで set に無い語はほかの表にだけある語
+                if name != "english_words_scowl.txt" && !set.contains(&w.to_ascii_lowercase()) {
+                    table_only.insert(w.to_ascii_lowercase());
+                }
                 set.insert(w.to_ascii_lowercase());
             }
         }
@@ -182,7 +191,7 @@ fn load_words() -> Option<Words> {
     let boundary: HashSet<String> = std::fs::read_to_string(dir.join("english_boundary_words.txt")).unwrap_or_default().lines()
         .map(str::trim).filter(|w| !w.is_empty() && !w.starts_with('#') && w.chars().all(|c| c.is_ascii_lowercase()))
         .map(str::to_string).collect();
-    for w in &boundary { set.insert(w.clone()); brands.remove(w); }
+    for w in &boundary { set.insert(w.clone()); brands.remove(w); table_only.remove(w); }
     let suru: HashSet<String> = std::fs::read_to_string(dir.join("english_suru_words.txt")).unwrap_or_default().lines()
         .map(str::trim).filter(|w| w.len() >= 4 && !w.starts_with('#') && w.chars().all(|c| c.is_ascii_lowercase()))
         .map(str::to_string).collect();
@@ -211,7 +220,7 @@ fn load_words() -> Option<Words> {
     add_unit_words(&mut set);
     let mut sorted: Vec<String> = set.iter().filter(|w| !brands.contains(*w)).cloned().collect();
     sorted.sort();
-    Some(Words { set, sorted, priority, short_priority, boundary, edge_priority, personal, n_split, latin, context, context_sorted, brands, suru })
+    Some(Words { set, sorted, priority, short_priority, boundary, edge_priority, personal, n_split, latin, context, context_sorted, brands, suru, table_only })
 }
 
 fn selected_latin_languages() -> Vec<String> {
@@ -248,7 +257,7 @@ fn words() -> &'static Words {
     // 読めなかったときは覚えずに、次の打鍵でもう一度読む
     match load_words() {
         Some(words) => WORDS.get_or_init(|| words),
-        None => EMPTY.get_or_init(|| Words { set: HashSet::new(), sorted: vec![], priority: HashSet::new(), short_priority: HashSet::new(), boundary: HashSet::new(), edge_priority: HashSet::new(), personal: HashSet::new(), n_split: HashMap::new(), latin: HashSet::new(), context: HashSet::new(), context_sorted: vec![], brands: HashSet::new(), suru: HashSet::new() }),
+        None => EMPTY.get_or_init(|| Words { set: HashSet::new(), sorted: vec![], priority: HashSet::new(), short_priority: HashSet::new(), boundary: HashSet::new(), edge_priority: HashSet::new(), personal: HashSet::new(), n_split: HashMap::new(), latin: HashSet::new(), context: HashSet::new(), context_sorted: vec![], brands: HashSet::new(), suru: HashSet::new(), table_only: HashSet::new() }),
     }
 }
 
@@ -931,13 +940,18 @@ pub fn canonical_case(word: &str) -> Option<&'static str> {
 /// (社名や製品名だけの語は小文字の形を出さない)。直さなかったなら、和文につながるときだけ直す表の表記 (その表の語を単独で打ったとき)。
 /// 大文字を交ぜて打った語・大文字小文字のほかも違う形は返さない
 pub fn other_case_form(typed: &str, shown: &str) -> Option<String> {
-    other_case_form_with(typed, shown, |w| words().set.contains(w), |w| japanese_context_case(w).map(str::to_string))
+    other_case_form_with(typed, shown, ordinary_english_word, |w| japanese_context_case(w).map(str::to_string))
 }
 
+
 fn other_case_form_with(typed: &str, shown: &str, ordinary: impl Fn(&str) -> bool, context_form: impl Fn(&str) -> Option<String>) -> Option<String> {
+    // 数字のすぐ後ろの語 (5 + 語 が 1 つの英字の並びになった形) は、数字を除いた語の部分で決める
+    let digits = typed.bytes().take_while(u8::is_ascii_digit).count();
+    let (prefix, typed) = typed.split_at(digits);
+    let shown = shown.strip_prefix(prefix)?;
     if typed.is_empty() || !typed.bytes().all(|b| b.is_ascii_lowercase()) || !shown.eq_ignore_ascii_case(typed) { return None; }
     let other = if shown != typed { ordinary(typed).then(|| typed.to_string()) } else { context_form(typed) }?;
-    (other != shown && other.eq_ignore_ascii_case(shown)).then_some(other)
+    (other != shown && other.eq_ignore_ascii_case(shown)).then(|| format!("{prefix}{other}"))
 }
 
 /// 2026-10-20: 普通の英単語と同じ綴りの名前 (english_case.txt の ~ で始まる行: windows・zoom・amazon)。
@@ -2473,15 +2487,21 @@ fn with_english_names<T>(f: impl FnOnce(&[(String, String)]) -> T) -> T {
     })
 }
 
+/// 2026-12-05: ふつうの英単語か。英単語の表 (SCOWL) の語か、文脈用の表 (SCOWL の size 60) の語。社名・製品名・表記直し・用語の表にだけある語は入れない
+pub fn ordinary_english_word(w: &str) -> bool {
+    let ws = words();
+    (ws.set.contains(w) && !ws.table_only.contains(w)) || ws.context.contains(w)
+}
+
 /// 2026-12-05: 英語の文の中では、句読点や / を含んだまま 1 つの英字の語になる並び (sentence_word。graphql/gitlab・webassembly)・powershell.) があり、
 /// 並び全体では表に無いので、決まった表記 (GraphQL・WebAssembly・PowerShell) が当たらず小文字のまま確定していた。英字の部分ごとに canonical_case を当てる。
 /// メール・URL・ファイルの名前・パス・識別子 (@・://・英数字の前の .・頭の / ~・\・_ を含む) は打ったまま。語の中の ' - は語の字に数える (don't・wi-fi)。
 /// 直した所が無ければ None
 pub fn canonical_case_parts(text: &str) -> Option<String> {
-    canonical_case_parts_with(text, canonical_case, |w| words().set.contains(w))
+    canonical_case_parts_with(text, canonical_case, ordinary_english_word)
 }
 
-/// canonical_case_parts の中身。lookup は小文字の語の決まった表記、ordinary はふつうの英単語 (英単語の表にある語) か (試験ではここに表を渡す)。
+/// canonical_case_parts の中身。lookup は小文字の語の決まった表記、ordinary はふつうの英単語 (ordinary_english_word) か (試験ではここに表を渡す)。
 /// 2026-12-05: 英字の語が 2 つ以上ある並び (英文の途中の our blue notion. のような並び) では、ふつうの英単語は表の表記にしない
 /// (前は表記直しの表にある語 (notion・python・ram) を、英文の中で句読点の直前に来たときだけ大文字にしていた。句読点の無い英文の並びは表を当てない)。
 /// 英字の語が 1 つだけの並び (語 + 句読点) は、句読点の無い語と同じく表の表記にする
@@ -4991,7 +5011,7 @@ pub fn set_test_words(list: &[&str]) {
     set.extend(brands.iter().cloned());
     // release・commit・delete・save はサ変の形のすぐ前なら英字にまとめる語として扱う (english_suru_words.txt。判定の語の表には入れない)
     let suru: HashSet<String> = ["release", "commit", "delete", "save"].into_iter().map(str::to_string).collect();
-    let _ = WORDS.set(Words { set, sorted, priority, short_priority: HashSet::new(), boundary: HashSet::new(), edge_priority: HashSet::new(), personal, n_split, latin: HashSet::new(), context, context_sorted, brands, suru });
+    let _ = WORDS.set(Words { set, sorted, priority, short_priority: HashSet::new(), boundary: HashSet::new(), edge_priority: HashSet::new(), personal, n_split, latin: HashSet::new(), context, context_sorted, brands, suru, table_only: HashSet::new() });
 }
 
 #[cfg(test)]
@@ -6726,6 +6746,10 @@ mod tests {
         assert_eq!(other_case_form_with("zentrix", "ZenTrix", ordinary, context), None);
         assert_eq!(other_case_form_with("plumbo", "plumbo", ordinary, context), None);
         assert_eq!(other_case_form_with("Trevlin", "Trevlin", ordinary, context), None);
+        // 数字のすぐ後ろの語は、数字を除いた部分で決めて数字を付け直す。数字だけの並びは無い
+        assert_eq!(other_case_form_with("5trevlin", "5trevlin", ordinary, context).as_deref(), Some("5Trevlin"));
+        assert_eq!(other_case_form_with("5trevlin", "5Trevlin", ordinary, context).as_deref(), Some("5trevlin"));
+        assert_eq!(other_case_form_with("8317", "8317", ordinary, context), None);
     }
 
     #[test]

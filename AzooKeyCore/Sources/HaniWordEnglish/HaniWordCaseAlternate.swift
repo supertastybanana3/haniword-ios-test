@@ -6,7 +6,7 @@
 //
 
 public enum HaniWordCaseAlternate {
-    /// 英字の語 word が、text の中で前後に英数字の付かない 1 語として出る最初の位置 (字の位置)
+    /// 英字の語 word が、text の中で前後に英字の付かない 1 語として出る最初の位置 (字の位置)。前後の数字は語の外 (数字のすぐ後ろの語も探す)
     public static func latinWordAt(_ text: String, _ word: String) -> String.Index? {
         guard !word.isEmpty else {
             return nil
@@ -15,8 +15,8 @@ public enum HaniWordCaseAlternate {
         while let range = text.range(of: word, range: searchStart ..< text.endIndex) {
             let before = range.lowerBound > text.startIndex ? text[text.index(before: range.lowerBound)] : nil
             let after = range.upperBound < text.endIndex ? text[range.upperBound] : nil
-            let alnum: (Character?) -> Bool = { c in c.map { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? false }
-            if !alnum(before) && !alnum(after) {
+            let letter: (Character?) -> Bool = { c in c.map { $0.isASCII && $0.isLetter } ?? false }
+            if !letter(before) && !letter(after) {
                 return range.lowerBound
             }
             searchStart = text.index(after: range.lowerBound)

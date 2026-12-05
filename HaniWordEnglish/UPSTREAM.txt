@@ -54,6 +54,13 @@ c6dcf49b1fa14a57100f2ab44baf30e09a1bb29c  英字の語の、表記直しの表�
     AzooKeyCore/Sources/HaniWordEnglish/HaniWordCaseAlternate.swift (latin_word_at・case_alternate_for・place_case_alternate と同じ決まり)・
     キーボードの InputManager (一覧の組み立て。2 番目が短い入力の AI の変換・打ち間違いの「直」の候補なら 3 番目) に同じ形で作った
 
+# さらに上の 2 つの枝の直し (ふつうの英単語の判定を、英単語の表 (SCOWL) と文脈用の表の語に限る) の auto_english.rs の部分を当てたもの (c6dcf49 → f4daadc の auto_english.rs の差分)
+c946b270ba21c592d5a8aadbc52d96039188699a  a/caseparts: 9007a45 の「ふつうの英単語」を ordinary_english_word (表にだけある語 table_only を除く) にする (a/bothcase の 3a69b7f と同じ変更)
+f4daadc9d4f67858589e6a5c48a496122c621e31  a/bothcase: other_case_form も ordinary_english_word で決め、数字のすぐ後ろの語は数字を除いて決めて付け直す
+97c2b99696af8bd21825aa6aa27f88091abffc92  auto_english.rs (当てたあと)
+    同じ commit の composition.rs の部分 (english_run_forms への切り出しと、latin_word_at で前後の数字を語の外とみる) は、
+    iPad 版では src/ffi.rs の insertion_plan (切り出す前と同じ形) と HaniWordCaseAlternate.latinWordAt に同じ決まりで当てた
+
 # 表を 1 つだけ Windows 版の後の commit の形に替えたもの
 0a6937fad0b8f24b71b92bb5fc0073963ede62e7  english_brands.txt に変換の AI のモデルの名前 zenz を足す (写した後の blob 45d91ccffaf90c55830edb6594f5603caff15639)。
     同じ commit の english_words_extra.tsv (かなの読みから英字の語への表) は、iPad 版にその表を引く道が無いので写していない

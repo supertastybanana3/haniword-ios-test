@@ -14,6 +14,8 @@ final class HaniWordCaseAlternateTests: XCTestCase {
         XCTAssertEqual(HaniWordCaseAlternate.alternateText(head: "Trevlinで", alternates: self.alternates)?.text, "trevlinで")
         // 1 語の一部 (Trevlins) や、頭に入れた形が無い候補には作らない
         XCTAssertNil(HaniWordCaseAlternate.alternateText(head: "Trevlinsで", alternates: self.alternates))
+        // 数字のすぐ後ろの語も替える (数字は語の外。Windows 版 f4daadc)
+        XCTAssertEqual(HaniWordCaseAlternate.alternateText(head: "3Trevlinで", alternates: self.alternates)?.text, "3trevlinで")
         XCTAssertNil(HaniWordCaseAlternate.alternateText(head: "とれぶりんで", alternates: self.alternates))
         XCTAssertEqual(HaniWordCaseAlternate.alternateText(head: "新しいTrevlinの", alternates: self.alternates)?.text, "新しいtrevlinの")
     }
