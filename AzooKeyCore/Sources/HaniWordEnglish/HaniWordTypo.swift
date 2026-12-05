@@ -376,6 +376,52 @@ public enum HaniWordTypo {
         }
     }
 
+    /// 読める列のまま 1 字足りない打ち方の替え方 (調べ用。キーボードではまだ使わない): 前の字と続いて独りで読まれている a i u e o の前に字を 1 つ足す形と、
+    /// a i u e o のあとの字の前に n を足す形 (ん)。足した列が全部読めるものだけ。skipLongPairs なら、伸ばす音の並び (ou ei ii uu aa oo ee) の後ろの字には足さない
+    public static func readableInsertions(_ typed: String, skipLongPairs: Bool) -> [HaniWordTypoAlternative] {
+        let characters = Array(typed)
+        let vowels: Set<Character> = ["a", "i", "u", "e", "o"]
+        let longPairs: Set<String> = ["ou", "ei", "ii", "uu", "aa", "oo", "ee"]
+        let heads: [Character] = ["k", "s", "t", "n", "h", "m", "r", "g", "z", "d", "b", "p"]
+        var result: [HaniWordTypoAlternative] = []
+        var seen: Set<String> = [typed]
+        func add(_ letter: Character, at index: Int) {
+            var replaced = characters
+            replaced.insert(letter, at: index)
+            let text = String(replaced)
+            guard Self.leftoverLatinCount(text) == 0, seen.insert(text).inserted else {
+                return
+            }
+            result.append(HaniWordTypoAlternative(typed: text, index: index, from: characters[index], to: letter, spatial: Self.insertionWeight, readableGain: 0, kind: .insertion))
+        }
+        for index in 1 ..< max(1, characters.count) {
+            let c = characters[index]
+            let previous = characters[index - 1]
+            guard c.isASCII, previous.isASCII else {
+                continue
+            }
+            if vowels.contains(c) && vowels.contains(previous) {
+                if skipLongPairs && longPairs.contains(String([previous, c])) {
+                    continue
+                }
+                var letters = heads
+                if ["a", "u", "o"].contains(c) {
+                    letters.append("y")
+                }
+                if ["a", "o"].contains(c) {
+                    letters.append("w")
+                }
+                for letter in letters {
+                    add(letter, at: index)
+                }
+            } else if vowels.contains(previous) && c.isLetter && !vowels.contains(c) && c != "n" && c != "y"
+                        && !(index + 1 < characters.count && characters[index + 1] == c) {
+                add("n", at: index)
+            }
+        }
+        return result
+    }
+
     /// 打った列で ASCII になっている、日本語の面のキーの字 (HaniWordAutoEnglish.typedKeys の逆)
     static let japaneseKeyForms: [Character: String] = [",": "、", ".": "。", "-": "ー"]
 

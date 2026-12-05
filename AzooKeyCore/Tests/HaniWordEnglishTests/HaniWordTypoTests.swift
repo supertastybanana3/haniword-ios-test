@@ -814,7 +814,7 @@ final class HaniWordTypoRateProbeTests: XCTestCase {
 /// 打ち落としの組 (自作の語から読みの字を 1 つ落とした列) と、正しく打った文 (日本語だけ・英単語まじり・表に無い英字の語まじり) で数える。記録は HANIWORD_TYPO_LATIN の行 (数だけ)
 final class HaniWordTypoLatinProbeTests: XCTestCase {
     /// 重いので、数えるときだけ true にする
-    static let enabled = true
+    static let enabled = false
     /// 打った列・正しく打った列
     static let drops: [(String, String)] = [
         ("kbunnwomigaita", "kibunnwomigaita"),
@@ -1113,6 +1113,138 @@ final class HaniWordTypoLatinProbeTests: XCTestCase {
                 if n < 30 { shownKnown += 1 } else { shownCoined += 1 }
             }
             print("HANIWORD_TYPO_LATIN plan=\(name) drops_latin fixed=\(fixed[1]) wrong=\(wrong[1]) none=\(none[1]) drops_other fixed=\(fixed[0]) wrong=\(wrong[0]) none=\(none[0]) readable_skipped=\(skipped) correct_ja=\(correctSentences.count) shown=\(shownJapanese) known_latin=30 shown=\(shownKnown) coined_latin=29 shown=\(shownCoined)")
+        }
+    }
+}
+
+/// 調べ: 読める列のまま 1 字足りない打ち方 (語の中の字を 1 つ打ち落として、残りが読めてしまう列) を、字を 1 つ足す替え方で直せるか。
+/// 打ち落としの組と、正しく打った文 (日本語だけ・英字まじり) で、出た「直」と、比べた替え方の数・時間を数える。記録は HANIWORD_TYPO_READABLE の行 (数だけ)
+final class HaniWordTypoReadableProbeTests: XCTestCase {
+    /// 重いので、数えるときだけ true にする
+    static let enabled = true
+    /// 打った列・正しく打った列・型 (cv: 字のあとの字を落とした、n: ん の n を落とした)
+    static let drops: [(String, String, String)] = [
+        ("kiunnwomigaita", "kibunnwomigaita", "cv"),
+        ("jiunngatatannda", "jibunngatatannda", "cv"),
+        ("taunnnifuita", "tabunnnifuita", "cv"),
+        ("kuunnwosusuida", "kubunnwosusuida", "cv"),
+        ("habunnwomigaita", "hanbunnwomigaita", "n"),
+        ("younngatatannda", "yobunngatatannda", "cv"),
+        ("hobunnnifuita", "honbunnnifuita", "n"),
+        ("robunnwosusuida", "ronbunnwosusuida", "n"),
+        ("sabunnwomigaita", "sanbunnwomigaita", "n"),
+        ("shibunngatatannda", "shinbunngatatannda", "n"),
+        ("kaaminifuita", "kagaminifuita", "cv"),
+        ("kagainifuita", "kagaminifuita", "cv"),
+        ("haamiwosusuida", "hasamiwosusuida", "cv"),
+        ("hasaiwosusuida", "hasamiwosusuida", "cv"),
+        ("maurawomigaita", "makurawomigaita", "cv"),
+        ("makuawomigaita", "makurawomigaita", "cv"),
+        ("houigatatannda", "houkigatatannda", "cv"),
+        ("fuoshikinifuita", "furoshikinifuita", "cv"),
+        ("furoshiinifuita", "furoshikinifuita", "cv"),
+        ("teukurowosusuida", "tebukurowosusuida", "cv"),
+        ("tebuurowosusuida", "tebukurowosusuida", "cv"),
+        ("tebukuowosusuida", "tebukurowosusuida", "cv"),
+        ("suiouwomigaita", "suitouwomigaita", "cv"),
+        ("jouogatatannda", "jourogatatannda", "cv"),
+        ("chiitorinifuita", "chiritorinifuita", "cv"),
+        ("chiriorinifuita", "chiritorinifuita", "cv"),
+        ("chiritoinifuita", "chiritorinifuita", "cv"),
+        ("moosashiwosusuida", "monosashiwosusuida", "cv"),
+        ("monoashiwosusuida", "monosashiwosusuida", "cv"),
+        ("keshiomugatatannda", "keshigomugatatannda", "cv"),
+        ("keshigougatatannda", "keshigomugatatannda", "cv"),
+        ("fuebakonifuita", "fudebakonifuita", "cv"),
+        ("fudeakonifuita", "fudebakonifuita", "cv"),
+        ("fudebaonifuita", "fudebakonifuita", "cv"),
+        ("meanewomigaita", "meganewomigaita", "cv"),
+        ("megaewomigaita", "meganewomigaita", "cv"),
+        ("kutsushianifuita", "kutsushitanifuita", "cv"),
+        ("kaawosusuida", "kasawosusuida", "cv"),
+        ("naewomigaita", "nabewomigaita", "cv"),
+        ("yaanngatatannda", "yakanngatatannda", "cv"),
+        ("maaitanifuita", "manaitanifuita", "cv"),
+        ("manaianifuita", "manaitanifuita", "cv"),
+        ("shaojiwomigaita", "shamojiwomigaita", "cv"),
+        ("oamagatatannda", "otamagatatannda", "cv"),
+        ("otaagatatannda", "otamagatatannda", "cv"),
+        ("zaunifuita", "zarunifuita", "cv"),
+        ("fuinnwosusuida", "fukinnwosusuida", "cv"),
+        ("taashiwomigaita", "tawashiwomigaita", "cv"),
+        ("taounifuita", "taorunifuita", "cv"),
+        ("haurashiwosusuida", "haburashiwosusuida", "cv"),
+        ("habuashiwosusuida", "haburashiwosusuida", "cv"),
+        ("yuomiwomigaita", "yunomiwomigaita", "cv"),
+        ("yunoiwomigaita", "yunomiwomigaita", "cv"),
+        ("kyuuugatatannda", "kyuusugatatannda", "cv"),
+        ("donnbuinifuita", "donnburinifuita", "cv"),
+        ("suibachiwosusuida", "suribachiwosusuida", "cv"),
+        ("suriachiwosusuida", "suribachiwosusuida", "cv"),
+        ("seiowomigaita", "seirowomigaita", "cv"),
+        ("fuumagatatannda", "fusumagatatannda", "cv"),
+        ("fusuagatatannda", "fusumagatatannda", "cv"),
+        ("noennwosusuida", "norennwosusuida", "cv"),
+        ("suarewomigaita", "sudarewomigaita", "cv"),
+        ("sudaewomigaita", "sudarewomigaita", "cv"),
+        ("uchiagatatannda", "uchiwagatatannda", "cv"),
+    ]
+
+    func testReadableInsertions() throws {
+        guard Self.enabled else {
+            throw XCTSkip("heavy probe")
+        }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_typo_readable", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let options = ConvertRequestOptions(
+            N_best: 10, requireJapanesePrediction: .autoMix, requireEnglishPrediction: .autoMix, keyboardLanguage: .ja_JP,
+            englishCandidateInRoman2KanaInput: true, fullWidthRomanCandidate: true, halfWidthKanaCandidate: true, learningType: .nothing,
+            maxMemoryCount: 0, memoryDirectoryURL: directory, sharedContainerURL: directory, textReplacer: .empty, specialCandidateProviders: [],
+            typoCorrectionMode: .disabled, metadata: .init(versionString: "HaniWord tests")
+        )
+        var conversions = 0
+        let convert: (String) -> Candidate? = { keys in
+            conversions += 1
+            let composing = HaniWordTypo.composing(keys)
+            let results = converter.requestCandidates(composing, options: options).mainResults
+            return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+        let correct = HaniWordTypoRateProbeTests.correct.enumerated().filter { $0.offset % 2 == 0 }.map { HaniWordTypoRateProbeTests.keys($0.element) }
+        for skip in [false, true] {
+            var fixed: [String: Int] = [:], wrong: [String: Int] = [:], none: [String: Int] = [:]
+            var counts: [Int] = [], times: [Double] = []
+            func pick(_ typed: String) -> String? {
+                let alternatives = HaniWordTypo.readableInsertions(typed, skipLongPairs: skip)
+                let started = Date()
+                conversions = 0
+                let chosen = HaniWordTypo.choose(original: typed, alternatives: alternatives, convert: convert)
+                counts.append(conversions)
+                times.append(Date().timeIntervalSince(started) * 1000)
+                return chosen?.candidate.text
+            }
+            for (typed, correctKeys, kind) in Self.drops {
+                let target = convert(correctKeys)?.text
+                let result = pick(typed)
+                if result == nil {
+                    none[kind, default: 0] += 1
+                } else if result == target {
+                    fixed[kind, default: 0] += 1
+                } else {
+                    wrong[kind, default: 0] += 1
+                }
+            }
+            var shownJapanese = 0
+            for keys in correct where pick(keys) != nil {
+                shownJapanese += 1
+            }
+            var shownLatin = 0
+            for keys in HaniWordTypoLatinProbeTests.latin where pick(keys) != nil {
+                shownLatin += 1
+            }
+            let sortedTimes = times.sorted()
+            let average = times.reduce(0, +) / Double(max(1, times.count))
+            print("HANIWORD_TYPO_READABLE skipLong=\(skip) cv fixed=\(fixed["cv", default: 0]) wrong=\(wrong["cv", default: 0]) none=\(none["cv", default: 0]) n fixed=\(fixed["n", default: 0]) wrong=\(wrong["n", default: 0]) none=\(none["n", default: 0]) correct_ja=\(correct.count) shown=\(shownJapanese) latin=\(HaniWordTypoLatinProbeTests.latin.count) shown=\(shownLatin) conversions avg=\(counts.reduce(0, +) / max(1, counts.count)) max=\(counts.max() ?? 0) ms avg=\(Int(average)) p90=\(Int(sortedTimes.isEmpty ? 0 : sortedTimes[sortedTimes.count * 9 / 10])) max=\(Int(sortedTimes.last ?? 0))")
         }
     }
 }
