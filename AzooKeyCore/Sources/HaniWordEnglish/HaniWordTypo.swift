@@ -579,8 +579,8 @@ public enum HaniWordTypo {
         return best
     }
 
-    /// 読めずに残った所が 2 か所ある列で、所ごとに 1 字足して読めるようにする替え方を、所ごとに 2 つまで選んで組み合わせ、確かな物だけ選ぶ。
-    /// 所ごとの 2 つは、その所だけ足した列の変換の点の良い順。組み合わせは 1 字足す型と同じ決まり (全部読める・足す字の違う組み合わせどうしの差が insertionMargin 以上・閾値)。
+    /// 読めずに残った所が 2 か所ある列で、所ごとに 1 字足して読めるようにする替え方を組み合わせ (全部の組。多くて 5 × 5)、確かな物だけ選ぶ。
+    /// 組み合わせは 1 字足す型と同じ決まり (全部読める・足す字の違う組み合わせどうしの差が insertionMargin 以上・閾値)。
     /// deadline を過ぎたら、そこでやめる (nil)
     public static func choosePair(original: String, insertable: [Bool]? = nil, deadline: Date? = nil, convert: (String) -> Candidate?) -> HaniWordTypoChoice? {
         let characters = Array(original)
@@ -612,25 +612,10 @@ public enum HaniWordTypo {
             return nil
         }
         let order = spots.keys.sorted()
-        // 所ごとに、その所だけ足した列の点の良い 2 つ
-        var picked: [Int: [Character]] = [:]
-        for index in order {
-            var values: [(Character, Double)] = []
-            for v in spots[index]! {
-                if let deadline, Date() > deadline {
-                    return nil
-                }
-                var replaced = characters
-                replaced.insert(v, at: index + 1)
-                if let candidate = convert(String(replaced)) {
-                    values.append((v, Double(candidate.value)))
-                }
-            }
-            picked[index] = values.sorted { $0.1 > $1.1 }.prefix(2).map(\.0)
-        }
         var results: [(alternative: HaniWordTypoAlternative, candidate: Candidate, value: Double)] = []
-        for first in picked[order[0]] ?? [] {
-            for second in picked[order[1]] ?? [] {
+        // 2 か所の足し方の組を全部比べる (1 か所だけ足した列は、もう 1 か所が読めないままなので、点で足す字を絞れない)
+        for first in spots[order[0]] ?? [] {
+            for second in spots[order[1]] ?? [] {
                 if let deadline, Date() > deadline {
                     return nil
                 }

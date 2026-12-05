@@ -111,7 +111,12 @@ final class HaniWordInsertionJoinTests: XCTestCase {
 
     /// 既定の辞書で: 語の途中はかな、助詞のあとの語・助詞とつながる形は今までどおり
     func testWithDefaultDictionary() {
-        let (_, join) = Self.converter()
+        let (best, join) = Self.converter()
+        // 調べ: 左のかなだけ・つなげた列の 1 番目の語の並びと品詞の番号
+        for reading in ["ねこを", "ねこをたく", "とおくの", "とおくのうみ"] {
+            let c = best(reading)
+            print("HANIWORD_INSJOIN_DUMP \(reading) \(c?.text ?? "-") \(c.map { $0.data.map { "\($0.word)/\($0.lcid)/\($0.rcid)" }.joined(separator: " ") } ?? "-")")
+        }
         XCTAssertEqual(join("き", "にわはゆ", "がまう"), "き")
         XCTAssertEqual(join("り", "このトランポ", "ンで"), "リ")
         XCTAssertEqual(join("わ", "くもがふわふ", ""), "わ")
@@ -136,13 +141,16 @@ final class HaniWordInsertionJoinTests: XCTestCase {
             }
         }
         var particleKept = 0, particleBroken = 0
-        for (left, reading, right) in Self.afterParticle {
+        var brokenIndices: [Int] = []
+        for (n, (left, reading, right)) in Self.afterParticle.enumerated() {
             if let joined = join(reading, left, right), joined != best(reading)?.text {
                 particleBroken += 1
+                brokenIndices.append(n)
             } else {
                 particleKept += 1
             }
         }
+        print("HANIWORD_INSJOIN brokenIndices=\(brokenIndices)")
         print("HANIWORD_INSJOIN inside=\(Self.inside.count) fixed=\(insideFixed) already=\(insideAlready) missed=\(insideMissed) afterParticle=\(Self.afterParticle.count) kept=\(particleKept) broken=\(particleBroken)")
         XCTAssertEqual(particleBroken, 0)
         XCTAssertGreaterThan(insideFixed, 0)
