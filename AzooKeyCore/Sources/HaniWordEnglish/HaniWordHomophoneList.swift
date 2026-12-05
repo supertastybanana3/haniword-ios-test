@@ -13,6 +13,9 @@ public enum HaniWordHomophoneList {
     public static let defaultMargin: Float = 3.0
     /// 辞書だけの一覧 (打つあいだ・AI を使わない設定) にもかけるか。辞書だけの一覧は格子の全文の候補が並ぶので、今は AI ありの一覧だけ
     public static let appliesToDictionaryOnly = false
+    /// 替える所を「自立語＋すぐ後ろの付属語 (助詞・助動詞・動詞の接尾と非自立・かなだけの語) 2 つまで」のまとまりにし、その読みを 3 語までで覆う並びから同音語を取るか (案 Z)。
+    /// AI が 自立語＋付属語 を辞書の道と違う切り方にしたとき (名詞＋動詞の接尾 して)、語だけを替えると連接が悪く線を越えた
+    public static let replacesSpans = false
 
     /// 同音語を探す自立語か (品詞は IPADIC の left-id.def の並び): 形容詞・自立 (11…52)・動詞・自立 (561…867)・副詞 (1281・1282)・
     /// 名詞のサ変接続・ナイ形容詞語幹・一般・形容動詞語幹・副詞可能 (1283・1284・1285・1287・1314)。固有名詞・数・接尾・代名詞・非自立・助詞・助動詞・記号は見ない
@@ -30,7 +33,7 @@ public enum HaniWordHomophoneList {
     public struct Variant: Sendable {
         /// 替えた全文の語の並び
         public let data: [DicdataElement]
-        /// 1 番の語の並びで替えた語
+        /// 1 番の語の並びで替えた語 (まとまりで替えたときは、まとまりを 1 つにした語)
         public let replaced: DicdataElement
         /// 替えた語の代わりに入れた語の並び (1 語、または 語幹＋かなだけの語 の 2 語)
         public let replacement: [DicdataElement]
@@ -44,17 +47,30 @@ public enum HaniWordHomophoneList {
     /// そこを差の小さい順に limit 個まで替えた並び。選んだ所の最小の差が margin より大きければ空。
     /// iPad の辞書には し まで含んだ 1 語 (語幹＋し の読みの 1 語) があり、1 語で覆う同音語が無いので 2 語の形も数える。漢字 2 つの分け方は意味の無い全文が増えるので数えない。
     /// かなだけの元の語は替えない (AI が かなの並びを名詞 1 語にしたとき、漢字の同音語に替えた全文が前に入る害があった。Windows 版と同じ決まり)
+    /// spans (案 Z) なら、替える所を 自立語＋すぐ後ろの付属語 2 つまで のまとまりにし、alternatives にはまとまりを 1 つにした語 (表記・読みをつないだ物) を渡す。
+    /// 同音語は 3 語まで (頭の語が漢字を含み、残りがかなだけ)
     public static func spotVariants(_ best: [DicdataElement], alternatives: (DicdataElement) -> [[DicdataElement]],
                                     pathValue: ([DicdataElement]) -> PValue, margin: Float, limit: Int = 2,
-                                    excluded: Set<String> = []) -> [Variant] {
+                                    excluded: Set<String> = [], spans: Bool = false) -> [Variant] {
         let base = Float(pathValue(best))
         var chosen: [Variant]?
-        for (i, element) in best.enumerated() where Self.isContentWord(element) && element.ruby.count >= 2 && Self.hasKanji(element.word) {
+        for (i, word0) in best.enumerated() where Self.isContentWord(word0) && word0.ruby.count >= 2 && Self.hasKanji(word0.word) {
+            var end = i + 1
+            if spans {
+                while end < best.count, end - i <= 2, Self.isAttached(best[end]) {
+                    end += 1
+                }
+            }
+            var element = word0
+            if end - i > 1 {
+                element = DicdataElement(word: best[i ..< end].map(\.word).joined(), ruby: best[i ..< end].map(\.ruby).joined(),
+                                         lcid: word0.lcid, rcid: best[end - 1].rcid, mid: word0.mid, value: word0.value())
+            }
             var seen: Set<String> = [element.word]
             var scored: [Variant] = []
             for sequence in alternatives(element) {
-                guard let head = sequence.first, sequence.count <= 2, sequence.map(\.ruby).joined() == element.ruby, Self.hasKanji(head.word),
-                      sequence.count == 1 || !Self.hasKanji(sequence[1].word) else {
+                guard let head = sequence.first, sequence.count <= (spans ? 3 : 2), sequence.map(\.ruby).joined() == element.ruby, Self.hasKanji(head.word),
+                      sequence.dropFirst().allSatisfy({ !Self.hasKanji($0.word) }) else {
                     continue
                 }
                 let word = sequence.map(\.word).joined()
@@ -63,7 +79,7 @@ public enum HaniWordHomophoneList {
                 }
                 seen.insert(word)
                 var data = best
-                data.replaceSubrange(i ... i, with: sequence)
+                data.replaceSubrange(i ..< end, with: sequence)
                 if excluded.contains(data.map(\.word).joined()) {
                     continue
                 }
@@ -84,6 +100,12 @@ public enum HaniWordHomophoneList {
         return Array(chosen.filter { $0.gap <= margin }.prefix(limit))
     }
 
+    /// まとまりの後ろに付ける付属語か (助詞・助動詞・動詞の接尾と非自立、ほかはかなだけの語)
+    static func isAttached(_ element: DicdataElement) -> Bool {
+        let c = element.lcid
+        return (147...554).contains(c) || (868...1280).contains(c) || !Self.hasKanji(element.word)
+    }
+
     /// 1 語の同音語だけで替える形 (Windows 版の homophoneListVariants と同じ)
     public static func variants(_ best: [DicdataElement], alternatives: (DicdataElement) -> [DicdataElement],
                                 pathValue: ([DicdataElement]) -> PValue, margin: Float, limit: Int = 2,
@@ -94,15 +116,15 @@ public enum HaniWordHomophoneList {
     /// 一覧の 1 番 (打った読み全体の候補で、表記が語の並びのとおりのとき) に spotVariants をかけ、替えた全文を 1 番のすぐ後ろ (2・3 番) に入れる。1 番は替えない。
     /// Windows 版は同音語の段が AI の 1 番のすぐ後ろ (ほかの段より前) にあるので、数えない全文は 1 番だけで、あとの段の同じ全文は前に入った方が残る。
     /// iPad 版の一覧は先に全部並ぶので、同じ形にするため、数えない全文は 1 番だけにし、替えた全文が一覧のもっと後ろにあれば、その候補を 2・3 番へ移す。
-    /// 足した・移した候補の表記と印も返す (印: hm、2 語で覆った形は y、一覧の後ろから移した形は p を足す)
-    public static func inserting(_ candidates: [Candidate], reading: String, margin: Float,
+    /// 足した・移した候補の表記と印も返す (印: hm、2 語以上で覆った形は y、自立語＋付属語のまとまりを替えた形は z、一覧の後ろから移した形は p を足す)
+    public static func inserting(_ candidates: [Candidate], reading: String, margin: Float, spans: Bool = false,
                                  alternatives: (DicdataElement) -> [[DicdataElement]],
                                  pathValue: ([DicdataElement]) -> PValue) -> (candidates: [Candidate], added: [String: String]) {
         guard let first = candidates.first, !first.data.isEmpty, first.data.map(\.word).joined() == first.text,
               HaniWordCandidates.reading(of: first) == HaniWordCandidates.katakana(reading) else {
             return (candidates, [:])
         }
-        let found = Self.spotVariants(first.data, alternatives: alternatives, pathValue: pathValue, margin: margin, excluded: [first.text])
+        let found = Self.spotVariants(first.data, alternatives: alternatives, pathValue: pathValue, margin: margin, excluded: [first.text], spans: spans)
         guard !found.isEmpty else {
             return (candidates, [:])
         }
@@ -114,6 +136,10 @@ public enum HaniWordHomophoneList {
             var tag = "hm"
             if variant.replacement.count > 1 {
                 tag += "y"
+            }
+            // まとまり (自立語＋付属語) を替えた形
+            if first.data.count - (variant.data.count - variant.replacement.count) > 1 {
+                tag += "z"
             }
             if let index = out.firstIndex(where: { $0.text == text }) {
                 made.append(out.remove(at: index))
