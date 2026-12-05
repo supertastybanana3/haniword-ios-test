@@ -800,7 +800,7 @@ final class HaniWordTypoRateProbeTests: XCTestCase {
 /// 打ち落としの組 (自作の語から読みの字を 1 つ落とした列) と、正しく打った文 (日本語だけ・英単語まじり・表に無い英字の語まじり) で数える。記録は HANIWORD_TYPO_LATIN の行 (数だけ)
 final class HaniWordTypoLatinProbeTests: XCTestCase {
     /// 重いので、数えるときだけ true にする
-    static let enabled = true
+    static let enabled = false
     /// 打った列・正しく打った列
     static let drops: [(String, String)] = [
         ("kbunnwomigaita", "kibunnwomigaita"),

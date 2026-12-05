@@ -91,13 +91,23 @@ https://creativecommons.org/licenses/by-sa/4.0/deed.ja
   日本語版ウィクショナリー (https://ja.wiktionary.org/ 、CC BY-SA 4.0) の同じ表記の語の読みと照らし合わせて確かめました
   (出典の列の JMdict・Mozc・SudachiDict・Wiktionary は、読みが合った辞書です)。
 
-■ 英字の略語の表 (domain_<名前>_abbrev.txt。医学・生物・化学・情報・地学・建築・法律・地理・歴史)
+■ 政治・経済 (seikei。政治・経済の用語と、国際機関・国際条約・経済連携の英字の略語)
+- 日本語版ウィキペディア (2026-11-01 のダンプ) の政治・経済の分野 (政治・選挙・議会・内閣・行政・憲法・人権・司法・地方自治・国際関係・国際機関・
+  経済・市場・企業・金融・財政・税・労働・社会保障・国際経済・経済史) の記事の題名・転送の題名・冒頭の読みと別名 (CC BY-SA 4.0)。
+  経済連携協定・自由貿易協定・国際機関・国際条約の記事の題名・冒頭・転送の題名に出てくる英字の略語とその読み (CC BY-SA 4.0)。使った記事の一覧は domain_seikei_wikipedia.txt。
+- JMdict (CC BY-SA 4.0、上と同じ) の政治・経済・金融・ビジネス・株の分野の印 (politics・econ・finc・bus・stockm) が付いた語。
+- 読みは、記事の冒頭の読みか、JMdict・Mozc の公開辞書 (下と同じ)・SudachiDict (Apache License 2.0) の同じ表記の語の読みで確かめました
+  (出典の列の JMdict・Mozc・SudachiDict は、読みが合った辞書です)。読みの分からない英字の略語の一部 (字で読む形の物) は、字の名前 (エー・ビー・…) をつないだ読みにしました。
+- 英字の略語の表 (domain_seikei_abbrev.txt) は、上の記事の略語のうち、ふつうの英単語 (SCOWL) と同じ綴りの語を除いた物です。
+
+■ 英字の略語の表 (domain_<名前>_abbrev.txt。医学・生物・化学・情報・地学・建築・法律・地理・歴史。政治・経済は上の項)
 - 各分野の日本語版ウィキペディアの記事 (CC BY-SA 4.0。上の各分野と同じ記事) の冒頭に出てくる英字の略語と、JMdict (CC BY-SA 4.0、上と同じ) の英字の見出しのうち
   分野の印が付いたものを材料に、HaniWord の開発者が選びました (AI でその分野の略語かを判定し、小文字で打つとローマ字として読める語は除いた)。
   略語を拾った記事は domain_<名前>_wikipedia.txt に載せています。
 
 ■ JMdict の版と更新
 - 使った版: JMdict_e.gz (ファイルの中の作成日「JMdict created: 2026-10-08」、2026-10-09 に取得)。
+  政治・経済の語と、国語・政治・経済の読みの照らし合わせには、作成日「JMdict created: 2026-11-01」の版を使いました。
 - JMdict のライセンス (https://www.edrdg.org/edrdg/licence.html) の求めに従い、HaniWord は版を出す前に、使った JMdict の作成日を確かめ、
   3 か月より古ければ、新しい JMdict から分野辞書を作り直してから出します (JMdict は開発者が配布のページから手で取ります)。作り直しの手順は、ソースの tools/domain/README.md の「JMdict の版を新しくする」にあります。
 

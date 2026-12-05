@@ -11,3 +11,4 @@ law
 math
 medicine
 religion
+seikei

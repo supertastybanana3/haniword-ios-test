@@ -187,7 +187,7 @@ let package = Package(
         .target(
             name: "HaniWordDomains",
             dependencies: [],
-            exclude: ["UPSTREAM.txt", "main_reading_fixes.tsv", "kokugo_value_overrides.tsv", "core_ipad_words.tsv"],
+            exclude: ["UPSTREAM.txt", "main_reading_fixes.tsv", "kokugo_value_overrides.tsv", "seikei_value_overrides.tsv", "core_ipad_words.tsv"],
             resources: [.copy("Dictionaries")],
             swiftSettings: swiftSettings
         ),

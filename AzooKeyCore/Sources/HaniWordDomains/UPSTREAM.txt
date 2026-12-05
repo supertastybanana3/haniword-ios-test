@@ -3,6 +3,7 @@ HaniWord for iPad の分野辞書・追加辞書・方言とくだけた言葉�
 出どころ: HaniWord for Windows (https://github.com/supertastybanana3/HaniWord)
   分野辞書: commit 9ba17c4e0ef1dcf6dc25b9e87913311e2272d957 (HaniWord 0.1.1) の domain_dictionaries/ (11 分野の *.tsv と LICENSE.txt)。
   国語の分野辞書 (kokugo): Windows 版の作業の commit d591351 の domain_dictionaries/kokugo.tsv と LICENSE.txt (国語の項を足したもの)。
+  政治・経済の分野辞書 (seikei): Windows 版の作業の commit d28b0f3 の domain_dictionaries/seikei.tsv と LICENSE.txt (政治・経済の項と JMdict の版を足したもの)。
   いつも読む追加辞書・方言・くだけた言葉: Windows 版の作業の commit fa41fbb の extra_dictionaries/・dialect_dictionaries/・slang_dictionaries/
   (dialect_dictionaries/・slang_dictionaries/ と分野辞書は 0.1.1 と同じ。extra_dictionaries/ は 0.1.1 から core_forms.tsv と LICENSE.txt が新しい)。
 
@@ -23,6 +24,10 @@ Dictionaries/ の中身
       同じ道具で 9ba17c4 の数学を書き出すと、今の domain_math.* とバイト単位で同じ)。
       iPad 版の本体の辞書は Windows 版と版が違うので、同じ読みのふつうの語がある 10 語の値を、iPad 版の本体の辞書のその語より下にして書き出した
       (この置き場の 1 つ上の kokugo_value_overrides.tsv。ほかの 252 語は Windows 版の値のまま)
+      政治・経済 (seikei) は d28b0f3 の tools/domain/build_domain.py で seikei だけを書き出した (2,135 語・13,344 ノード、205,054 バイト)。
+      Windows 版の値の決まり (同じ読みの別の語が本体の辞書にある語は、その語の 0.5 下・-12 より上にしない。文頭の品詞のつながりを含めて比べる) を
+      iPad 版の本体の辞書で当て直し、154 語の値を下げた (この置き場の 1 つ上の seikei_value_overrides.tsv。Windows 版で優遇しない語 47 のうち 33 と、
+      iPad 版の本体の辞書にだけ同じ読みの語がある 121 語。ほかの 1,981 語は Windows 版の値のまま)
   domain_core_<名前>.*
       いつも読む追加辞書 (設定ではオフにできない。Windows 版の always.txt)。9 個・74,279 語・196,266 ノード、計 4.5MB (4,476,937 バイト)。
       活用形 (core_forms)・感動詞 (core_interjections)・読み間違いの本来の形 (core_misreadings)・名前 (core_names)・成句 (core_phrases)・

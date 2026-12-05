@@ -39,6 +39,7 @@ public struct HaniWordDomainsOffSetting: KeyboardSettingKey, StoredInUserDefault
         .init(name: "religion", label: "仏教・神道"),
         .init(name: "math", label: "数学"),
         .init(name: "kokugo", label: "国語"),
+        .init(name: "seikei", label: "政治・経済"),
     ]
 
     @MainActor public static var value: [String] {

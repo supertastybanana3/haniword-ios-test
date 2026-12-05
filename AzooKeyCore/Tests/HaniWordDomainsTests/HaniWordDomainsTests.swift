@@ -13,7 +13,7 @@ import KanaKanjiConverterModuleWithDefaultDictionary
 import XCTest
 
 final class HaniWordDomainsTests: XCTestCase {
-    static let expectedNames = ["architecture", "biology", "chemistry", "earth", "geography", "history", "it", "kokugo", "law", "math", "medicine", "religion"]
+    static let expectedNames = ["architecture", "biology", "chemistry", "earth", "geography", "history", "it", "kokugo", "law", "math", "medicine", "religion", "seikei"]
 
     static let samples: [(domain: String, reading: String, word: String)] = [
         ("architecture", "かたもちばり", "片持梁"),
@@ -28,6 +28,7 @@ final class HaniWordDomainsTests: XCTestCase {
         ("math", "ぜろいんし", "零因子"),
         ("medicine", "かんてつしょう", "肝蛭症"),
         ("religion", "だいじっきょう", "大集経"),
+        ("seikei", "あしどりひょう", "足取表"),
     ]
 
     static let expectedAlways = [
@@ -401,6 +402,30 @@ final class HaniWordDomainsTests: XCTestCase {
             let onTop = self.mainResults(converter, reading, memory: memory).first?.text
             print("HANIWORD_KOKUGO \(reading) off=\(offTop[reading] ?? "-") on=\(onTop ?? "-")")
             XCTAssertEqual(onTop, offTop[reading], "国語をオンにしたら 1 番が替わった: \(reading)")
+        }
+    }
+
+    /// 政治・経済の分野辞書 (Windows 版 d28b0f3 の seikei.tsv から書き出し、値の決まりを iPad 版の本体の辞書で当て直した物): 用語が出る。
+    /// 同じ読みの別の語が本体の辞書にある語の読みでは、政治・経済をオンにしても 1 番が替わらない
+    func testSeikeiWordsAppearWithoutChangingCommonReadings() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordDomainsSeikei")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+
+        self.apply(converter, directory: dir, off: ["seikei"])
+        XCTAssertFalse(self.appears(converter, "あしどりひょう", "足取表", memory: memory), "政治・経済がオフでも出る: 足取表")
+        let commonReadings = ["あいでぃーえー", "あいおーえむ", "ゔぃすた", "おたん", "きょうめ", "かりかぶ", "どうぜい", "よじつ"]
+        var offTop: [String: String] = [:]
+        for reading in commonReadings {
+            offTop[reading] = self.mainResults(converter, reading, memory: memory).first?.text
+        }
+        self.apply(converter, directory: dir)
+        XCTAssertTrue(self.appears(converter, "あしどりひょう", "足取表", memory: memory), "政治・経済がオンなのに出ない: 足取表")
+        for reading in commonReadings {
+            let onTop = self.mainResults(converter, reading, memory: memory).first?.text
+            print("HANIWORD_SEIKEI \(reading) off=\(offTop[reading] ?? "-") on=\(onTop ?? "-")")
+            XCTAssertEqual(onTop, offTop[reading], "政治・経済をオンにしたら 1 番が替わった: \(reading)")
         }
     }
 
