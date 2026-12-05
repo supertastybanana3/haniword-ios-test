@@ -125,3 +125,144 @@ final class HaniWordCollocTests: XCTestCase {
         XCTAssertNil(HaniWordColloc.chosen(candidate, table: HaniWordCollocTable(), dictionaryOnly: true, outer: r, lookup: self.lookup))
     }
 }
+
+/// 調べ: 本物の表 (Git LFS の中身があるときだけ) で、自作の文の辞書だけの変換の 1 番目が良くなった数・悪くなった数。記録は HANIWORD_COLLOC の行
+final class HaniWordCollocProbeTests: XCTestCase {
+    /// 読み・正しい表記
+    static let sentences: [(String, String)] = [
+        ("あついこうちゃをのむ", "熱い紅茶を飲む"),
+        ("あついほんをよむ", "厚い本を読む"),
+        ("なつはあつい", "夏は暑い"),
+        ("しゃしんをとる", "写真を撮る"),
+        ("しけんでまんてんをとる", "試験で満点を取る"),
+        ("やさいをきる", "野菜を切る"),
+        ("ふくをきる", "服を着る"),
+        ("くすりがきく", "薬が効く"),
+        ("おんがくをきく", "音楽を聴く"),
+        ("みちをきく", "道を聞く"),
+        ("きかいをそうさする", "機械を操作する"),
+        ("よいきかいにめぐまれる", "良い機会に恵まれる"),
+        ("いしをかためる", "意志を固める"),
+        ("いしにみてもらう", "医師に診てもらう"),
+        ("しこうをこらす", "趣向を凝らす"),
+        ("ろんりてきなしこう", "論理的な思考"),
+        ("かんしんをもつ", "関心を持つ"),
+        ("たいじゅうをはかる", "体重を量る"),
+        ("きょりをはかる", "距離を測る"),
+        ("ゆうしょうをかざる", "優勝を飾る"),
+        ("かわをわたる", "川を渡る"),
+        ("かわのかばん", "革のかばん"),
+        ("かえるがなく", "蛙が鳴く"),
+        ("あかちゃんがなく", "赤ちゃんが泣く"),
+        ("にもつをつむ", "荷物を積む"),
+        ("せいせきがあがる", "成績が上がる"),
+        ("てんぷらがあがる", "天ぷらが揚がる"),
+        ("てがみをかく", "手紙を書く"),
+        ("ねだんがたかい", "値段が高い"),
+        ("しずかなよる", "静かな夜"),
+        ("こうえんでやきゅうをする", "公園で野球をする"),
+        ("かぜがつよい", "風が強い"),
+        ("かぜをひく", "風邪を引く"),
+        ("はしをわたる", "橋を渡る"),
+        ("はしでたべる", "箸で食べる"),
+        ("あたまがいたい", "頭が痛い"),
+        ("きもちをつたえる", "気持ちを伝える"),
+        ("しんぶんをよむ", "新聞を読む"),
+    ]
+
+    /// 左の字・読み・右の字・読みの所の正しい表記 (外側の文脈)
+    static let outer: [(String, String, String, String)] = [
+        ("古い写真を", "とる", "", "撮る"),
+        ("", "あつい", "紅茶を飲む", "熱い"),
+        ("", "きかいを", "操作する", "機械を"),
+        ("体重を", "はかる", "", "量る"),
+        ("音楽を", "きく", "", "聴く"),
+        ("薬が", "きく", "", "効く"),
+        ("道を", "きく", "", "聞く"),
+        ("", "いしに", "診てもらう", "医師に"),
+        ("古い本の", "あつい", "表紙", "厚い"),
+    ]
+
+    private static func options() -> ConvertRequestOptions {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_colloc_tests", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return ConvertRequestOptions(
+            N_best: 10,
+            requireJapanesePrediction: .autoMix,
+            requireEnglishPrediction: .autoMix,
+            keyboardLanguage: .ja_JP,
+            englishCandidateInRoman2KanaInput: true,
+            fullWidthRomanCandidate: true,
+            halfWidthKanaCandidate: true,
+            learningType: .nothing,
+            maxMemoryCount: 0,
+            memoryDirectoryURL: directory,
+            sharedContainerURL: directory,
+            textReplacer: .empty,
+            specialCandidateProviders: [],
+            zenzaiMode: .off,
+            metadata: .init(versionString: "HaniWord tests")
+        )
+    }
+
+    func testCountsWithRealTable() throws {
+        guard let url = HaniWordColloc.tableURL, let data = try? Data(contentsOf: url, options: [.alwaysMapped]) else {
+            throw XCTSkip("no table")
+        }
+        let table = HaniWordCollocTable(data: data)
+        guard !table.isEmpty else {
+            throw XCTSkip("the table is a Git LFS pointer")
+        }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        var options = Self.options()
+        func convert(_ reading: String, nBest: Int = 10) -> [Candidate] {
+            options.N_best = nBest
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(reading, inputStyle: .direct)
+            let results = converter.requestCandidates(composing, options: options).mainResults
+            converter.stopComposition()
+            return results
+        }
+        let lookup: (String, String) -> DicdataElement? = { ruby, word in
+            convert(HaniWordInsertionJoin.hiragana(ruby), nBest: 50).first { $0.data.count == 1 && $0.data[0].word == word && $0.data[0].ruby == ruby }?.data.first
+        }
+        var good = 0, bad = 0, changedOther = 0, same = 0
+        var goodIDs: [Int] = [], badIDs: [Int] = []
+        for (n, (reading, expected)) in Self.sentences.enumerated() {
+            guard let first = HaniWordCandidates.firstExactReading(convert(reading), reading: reading) else {
+                continue
+            }
+            let fixed = HaniWordColloc.chosen(first, table: table, dictionaryOnly: true, outer: HaniWordCollocOuter(), lookup: lookup)?.text ?? first.text
+            if fixed == first.text {
+                same += 1
+            } else if fixed == expected {
+                good += 1
+                goodIDs.append(n)
+            } else if first.text == expected {
+                bad += 1
+                badIDs.append(n)
+            } else {
+                changedOther += 1
+            }
+        }
+        print("HANIWORD_COLLOC sentences=\(Self.sentences.count) good=\(good) bad=\(bad) changedOther=\(changedOther) same=\(same) goodIDs=\(goodIDs) badIDs=\(badIDs)")
+        var outerGood = 0, outerBad = 0, outerSame = 0, outerOther = 0
+        for (left, reading, right, expected) in Self.outer {
+            guard let first = HaniWordCandidates.firstExactReading(convert(reading), reading: reading) else {
+                continue
+            }
+            let context = HaniWordColloc.outerContexts(left: left, right: right, useLeft: true, useRight: true)
+            let fixed = HaniWordColloc.chosen(first, table: table, dictionaryOnly: true, outer: context, lookup: lookup)?.text ?? first.text
+            if fixed == first.text {
+                outerSame += 1
+            } else if fixed == expected {
+                outerGood += 1
+            } else if first.text == expected {
+                outerBad += 1
+            } else {
+                outerOther += 1
+            }
+        }
+        print("HANIWORD_COLLOC outer=\(Self.outer.count) good=\(outerGood) bad=\(outerBad) changedOther=\(outerOther) same=\(outerSame)")
+    }
+}

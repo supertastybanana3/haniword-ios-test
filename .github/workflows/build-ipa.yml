@@ -408,6 +408,27 @@ jobs:
           git submodule foreach --recursive 'git lfs install --local && git lfs pull'
           ls -la zenz-v3.2-small-gguf
 
+      # 同音の語の組み合わせの表 (Git LFS)。本物の表で数える調べ (HaniWordCollocProbeTests) のため。build と同じく actions/cache に持つ
+      - name: Restore the colloc table from the cache
+        id: colloc_cache
+        uses: actions/cache@v4
+        with:
+          path: .colloc_cache/colloc_choices.tsv
+          key: colloc-${{ hashFiles('AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv') }}
+
+      - name: Fetch the colloc table (Git LFS) when it is not cached
+        if: steps.colloc_cache.outputs.cache-hit != 'true'
+        run: |
+          git lfs install --local
+          git lfs pull --include="AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv"
+          mkdir -p .colloc_cache
+          cp AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv .colloc_cache/colloc_choices.tsv
+
+      - name: Put the colloc table in place
+        run: |
+          cp .colloc_cache/colloc_choices.tsv AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv
+          shasum -a 256 AzooKeyCore/Sources/HaniWordEnglish/Tables/colloc_choices.tsv
+
       - name: Pick an iPad simulator
         timeout-minutes: 5
         run: |
