@@ -23,6 +23,7 @@ final class HaniWordListDumpTests: XCTestCase {
     private var okuriganaMemo: [String: DicdataElement?] = [:]
     /// 同音語の全文の線 (nil なら足さない)。AI ありの一覧だけにかける (キーボードと同じ)
     private var homophoneMargin: Float?
+    private var homophoneSpans = false
 
     private static var zenzWeight: URL? {
         ProcessInfo.processInfo.environment["HANIWORD_ZENZ_WEIGHT"].map { URL(fileURLWithPath: $0) }
@@ -103,13 +104,14 @@ final class HaniWordListDumpTests: XCTestCase {
             var lookupOptions = self.options(zenz: nil, left: "")
             lookupOptions.N_best = 20
             var memo: [String: [[DicdataElement]]] = [:]
-            list = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, alternatives: { element in
+            let spans = self.homophoneSpans
+            list = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, spans: spans, alternatives: { element in
                 if let hit = memo[element.ruby] {
                     return hit
                 }
                 var composing = ComposingText()
                 composing.insertAtCursorPosition(Self.hiragana(element.ruby), inputStyle: .direct)
-                let found = converter.dictionaryCoverCandidates(composing, options: lookupOptions, maxWords: 2)
+                let found = converter.dictionaryCoverCandidates(composing, options: lookupOptions, maxWords: spans ? 3 : 2)
                 memo[element.ruby] = found
                 return found
             }, pathValue: { converter.pathValue($0) }).candidates
@@ -205,9 +207,11 @@ final class HaniWordListDumpTests: XCTestCase {
         }
         print("HANIWORD_LISTDUMP_START inputs=\(inputs.count) ai=\(Self.zenzWeight != nil)")
         var lines: [String] = []
-        let margins: [Float?] = [nil] + (ProcessInfo.processInfo.environment["HANIWORD_LISTDUMP_HM"] ?? "").split(separator: ",").compactMap { Float($0.drop { $0 == "x" }) }
-        for margin in margins {
+        let labels: [String] = ["off"] + (ProcessInfo.processInfo.environment["HANIWORD_LISTDUMP_HM"] ?? "").split(separator: ",").map(String.init)
+        for label in labels {
+        let margin = Float(label.drop { $0 == "x" || $0 == "z" })
         self.homophoneMargin = margin
+        self.homophoneSpans = label.hasPrefix("z")
         for (variant, zenz) in variants {
             let converter = KanaKanjiConverter.withDefaultDictionary()
             converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
@@ -224,7 +228,7 @@ final class HaniWordListDumpTests: XCTestCase {
                 HaniWordAutoEnglish.forgetContext()
                 converter.stopComposition()
                 let (english, composing) = self.type(input.keys)
-                var row: [String: Any] = ["id": input.id, "variant": variant, "keys": input.keys, "english": english.englishActive, "hm": margin.map { "x" + String($0) } ?? "off"]
+                var row: [String: Any] = ["id": input.id, "variant": variant, "keys": input.keys, "english": english.englishActive, "hm": label]
                 row["top"] = self.snapshot(converter, english: english, input: composing, zenz: zenz, left: "")
                 // 頭の文節を確定して先へ進む流れ: 正しい文の頭に合う頭の候補 (読みの長い順) を選び、残りを左の文脈つきで変換し直す (2 段まで)
                 if let gold = input.gold {
