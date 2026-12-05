@@ -119,7 +119,7 @@ final class LiveConversionManager {
         if Self.prefersExactReading {
             return HaniWordCandidates.firstExactReading(candidates, reading: convertTarget)
         }
-        return candidates.first(where: {$0.data.map {$0.ruby}.joined().count == convertTarget.count})
+        return candidates.first(where: {$0.data.map {$0.ruby}.joined().count == convertTarget.count && !HaniWordKaomoji.containsKaomoji($0)})
     }
 
     /// HaniWord: 打ちかけのローマ字 tail を末尾にそのまま見せる候補。前の部分は、打ちかけの字が無かった最後の打鍵のライブ変換
@@ -132,7 +132,7 @@ final class LiveConversionManager {
             base = nil
         } else if let settled = self.lastSettledLiveConversion, settled.reading == reading {
             base = settled.candidate
-        } else if let found = candidates.first(where: { $0.data.map(\.ruby).joined() == reading.toKatakana() }) {
+        } else if let found = candidates.first(where: { $0.data.map(\.ruby).joined() == reading.toKatakana() && !HaniWordKaomoji.containsKaomoji($0) }) {
             var found = found
             self.adjustCandidate(candidate: &found)
             base = found
