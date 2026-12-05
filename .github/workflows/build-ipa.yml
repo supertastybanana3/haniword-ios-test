@@ -826,21 +826,32 @@ jobs:
         working-directory: AzooKeyCore
         run: |
           set +e
-          TEST_RUNNER_HANIWORD_ZENZ_WEIGHT="$PWD/../zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf" \
-          TEST_RUNNER_HANIWORD_STAGEDUMP_INPUT="$RUNNER_TEMP/stagedump/input.jsonl" \
-          TEST_RUNNER_HANIWORD_STAGEDUMP_OUTPUT="$RUNNER_TEMP/stagedump/out" \
-          TEST_RUNNER_HANIWORD_STAGEDUMP_VARIANT="${{ matrix.variant }}" \
-          TEST_RUNNER_HANIWORD_STAGEDUMP_HM="${{ matrix.hm }}" \
-          xcodebuild test -scheme AzooKeyCore-Package -configuration Release ENABLE_TESTABILITY=YES \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -only-testing:HaniWordEnglishTests/HaniWordStageDumpTests \
-            CODE_SIGNING_ALLOWED=NO > ../stage_dump.log 2>&1
+          xcodebuild build-for-testing -scheme AzooKeyCore-Package -configuration Release ENABLE_TESTABILITY=YES \
+            -destination "platform=iOS Simulator,id=$UDID" CODE_SIGNING_ALLOWED=NO > ../stage_dump.log 2>&1
           status=$?
-          # 記録には数だけ (文の中身は出さない)
-          grep -E "HANIWORD_STAGEDUMP_(START|SUMMARY|TIME)" ../stage_dump.log | head -10
           grep -E "\.swift:[0-9]+:[0-9]+: error: " ../stage_dump.log | head -30
+          if [ $status -ne 0 ]; then ../.github/scripts/addon.sh summary ../stage_dump.log; exit $status; fi
+          # 落ちたら続きから (落ちた文は印の行にして飛ばす)。8 回まで
+          for attempt in 1 2 3 4 5 6 7 8; do
+            [ -f "$RUNNER_TEMP/stagedump/out/done_${{ matrix.variant }}.txt" ] && break
+            echo "attempt $attempt" >> ../stage_dump.log
+            TEST_RUNNER_HANIWORD_ZENZ_WEIGHT="$PWD/../zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf" \
+            TEST_RUNNER_HANIWORD_STAGEDUMP_INPUT="$RUNNER_TEMP/stagedump/input.jsonl" \
+            TEST_RUNNER_HANIWORD_STAGEDUMP_OUTPUT="$RUNNER_TEMP/stagedump/out" \
+            TEST_RUNNER_HANIWORD_STAGEDUMP_VARIANT="${{ matrix.variant }}" \
+            TEST_RUNNER_HANIWORD_STAGEDUMP_HM="${{ matrix.hm }}" \
+            xcodebuild test-without-building -scheme AzooKeyCore-Package -configuration Release ENABLE_TESTABILITY=YES \
+              -destination "platform=iOS Simulator,id=$UDID" \
+              -only-testing:HaniWordEnglishTests/HaniWordStageDumpTests \
+              CODE_SIGNING_ALLOWED=NO >> ../stage_dump.log 2>&1
+          done
+          # 記録には数だけ (文の中身は出さない)
+          grep -E "HANIWORD_STAGEDUMP_(START|SUMMARY|TIME|CRASHED)|^attempt " ../stage_dump.log | head -40
           ../.github/scripts/addon.sh summary ../stage_dump.log
-          exit $status
+          mkdir -p ../crash_reports
+          find ~/Library/Logs/DiagnosticReports -type f -mmin -150 \( -name "*xctest*" -o -name "*HaniWord*" -o -name "*.ips" \) -exec cp {} ../crash_reports/ \; 2>/dev/null
+          echo "crash reports: $(ls ../crash_reports | wc -l | tr -d ' ')"
+          [ -f "$RUNNER_TEMP/stagedump/out/done_${{ matrix.variant }}.txt" ]
 
       - name: Seal the outputs
         if: always()
@@ -850,6 +861,7 @@ jobs:
           for f in "$RUNNER_TEMP"/stagedump/out/*.jsonl; do [ -f "$f" ] && cp "$f" "stagedump_out/${{ matrix.set }}_$(basename "$f" .jsonl)_${{ matrix.hm || 'off' }}.jsonl"; done
           for f in "$RUNNER_TEMP"/stagedump/out/*.txt; do [ -f "$f" ] && cp "$f" "stagedump_out/${{ matrix.set }}_$(basename "$f" .txt)_${{ matrix.hm || 'off' }}.txt"; done
           mv stage_dump.log "stagedump_out/${{ matrix.set }}_${{ matrix.variant }}_${{ matrix.hm || 'off' }}.log" 2>/dev/null || true
+          if [ -n "$(ls crash_reports 2>/dev/null)" ]; then tar czf "stagedump_out/${{ matrix.set }}_${{ matrix.variant }}_${{ matrix.hm || 'off' }}_crash.tgz" crash_reports; fi
           .github/scripts/addon.sh seal stagedump_out/*
 
       - uses: actions/upload-artifact@v4
