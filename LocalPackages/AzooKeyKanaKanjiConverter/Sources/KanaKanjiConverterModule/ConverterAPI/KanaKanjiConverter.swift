@@ -588,7 +588,23 @@ public final class KanaKanjiConverter {
     /// - Warning:
     ///   `commitUpdateLearningData`を呼び出すまで永続化されません。
     public func updateLearningData(_ candidate: Candidate) {
-        self.dicdataStoreState.updateLearningData(candidate, with: self.currentSessionState.lastData)
+        self.updateLearningData(candidate, strength: .normal)
+    }
+
+    /// HaniWord (iPad、学習の効きすぎの根の直し): 確定の仕方ごとの強さで学習する (ふつう・弱め〈ライブ変換が自分で確定した頭の文節〉・強め〈選び直し〉)
+    public func updateLearningData(_ candidate: Candidate, strength: HaniWordLearningLift.Strength) {
+        self.dicdataStoreState.updateLearningData(candidate, with: self.currentSessionState.lastData, units: strength.units)
+        self.updateCurrentSessionState {
+            $0.lastData = candidate.data.last
+        }
+    }
+
+    /// HaniWord (iPad): Enter で 1 番目をそのまま確定したとき。新しくは覚えず、覚えている語 (学習の印のある語) の最後に使った日だけを新しくする
+    public func refreshLearningData(_ candidate: Candidate) {
+        let learned = candidate.data.filter { $0.metadata.contains(.isLearned) }
+        if !learned.isEmpty {
+            self.dicdataStoreState.touchLearningData(learned)
+        }
         self.updateCurrentSessionState {
             $0.lastData = candidate.data.last
         }

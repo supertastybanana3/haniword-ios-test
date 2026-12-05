@@ -710,6 +710,8 @@ public final class DicdataStore {
         }
         self.markNewLearnedWords(&pendingElements, state: state)
         self.markLearnedReadingCorrections(&pendingElements, state: state)
+        // HaniWord (iPad、学習の効きすぎの根の直し): 辞書に同じ読み・同じ字の語がある学習の語の点を、辞書の値＋持ち上げまでに抑える
+        Self.capLearnedValues(&pendingElements)
         // HaniWord (iPad): 変換に出さない語と読みの組 (head でないもの) は、値を大きく下げて変換の道から外す (格子には残すので、候補の一覧の後ろには出る)
         if !state.suppressedReadings.isEmpty {
             for i in pendingElements.indices where state.suppressedReadings[pendingElements[i].element.word + "\t" + pendingElements[i].element.ruby] == false {
@@ -724,6 +726,39 @@ public final class DicdataStore {
     }
 
     // MARK: azooKey-Windows (HaniWord) の学習の直し
+
+    /// HaniWord (iPad、2026-12-05 学習の効きすぎの根の直し、HaniWordLearningLift): 同じ探しで引いた要素のうち、学習の語で、同じ読み・同じ字の
+    /// 学習でない語 (本体の辞書・分野辞書・読みから作った形) があるものは、点を「その語の値 (いちばん高いもの) ＋ 持ち上げ」までに抑える。
+    /// 持ち上げは学習の回数 (azooKey の学習の点から戻す) で決まる。今の点のほうが低ければそのまま。同じ字の語が無い学習の要素 (つないだ要素・新しい語) はそのまま
+    static func capLearnedValues(_ elements: inout [(element: DicdataElement, endIndex: Lattice.LatticeIndex)]) {
+        guard HaniWordLearningLift.enabled, elements.contains(where: { $0.element.metadata.contains(.isLearned) }) else {
+            return
+        }
+        var twins: [String: PValue] = [:]
+        for (element, _) in elements where !element.metadata.contains(.isLearned) {
+            let key = element.ruby + "\t" + element.word
+            let value = element.value()
+            if let old = twins[key], old >= value {
+                continue
+            }
+            twins[key] = value
+        }
+        guard !twins.isEmpty else {
+            return
+        }
+        for i in elements.indices where elements[i].element.metadata.contains(.isLearned) {
+            let element = elements[i].element
+            guard let base = twins[element.ruby + "\t" + element.word] else {
+                continue
+            }
+            let learned = element.value()
+            let units = HaniWordLearningLift.units(fromLearnedValue: Float(learned), rubyCount: element.ruby.count)
+            let capped = base + PValue(HaniWordLearningLift.lift(units: units))
+            if capped < learned {
+                elements[i].element = element.adjustedData(capped - learned)
+            }
+        }
+    }
 
     /// azooKey-Windows (2026-11-20、学習の効きすぎ): 学習の要素を learnedElementGuard で選り分ける (置かれていなければそのまま)
     func filterLearned(_ data: [DicdataElement], state: DicdataStoreState) -> [DicdataElement] {
