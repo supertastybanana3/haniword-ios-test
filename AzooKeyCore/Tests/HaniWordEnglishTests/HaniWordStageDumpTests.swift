@@ -65,8 +65,9 @@ final class HaniWordStageDumpTests: XCTestCase {
     private var conversions = 0
     /// 同音語の全文 (HaniWordHomophoneList) の線。nil なら足さない (今の main と同じ)
     private var homophoneMargin: Float?
-    /// 案 Z (替える所を 自立語＋付属語 のまとまりに)。印は hmz
+    /// 案 Z (替える所を 自立語＋付属語 のまとまりに)。印は hm＋線の頭の字 (hmx・hmz・hmzp)
     private var homophoneSpans = false
+    private var homophoneTag = "hmx"
     /// 同音語の全文を足すのにかかった時間 (ミリ秒、一覧ごと)
     private var homophoneMilliseconds: [Double] = []
 
@@ -305,7 +306,7 @@ final class HaniWordStageDumpTests: XCTestCase {
             list = result.candidates
             // 印: Windows と同じ形にそろえた形 (2 語で覆う・かなだけの元の語は替えない・一覧の後ろから移す) は hmx、2 語は y、移した物は p を足す
             for (text, tag) in result.added {
-                tags[text] = (spans ? "hmz" : "hmx") + tag.dropFirst(2)
+                tags[text] = self.homophoneTag + tag.dropFirst(2)
             }
         }
         HaniWordEmojiCandidates.promote(&list, reading: reading)
@@ -425,9 +426,13 @@ final class HaniWordStageDumpTests: XCTestCase {
             throw XCTSkip("no input")
         }
         let variant = environment["HANIWORD_STAGEDUMP_VARIANT"] ?? "dict"
-        // 線: x2・x3・x5 (Windows と同じ形にそろえた形)、z2・z3・z5 (案 Z)。字を除いた数が線
-        self.homophoneMargin = environment["HANIWORD_STAGEDUMP_HM"].flatMap { Float($0.drop { $0 == "x" || $0 == "z" }) }
-        self.homophoneSpans = environment["HANIWORD_STAGEDUMP_HM"]?.hasPrefix("z") ?? false
+        // 線: x2・x3・x5 (Windows と同じ形にそろえた形)、z2・z3・z5 (案 Z)、zp3 (案 Z に品詞の大きな分けをそろえる決まりを足した形。この版からは x・z も品詞をそろえる)。
+        // 字を除いた数が線、字は印に
+        let label = environment["HANIWORD_STAGEDUMP_HM"] ?? ""
+        let letters = String(label.prefix { $0.isLetter })
+        self.homophoneMargin = Float(label.dropFirst(letters.count))
+        self.homophoneSpans = letters.hasPrefix("z")
+        self.homophoneTag = "hm" + (letters.isEmpty ? "x" : letters)
         let zenz: URL? = variant == "ai" ? Self.zenzWeight : nil
         if variant == "ai" && zenz == nil {
             XCTFail("no zenz weight")
