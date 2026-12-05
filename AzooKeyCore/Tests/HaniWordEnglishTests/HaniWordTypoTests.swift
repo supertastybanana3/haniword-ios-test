@@ -452,6 +452,16 @@ final class HaniWordTypoTests: XCTestCase {
         }
     }
 
+    /// 1 字足してよい所の印: 英字に決まった字は、そのまとまりが知っている英字の語のときだけ足さない。字でない要素には足さない
+    func testInsertableMaskKeepsKnownLatinWords() {
+        let elements: [(character: Character?, directLatin: Bool)] = Array("abcxyzde").enumerated().map { ($0.element, (3 ... 5).contains($0.offset)) }
+        var asked: [String] = []
+        XCTAssertEqual(HaniWordTypo.insertableMask(elements, known: { asked.append($0); return true }), [true, true, true, false, false, false, true, true])
+        XCTAssertEqual(asked, ["xyz"])
+        XCTAssertEqual(HaniWordTypo.insertableMask(elements, known: { _ in false }), Array(repeating: true, count: 8))
+        XCTAssertEqual(HaniWordTypo.insertableMask([(nil, false), ("a", false)], known: { _ in true }), [false, true])
+    }
+
     /// 打った 、 を隣の字のキー (m・k・l) の押し外しの元にする (頼んだときだけ)
     func testCommaKeyAlternatives() {
         let model = HaniWordSpatialModel.standard(landscape: false)
@@ -782,6 +792,305 @@ final class HaniWordTypoRateProbeTests: XCTestCase {
             let fixed = errors.filter { ($0.fix ?? -.infinity) >= line && ($0.fix ?? -.infinity) >= ($0.other ?? -.infinity) }.count
             let wrong = errors.filter { ($0.other ?? -.infinity) >= line && ($0.other ?? -.infinity) > ($0.fix ?? -.infinity) }.count
             print("HANIWORD_TYPO_RATE comma line=\(line) correct=\(Self.comma.count) comma_shown=\(shown) any_shown=\(any) errors=\(errors.count) fixed=\(fixed) wrong=\(wrong)")
+        }
+    }
+}
+
+/// 調べ: 英字に決まった所への 1 字足し (表に無い英字のまとまりなら足す) と、読めない所を置き換えで直した替え方の線を、別々に数える。
+/// 打ち落としの組 (自作の語から読みの字を 1 つ落とした列) と、正しく打った文 (日本語だけ・英単語まじり・表に無い英字の語まじり) で数える。記録は HANIWORD_TYPO_LATIN の行 (数だけ)
+final class HaniWordTypoLatinProbeTests: XCTestCase {
+    /// 重いので、数えるときだけ true にする
+    static let enabled = true
+    /// 打った列・正しく打った列
+    static let drops: [(String, String)] = [
+        ("kbunnwomigaita", "kibunnwomigaita"),
+        ("kibnnwomigaita", "kibunnwomigaita"),
+        ("jbunngatatannda", "jibunngatatannda"),
+        ("jibnngatatannda", "jibunngatatannda"),
+        ("tbunnnifuita", "tabunnnifuita"),
+        ("tabnnnifuita", "tabunnnifuita"),
+        ("kbunnwosusuida", "kubunnwosusuida"),
+        ("kubnnwosusuida", "kubunnwosusuida"),
+        ("hnbunnwomigaita", "hanbunnwomigaita"),
+        ("hanbnnwomigaita", "hanbunnwomigaita"),
+        ("ybunngatatannda", "yobunngatatannda"),
+        ("yobnngatatannda", "yobunngatatannda"),
+        ("hnbunnnifuita", "honbunnnifuita"),
+        ("honbnnnifuita", "honbunnnifuita"),
+        ("rnbunnwosusuida", "ronbunnwosusuida"),
+        ("ronbnnwosusuida", "ronbunnwosusuida"),
+        ("snbunnwomigaita", "sanbunnwomigaita"),
+        ("sanbnnwomigaita", "sanbunnwomigaita"),
+        ("shnbunngatatannda", "shinbunngatatannda"),
+        ("shinbnngatatannda", "shinbunngatatannda"),
+        ("kgaminifuita", "kagaminifuita"),
+        ("kagminifuita", "kagaminifuita"),
+        ("kagamnifuita", "kagaminifuita"),
+        ("hsamiwosusuida", "hasamiwosusuida"),
+        ("hasmiwosusuida", "hasamiwosusuida"),
+        ("hasamwosusuida", "hasamiwosusuida"),
+        ("mkurawomigaita", "makurawomigaita"),
+        ("makrawomigaita", "makurawomigaita"),
+        ("makurwomigaita", "makurawomigaita"),
+        ("hukigatatannda", "houkigatatannda"),
+        ("houkgatatannda", "houkigatatannda"),
+        ("froshikinifuita", "furoshikinifuita"),
+        ("furshikinifuita", "furoshikinifuita"),
+        ("furoshkinifuita", "furoshikinifuita"),
+        ("furoshiknifuita", "furoshikinifuita"),
+        ("tbukurowosusuida", "tebukurowosusuida"),
+        ("tebkurowosusuida", "tebukurowosusuida"),
+        ("tebukrowosusuida", "tebukurowosusuida"),
+        ("tebukurwosusuida", "tebukurowosusuida"),
+        ("sitouwomigaita", "suitouwomigaita"),
+        ("suituwomigaita", "suitouwomigaita"),
+        ("jurogatatannda", "jourogatatannda"),
+        ("jourgatatannda", "jourogatatannda"),
+        ("chritorinifuita", "chiritorinifuita"),
+        ("chirtorinifuita", "chiritorinifuita"),
+        ("chiritrinifuita", "chiritorinifuita"),
+        ("chiritornifuita", "chiritorinifuita"),
+        ("mnosashiwosusuida", "monosashiwosusuida"),
+        ("monosshiwosusuida", "monosashiwosusuida"),
+        ("monosashwosusuida", "monosashiwosusuida"),
+        ("ennptsuwomigaita", "ennpitsuwomigaita"),
+        ("ennpitswomigaita", "ennpitsuwomigaita"),
+        ("kshigomugatatannda", "keshigomugatatannda"),
+        ("keshgomugatatannda", "keshigomugatatannda"),
+        ("keshigmugatatannda", "keshigomugatatannda"),
+        ("keshigomgatatannda", "keshigomugatatannda"),
+        ("fdebakonifuita", "fudebakonifuita"),
+        ("fudbakonifuita", "fudebakonifuita"),
+        ("fudebkonifuita", "fudebakonifuita"),
+        ("fudebaknifuita", "fudebakonifuita"),
+        ("sifuwosusuida", "saifuwosusuida"),
+        ("saifwosusuida", "saifuwosusuida"),
+        ("mganewomigaita", "meganewomigaita"),
+        ("megnewomigaita", "meganewomigaita"),
+        ("bushigatatannda", "boushigatatannda"),
+        ("boushgatatannda", "boushigatatannda"),
+        ("ktsushitanifuita", "kutsushitanifuita"),
+        ("kutsshitanifuita", "kutsushitanifuita"),
+        ("kutsushtanifuita", "kutsushitanifuita"),
+        ("kutsushitnifuita", "kutsushitanifuita"),
+        ("ksawosusuida", "kasawosusuida"),
+        ("kaswosusuida", "kasawosusuida"),
+        ("nabwomigaita", "nabewomigaita"),
+        ("ykanngatatannda", "yakanngatatannda"),
+        ("yaknngatatannda", "yakanngatatannda"),
+        ("mnaitanifuita", "manaitanifuita"),
+        ("manaitnifuita", "manaitanifuita"),
+        ("huchouwosusuida", "houchouwosusuida"),
+        ("houchuwosusuida", "houchouwosusuida"),
+        ("shmojiwomigaita", "shamojiwomigaita"),
+        ("shamjiwomigaita", "shamojiwomigaita"),
+        ("shamojwomigaita", "shamojiwomigaita"),
+        ("otmagatatannda", "otamagatatannda"),
+        ("otamgatatannda", "otamagatatannda"),
+        ("zrunifuita", "zarunifuita"),
+        ("zarnifuita", "zarunifuita"),
+        ("fkinnwosusuida", "fukinnwosusuida"),
+        ("fuknnwosusuida", "fukinnwosusuida"),
+        ("twashiwomigaita", "tawashiwomigaita"),
+        ("tawshiwomigaita", "tawashiwomigaita"),
+        ("tawashwomigaita", "tawashiwomigaita"),
+        ("skkenngatatannda", "sekkenngatatannda"),
+        ("sekknngatatannda", "sekkenngatatannda"),
+        ("torunifuita", "taorunifuita"),
+        ("taornifuita", "taorunifuita"),
+        ("hburashiwosusuida", "haburashiwosusuida"),
+        ("habrashiwosusuida", "haburashiwosusuida"),
+        ("haburshiwosusuida", "haburashiwosusuida"),
+        ("haburashwosusuida", "haburashiwosusuida"),
+        ("ynomiwomigaita", "yunomiwomigaita"),
+        ("yunomwomigaita", "yunomiwomigaita"),
+        ("kyusugatatannda", "kyuusugatatannda"),
+        ("kyuusgatatannda", "kyuusugatatannda"),
+        ("dnnburinifuita", "donnburinifuita"),
+        ("donnbrinifuita", "donnburinifuita"),
+        ("donnburnifuita", "donnburinifuita"),
+        ("sribachiwosusuida", "suribachiwosusuida"),
+        ("surbachiwosusuida", "suribachiwosusuida"),
+        ("suribchiwosusuida", "suribachiwosusuida"),
+        ("suribachwosusuida", "suribachiwosusuida"),
+        ("sirowomigaita", "seirowomigaita"),
+        ("seirwomigaita", "seirowomigaita"),
+        ("fsumagatatannda", "fusumagatatannda"),
+        ("fusmagatatannda", "fusumagatatannda"),
+        ("fusumgatatannda", "fusumagatatannda"),
+        ("shujinifuita", "shoujinifuita"),
+        ("shoujnifuita", "shoujinifuita"),
+        ("nornnwosusuida", "norennwosusuida"),
+        ("sdarewomigaita", "sudarewomigaita"),
+        ("sudrewomigaita", "sudarewomigaita"),
+        ("sudarwomigaita", "sudarewomigaita"),
+        ("uchwagatatannda", "uchiwagatatannda"),
+        ("uchiwgatatannda", "uchiwagatatannda"),
+    ]
+    /// 正しく打った英字まじりの文 (前の 30 は英単語の表の語、後ろの 29 は表に無い英字の語)
+    static let latin: [String] = [
+        "pythonnimigaita",
+        "pythondemigaita",
+        "excelgatatannda",
+        "excelnitatannda",
+        "excelwofuita",
+        "slackdemigaita",
+        "slackgasusuida",
+        "slacknimigaita",
+        "zoomnitatannda",
+        "zoomwofuita",
+        "zoomgatatannda",
+        "githubgasusuida",
+        "githubnimigaita",
+        "githubdemigaita",
+        "chromewofuita",
+        "chromegatatannda",
+        "chromenitatannda",
+        "safarinimigaita",
+        "safaridemigaita",
+        "safarigasusuida",
+        "linuxgatatannda",
+        "linuxnitatannda",
+        "linuxwofuita",
+        "dockerdemigaita",
+        "dockergasusuida",
+        "dockernimigaita",
+        "figmanitatannda",
+        "figmawofuita",
+        "figmagatatannda",
+        "zorvexgasusuida",
+        "zorvexnimigaita",
+        "zorvexdemigaita",
+        "kwendrawofuita",
+        "kwendragatatannda",
+        "kwendranitatannda",
+        "frombelnimigaita",
+        "frombeldemigaita",
+        "frombelgasusuida",
+        "glimtekgatatannda",
+        "glimteknitatannda",
+        "glimtekwofuita",
+        "vorbixdemigaita",
+        "vorbixgasusuida",
+        "vorbixnimigaita",
+        "trelnoxnitatannda",
+        "trelnoxwofuita",
+        "trelnoxgatatannda",
+        "snarvikgasusuida",
+        "snarviknimigaita",
+        "snarvikdemigaita",
+        "bloxterwofuita",
+        "bloxtergatatannda",
+        "bloxternitatannda",
+        "drimpelnimigaita",
+        "drimpeldemigaita",
+        "drimpelgasusuida",
+        "quastorgatatannda",
+        "quastornitatannda",
+        "quastorwofuita",
+    ]
+
+    override func setUp() async throws {
+        HaniWordAutoEnglish.prepare()
+        let deadline = Date().addingTimeInterval(20)
+        while !HaniWordAutoEnglish.isReady && Date() < deadline {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        HaniWordAutoEnglish.forgetContext()
+    }
+
+    /// キーボードと同じ順に 1 字ずつ打つ (打った列と入力中の字)
+    private func type(_ keys: String) -> (typed: String, composing: ComposingText, englishActive: Bool) {
+        var english = HaniWordAutoEnglish()
+        var composing = ComposingText()
+        for c in keys {
+            let key = String(c)
+            if english.scriptInput(key, composingText: &composing, textBefore: composing.isEmpty ? "" : nil) {
+                continue
+            }
+            english.willInput(key, inputStyle: .roman2kana, composingText: composing, textBefore: composing.isEmpty ? "" : nil)
+            composing.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: .roman2kana)
+            english.didInput(composingText: &composing)
+        }
+        return (english.typed, composing, english.englishActive)
+    }
+
+    private func setup() -> (String) -> Candidate? {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_typo_latin", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let options = ConvertRequestOptions(
+            N_best: 10, requireJapanesePrediction: .autoMix, requireEnglishPrediction: .autoMix, keyboardLanguage: .ja_JP,
+            englishCandidateInRoman2KanaInput: true, fullWidthRomanCandidate: true, halfWidthKanaCandidate: true, learningType: .nothing,
+            maxMemoryCount: 0, memoryDirectoryURL: directory, sharedContainerURL: directory, textReplacer: .empty, specialCandidateProviders: [],
+            typoCorrectionMode: .disabled, metadata: .init(versionString: "HaniWord tests")
+        )
+        return { keys in
+            let composing = HaniWordTypo.composing(keys)
+            let results = converter.requestCandidates(composing, options: options).mainResults
+            return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+    }
+
+    /// キーボードと同じ形で「直」の候補を選ぶ (allowUnknown: 表に無い英字のまとまりにも 1 字足す、line: 読めない所を置き換えで直した替え方の線)
+    private func choice(_ keys: String, allowUnknown: Bool, line: Double, convert: (String) -> Candidate?) -> (text: String?, latin: Bool) {
+        let (typed, composing, englishActive) = self.type(keys)
+        let elements: [(character: Character?, directLatin: Bool)] = composing.input.map { element in
+            guard case let .character(c) = element.piece else {
+                return (nil, false)
+            }
+            return (c, element.inputStyle == .direct && c.isASCII && c.isLetter)
+        }
+        let latin = elements.contains { $0.directLatin }
+        let insertable: [Bool]? = composing.input.count == typed.count
+            ? HaniWordTypo.insertableMask(elements, known: allowUnknown ? HaniWordAutoEnglish.isKnownLatinWord : { _ in true })
+            : nil
+        let insertion = insertable != nil || !englishActive
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: [], model: model, insertion: insertion, insertable: insertable, punctuation: true)
+        var chosen = HaniWordTypo.choose(original: typed, alternatives: alternatives, readableLine: line, convert: convert)
+        if chosen == nil, insertion {
+            chosen = HaniWordTypo.choosePair(original: typed, insertable: insertable, convert: convert)
+        }
+        return (chosen?.candidate.text, latin)
+    }
+
+    func testLatinInsertionAndReadableLine() throws {
+        guard Self.enabled else {
+            throw XCTSkip("heavy probe")
+        }
+        let convert = self.setup()
+        let knownCount = ["python", "excel", "slack", "zoom", "github", "chrome", "safari", "linux", "docker", "figma"].filter(HaniWordAutoEnglish.isKnownLatinWord).count
+        let coinedCount = ["zorvex", "kwendra", "frombel", "glimtek", "vorbix", "trelnox", "snarvik", "bloxter", "drimpel", "quastor"].filter(HaniWordAutoEnglish.isKnownLatinWord).count
+        print("HANIWORD_TYPO_LATIN known_in_table=\(knownCount)/10 coined_in_table=\(coinedCount)/10")
+        let correctSentences = HaniWordTypoRateProbeTests.correct.map(HaniWordTypoRateProbeTests.keys)
+        for (allowUnknown, line) in [(false, 1.0), (true, 1.0), (false, 3.0), (false, 6.0), (true, 6.0)] {
+            var fixed = [0, 0], wrong = [0, 0], none = [0, 0], skipped = 0
+            for (keys, correctKeys) in Self.drops {
+                guard HaniWordTypo.leftoverLatinCount(keys) > 0 else {
+                    skipped += 1
+                    continue
+                }
+                let target = convert(correctKeys)?.text
+                let result = self.choice(keys, allowUnknown: allowUnknown, line: line, convert: convert)
+                let k = result.latin ? 1 : 0
+                if result.text == nil {
+                    none[k] += 1
+                } else if result.text == target {
+                    fixed[k] += 1
+                } else {
+                    wrong[k] += 1
+                }
+            }
+            var shownJapanese = 0
+            for keys in correctSentences where self.choice(keys, allowUnknown: allowUnknown, line: line, convert: convert).text != nil {
+                shownJapanese += 1
+            }
+            var shownKnown = 0, shownCoined = 0
+            for (n, keys) in Self.latin.enumerated() where self.choice(keys, allowUnknown: allowUnknown, line: line, convert: convert).text != nil {
+                if n < 30 { shownKnown += 1 } else { shownCoined += 1 }
+            }
+            print("HANIWORD_TYPO_LATIN unknown=\(allowUnknown) line=\(line) drops_latin fixed=\(fixed[1]) wrong=\(wrong[1]) none=\(none[1]) drops_other fixed=\(fixed[0]) wrong=\(wrong[0]) none=\(none[0]) readable_skipped=\(skipped) correct_ja=\(correctSentences.count) shown=\(shownJapanese) known_latin=30 shown=\(shownKnown) coined_latin=29 shown=\(shownCoined)")
         }
     }
 }

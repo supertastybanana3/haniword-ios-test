@@ -44,3 +44,6 @@ caadf104958e3578386af3f40d576d9f08b6dfdc  auto_english.rs (当てたあと)
 # 表を 1 つだけ Windows 版の後の commit の形に替えたもの
 0a6937fad0b8f24b71b92bb5fc0073963ede62e7  english_brands.txt に変換の AI のモデルの名前 zenz を足す (写した後の blob 45d91ccffaf90c55830edb6594f5603caff15639)。
     同じ commit の english_words_extra.tsv (かなの読みから英字の語への表) は、iPad 版にその表を引く道が無いので写していない
+
+# iPad 版で upstream/engine/auto_english.rs に足した関数 (patches/non_windows.patch の 2 つ目の切れ。Windows 版には無い)
+known_latin_word: 英字の語が表・覚えた語にあるか (打ち間違いの候補で、英字に決まった所に 1 字足すかを決める。ffi.rs の hw_english_known_word)

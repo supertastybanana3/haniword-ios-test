@@ -329,6 +329,32 @@ public enum HaniWordTypo {
         Self.composing(typed).convertTarget
     }
 
+    /// 1 字足してよい所の印 (入力中の字の要素ごと。character は要素の字 (字でなければ nil)、directLatin は英字の打ち分けで英字に決まった字か)。
+    /// 英字に決まった字は、そのまとまり (続く英字) が知っている英字の語 (known) のときだけ足さない。表に無い英字のまとまり (読めない並びがあって
+    /// 英字に決まった所) には、1 字足して全部読める替え方を作る
+    public static func insertableMask(_ elements: [(character: Character?, directLatin: Bool)], known: (String) -> Bool) -> [Bool] {
+        var mask = elements.map { $0.character != nil }
+        var index = 0
+        while index < elements.count {
+            guard elements[index].directLatin else {
+                index += 1
+                continue
+            }
+            var end = index
+            while end < elements.count && elements[end].directLatin {
+                end += 1
+            }
+            let word = String(elements[index ..< end].compactMap(\.character))
+            if known(word) {
+                for i in index ..< end {
+                    mask[i] = false
+                }
+            }
+            index = end
+        }
+        return mask
+    }
+
     /// 打った列で ASCII になっている、日本語の面のキーの字 (HaniWordAutoEnglish.typedKeys の逆)
     static let japaneseKeyForms: [Character: String] = [",": "、", ".": "。", "-": "ー"]
 
@@ -534,7 +560,8 @@ public enum HaniWordTypo {
     /// alternatives を convert (打った列を辞書だけで変換した 1 番目の候補) で比べ、元の列 original より十分よい 1 つ。無ければ nil。
     /// 点は (替えた列の候補の点 − 元の列の候補の点) + 空間の点。元の列に読めない並びがあり、替えた列で減るときは閾値を下げる。
     /// deadline を過ぎたら、残りの替えた列は変換しない (辞書のまだ読んでいない所を初めて引くと 1 回で 1 秒を越えることがある)
-    public static func choose(original: String, alternatives: [HaniWordTypoAlternative], deadline: Date? = nil, convert: (String) -> Candidate?) -> HaniWordTypoChoice? {
+    public static func choose(original: String, alternatives: [HaniWordTypoAlternative], deadline: Date? = nil, readableLine: Double = HaniWordTypo.readableThreshold,
+                              convert: (String) -> Candidate?) -> HaniWordTypoChoice? {
         guard !alternatives.isEmpty, let base = convert(original) else {
             return nil
         }
@@ -570,7 +597,8 @@ public enum HaniWordTypo {
                 }
                 continue
             }
-            let needed = alternative.readableGain > 0 ? Self.readableThreshold : Self.threshold
+            // 読めない所を置き換え・入れ替えで直した替え方の線は readableLine (1 字足す型は下で readableThreshold のまま)
+            let needed = alternative.readableGain > 0 ? readableLine : Self.threshold
             guard gain >= needed else {
                 continue
             }

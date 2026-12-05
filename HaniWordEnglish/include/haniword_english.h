@@ -30,6 +30,8 @@ void hw_english_did_commit(const char *typed, const char *committed, bool explic
 bool hw_english_only_at_boundary(const char *reading, const char *typed);
 // 打った列をローマ字として読んだかな (英字になった所のかな・カタカナの候補)。読めなければ NULL。hw_english_free で放す
 char *hw_english_kana_form(const char *typed);
+// 英字の語が、英単語の表・社名と製品名の表・文脈の表・覚えた英字の語のどれかにあるか
+bool hw_english_known_word(const char *word);
 // iPad の日本語の面・数字と記号の面のキーで打った字の形 (! → ！、( → ( など。設定 fullwidth_symbols に従う)。返り値は hw_english_free で放す
 char *hw_english_key_symbol_form(const char *text);
 // 候補を選んでいるときに数字を打ったら、確定せずに入力に戻して読みの最後の 。、 を小数点・桁区切りに直すか (char_before は入力を始めたときのキャレットの直前の字、無ければ 0)

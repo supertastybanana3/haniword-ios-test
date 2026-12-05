@@ -527,6 +527,16 @@ fn latin_commit_text(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| (c.is_ascii() && !c.is_ascii_control()) || latin_letter(c)) && text.chars().any(latin_letter)
 }
 
+/// 英字の語が、英単語の表・社名と製品名の表・文脈の表・覚えた英字の語のどれかにあるか (打ち間違いの候補で、英字に決まった所に 1 字足すかを決める)
+///
+/// # Safety
+/// word は NUL で終わる UTF-8 の文字列
+#[no_mangle]
+pub unsafe extern "C" fn hw_english_known_word(word: *const c_char) -> bool {
+    let Some(word) = text_arg(word) else { return false };
+    guarded(false, || auto_english::known_latin_word(word))
+}
+
 /// iPad の日本語の面・数字と記号の面のキーで打った字の形 (! → ！、( → ( など。設定 fullwidth_symbols に従う)。返り値は hw_english_free で放す
 ///
 /// # Safety

@@ -50,6 +50,11 @@ public struct HaniWordAutoEnglish: Sendable {
 
     /// iPad の日本語の面・数字と記号の面のキーで打った字の形。設定で選べる記号だけを、Windows 版でかなの入力中に打ったときと同じ形にする
     /// (! ? ~ は全角、( ) @ # などは半角。、。ー「」〜・英数字はそのまま)
+    /// 英字の語が、英単語の表・社名と製品名の表・文脈の表・覚えた英字の語のどれかにあるか (表を読み終える前は false)
+    public static func isKnownLatinWord(_ word: String) -> Bool {
+        word.withCString { hw_english_known_word($0) }
+    }
+
     public static func keySymbolForm(_ text: String) -> String {
         let fullwidthSymbols: ClosedRange<Character> = "\u{FF01}"..."\u{FF5E}"
         let otherSymbols: Set<Character> = ["“", "”", "‘", "’", "￥"]

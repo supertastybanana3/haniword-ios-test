@@ -492,6 +492,12 @@ pub fn reads_as_romaji(word: &str) -> bool {
     tokens.iter().all(|t| t.kind == TokenKind::Romaji) && !flags.iter().any(|f| *f)
 }
 
+/// iPad 版: 英字の語が、英単語の表・社名と製品名の表・文脈の表・覚えた英字の語のどれかにあるか (打ち間違いの候補で、英字に決まった所に 1 字足すかを決める)
+pub fn known_latin_word(word: &str) -> bool {
+    let w = word.to_ascii_lowercase();
+    is_word(&w) || words().brands.contains(&w) || words().context.contains(&w)
+}
+
 /// 英数モードで打ち終えた語を受け取り、覚える対象 (かなで打つと崩れる語) ならメモリに覚えて true
 pub fn note_latin_word(word: &str) -> bool {
     if word.len() < 3 || word.len() > 30 || !word.chars().all(|c| c.is_ascii_alphabetic()) {
