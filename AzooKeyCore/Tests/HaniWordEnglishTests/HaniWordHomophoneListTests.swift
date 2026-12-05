@@ -94,14 +94,54 @@ final class HaniWordHomophoneListTests: XCTestCase {
             "カエス": [e("帰す", "カエス", 600, value: -9.5), e("還す", "カエス", 600, value: -10)],
         ]
         let result = HaniWordHomophoneList.inserting([first, kana, head], reading: "ほんをかえす", margin: 3.0,
-                                                     alternatives: { table[$0.ruby] ?? [] }, pathValue: Self.sum)
+                                                     alternatives: { (table[$0.ruby] ?? []).map { [$0] } }, pathValue: Self.sum)
         XCTAssertEqual(result.candidates.map(\.text), ["本を返す", "本を帰す", "本を還す", "ほんをかえす", "本"])
-        XCTAssertEqual(result.added, ["本を帰す", "本を還す"])
+        XCTAssertEqual(result.added, ["本を帰す": "hm", "本を還す": "hm"])
         // 足した候補は 1 番と同じ打った長さ・語の並びは替えた形
         XCTAssertEqual(result.candidates[1].data.map(\.word), ["本", "を", "帰す"])
         // 1 番が読み全体でないとき (頭の文節・予測が 1 番) は何もしない
-        let notFull = HaniWordHomophoneList.inserting([head, first], reading: "ほんをかえす", margin: 3.0, alternatives: { table[$0.ruby] ?? [] }, pathValue: Self.sum)
+        let notFull = HaniWordHomophoneList.inserting([head, first], reading: "ほんをかえす", margin: 3.0, alternatives: { (table[$0.ruby] ?? []).map { [$0] } }, pathValue: Self.sum)
         XCTAssertEqual(notFull.candidates.map(\.text), ["本", "本を返す"])
         XCTAssertTrue(notFull.added.isEmpty)
+    }
+
+    func testPullsUpAListedVariant() {
+        // 数えない全文は 1 番だけ。替えた全文が一覧のもっと後ろにあれば、その候補を 2 番へ移す (Windows 版の、同音語の段が AI の 1 番のすぐ後ろにある順と同じ並び)
+        let data = [e("本", "ホン", 1285, value: -6), e("を", "ヲ", 300, value: -1), e("返す", "カエス", 600, value: -9)]
+        let candidate = { (text: String, ruby: String) in
+            Candidate(text: text, value: -20, composingCount: .inputCount(10), lastMid: MIDData.一般.mid,
+                      data: [DicdataElement(word: text, ruby: ruby, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -20)])
+        }
+        let first = Candidate(text: "本を返す", value: -16, composingCount: .inputCount(10), lastMid: MIDData.一般.mid, data: data)
+        let listed = Candidate(text: "本を帰す", value: -17, composingCount: .inputCount(10), lastMid: MIDData.一般.mid,
+                               data: [data[0], data[1], e("帰す", "カエス", 600, value: -9.5)])
+        let list = [first, candidate("ほんをかえす", "ホンヲカエス"), candidate("ホンヲカエス", "ホンヲカエス"), candidate("本", "ホン"), listed]
+        let table: [String: [DicdataElement]] = ["カエス": [e("帰す", "カエス", 600, value: -9.5)]]
+        let alternatives = { (element: DicdataElement) in (table[element.ruby] ?? []).map { [$0] } }
+        let pulled = HaniWordHomophoneList.inserting(list, reading: "ほんをかえす", margin: 3.0, alternatives: alternatives, pathValue: Self.sum)
+        XCTAssertEqual(pulled.candidates.map(\.text), ["本を返す", "本を帰す", "ほんをかえす", "ホンヲカエス", "本"])
+        XCTAssertEqual(pulled.added, ["本を帰す": "hmp"])
+        // 同じ全文は 1 つだけ (後ろの方を移す)
+        XCTAssertEqual(pulled.candidates.filter { $0.text == "本を帰す" }.count, 1)
+    }
+
+    func testTwoWordCoversAndKanaOnlyOriginals() {
+        // 元の語が 語幹＋し の 1 語 (読み カンシンシ) でも、2 語 (語幹＋かなだけの語) で覆う同音語に替える。
+        // 漢字 2 つの分け方・かなだけの元の語 (名詞とされた した) は替えない (自作の語の並び)
+        let best = [e("感心し", "カンシンシ", 1283, value: -10), e("た", "タ", 435, value: -1)]
+        let covers: [String: [[DicdataElement]]] = [
+            "カンシンシ": [[e("感心", "カンシン", 1283, value: -8), e("し", "シ", 610, value: -2)],
+                         [e("関心", "カンシン", 1283, value: -8.5), e("し", "シ", 610, value: -2)],
+                         [e("寒", "カン", 1285, value: -8), e("心し", "シンシ", 1285, value: -2)]],
+        ]
+        let found = HaniWordHomophoneList.spotVariants(best, alternatives: { covers[$0.ruby] ?? [] }, pathValue: Self.sum, margin: 3.0)
+        XCTAssertEqual(found.map { $0.data.map(\.word).joined() }, ["関心した"])
+        XCTAssertEqual(found.first?.replacement.count, 2)
+        let first = Candidate(text: "感心した", value: -11, composingCount: .inputCount(8), lastMid: MIDData.一般.mid, data: best)
+        let result = HaniWordHomophoneList.inserting([first], reading: "かんしんした", margin: 3.0, alternatives: { covers[$0.ruby] ?? [] }, pathValue: Self.sum)
+        XCTAssertEqual(result.added, ["関心した": "hmy"])
+        let kana = [e("箱", "ハコ", 1285, value: -6), e("の", "ノ", 300, value: -1), e("した", "シタ", 1285, value: -5)]
+        let nouns: [String: [[DicdataElement]]] = ["シタ": [[e("下", "シタ", 1285, value: -5.5)], [e("舌", "シタ", 1285, value: -6)]]]
+        XCTAssertTrue(HaniWordHomophoneList.spotVariants(kana, alternatives: { nouns[$0.ruby] ?? [] }, pathValue: Self.sum, margin: 3.0).isEmpty)
     }
 }
