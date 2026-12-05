@@ -13,10 +13,11 @@ import Foundation
 public enum HaniWordLearningLift {
     /// 抑えるか (試験で前後を比べるため。既定は真)
     nonisolated(unsafe) public static var enabled = true
-    /// ふつうの確定 1 回目の持ち上げ
-    nonisolated(unsafe) public static var firstLift: Float = 1.0
-    /// 持ち上げの上限
-    nonisolated(unsafe) public static var maxLift: Float = 2.0
+    /// ふつうの確定 1 回目の持ち上げ (2026-12-05 の比べの組 (Windows 版の t69 の 261 項目＋自作の 6 項目、辞書だけ) で、先に決めた決まり
+    /// 〈同じ並びで 1 番目が今の式の 95% 以上・一覧の 2 番目までが今の式以上、を満たす組のうち悪が最少〉で選んだ値)
+    nonisolated(unsafe) public static var firstLift: Float = 4.0
+    /// 持ち上げの上限 (同じ決まりで選んだ値)
+    nonisolated(unsafe) public static var maxLift: Float = 4.0
     /// 上限に届く回数 (ふつうの確定の回数で数える)
     nonisolated(unsafe) public static var selectionsToMax: Float = 4
 
