@@ -21,6 +21,8 @@ final class HaniWordListDumpTests: XCTestCase {
 
     private var directory = FileManager.default.temporaryDirectory
     private var okuriganaMemo: [String: DicdataElement?] = [:]
+    /// 同音語の全文の線 (nil なら足さない)。AI ありの一覧だけにかける (キーボードと同じ)
+    private var homophoneMargin: Float?
 
     private static var zenzWeight: URL? {
         ProcessInfo.processInfo.environment["HANIWORD_ZENZ_WEIGHT"].map { URL(fileURLWithPath: $0) }
@@ -97,6 +99,22 @@ final class HaniWordListDumpTests: XCTestCase {
         note("2_english", list)
         list = HaniWordCandidates.placingPredictionsAfterHeads(list, reading: reading)
         note("3_predictions", list)
+        if let margin = self.homophoneMargin, self.lastZenzOn {
+            var lookupOptions = self.options(zenz: nil, left: "")
+            lookupOptions.N_best = 20
+            var memo: [String: [DicdataElement]] = [:]
+            list = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, alternatives: { element in
+                if let hit = memo[element.ruby] {
+                    return hit
+                }
+                var composing = ComposingText()
+                composing.insertAtCursorPosition(Self.hiragana(element.ruby), inputStyle: .direct)
+                let found = converter.dictionaryWordCandidates(composing, options: lookupOptions)
+                memo[element.ruby] = found
+                return found
+            }, pathValue: { converter.pathValue($0) }).candidates
+            note("3b_homophones", list)
+        }
         HaniWordEmojiCandidates.promote(&list, reading: reading)
         list = HaniWordOkurigana.reordering(list, reading: HaniWordCandidates.katakana(reading)) { ruby, word, lcid, rcid in
             self.okuriganaLookup(converter, ruby: ruby, word: word, lcid: lcid, rcid: rcid)
@@ -137,7 +155,10 @@ final class HaniWordListDumpTests: XCTestCase {
         return [candidate.text, Self.hiragana(ruby), kind, String(format: "%.2f", Double(candidate.value)), parts]
     }
 
+    private var lastZenzOn = false
+
     private func snapshot(_ converter: KanaKanjiConverter, english: HaniWordAutoEnglish, input: ComposingText, zenz: URL?, left: String) -> [String: Any] {
+        self.lastZenzOn = zenz != nil
         let result = converter.requestCandidates(input, options: self.options(zenz: zenz, left: left))
         let reading = input.convertTarget
         let (shown, stages) = self.arranged(result.mainResults, converter: converter, english: english, input: input)
@@ -184,6 +205,9 @@ final class HaniWordListDumpTests: XCTestCase {
         }
         print("HANIWORD_LISTDUMP_START inputs=\(inputs.count) ai=\(Self.zenzWeight != nil)")
         var lines: [String] = []
+        let margins: [Float?] = [nil] + (ProcessInfo.processInfo.environment["HANIWORD_LISTDUMP_HM"] ?? "").split(separator: ",").compactMap { Float($0) }
+        for margin in margins {
+        self.homophoneMargin = margin
         for (variant, zenz) in variants {
             let converter = KanaKanjiConverter.withDefaultDictionary()
             converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
@@ -200,7 +224,7 @@ final class HaniWordListDumpTests: XCTestCase {
                 HaniWordAutoEnglish.forgetContext()
                 converter.stopComposition()
                 let (english, composing) = self.type(input.keys)
-                var row: [String: Any] = ["id": input.id, "variant": variant, "keys": input.keys, "english": english.englishActive]
+                var row: [String: Any] = ["id": input.id, "variant": variant, "keys": input.keys, "english": english.englishActive, "hm": margin.map { String($0) } ?? "off"]
                 row["top"] = self.snapshot(converter, english: english, input: composing, zenz: zenz, left: "")
                 // 頭の文節を確定して先へ進む流れ: 正しい文の頭に合う頭の候補 (読みの長い順) を選び、残りを左の文脈つきで変換し直す (2 段まで)
                 if let gold = input.gold {
@@ -233,6 +257,7 @@ final class HaniWordListDumpTests: XCTestCase {
                 let data = try JSONSerialization.data(withJSONObject: row, options: [.sortedKeys])
                 lines.append(String(decoding: data, as: UTF8.self))
             }
+        }
         }
         try (lines.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("listdump.jsonl"), atomically: true, encoding: .utf8)
         print("HANIWORD_LISTDUMP_SUMMARY rows=\(lines.count)")
