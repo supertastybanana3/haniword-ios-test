@@ -6,6 +6,11 @@
 //  絵文字 (一覧の 3 番目に上げる決まり。HaniWordEmojiCandidates) とは別。本体の辞書の顔文字は かおもじ・えがお・あせ などの読みにある
 //
 
+/// 調べだけ (作業の枝): 英字の 1 字の要素を 名詞・一般 (1285)・値 -10 にする (Windows 版と同じ形)。既定は今までどおり (固有名詞・-14)
+public enum HaniWordProbeFlags {
+    nonisolated(unsafe) public static var latinCharAsNoun = false
+}
+
 public enum HaniWordKaomoji {
     /// 顔文字の決まりを使うか (試験で前の形と比べるときに切る)
     nonisolated(unsafe) public static var isEnabled = true

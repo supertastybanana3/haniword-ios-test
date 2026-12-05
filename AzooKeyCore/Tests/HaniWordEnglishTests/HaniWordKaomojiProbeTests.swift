@@ -347,6 +347,10 @@ final class HaniWordKaomojiProbeTests: XCTestCase {
                     let leftConverter = newConverter()
                     record("kana_left", "space", kana, leftConverter.requestCandidates(kana, options: self.options(zenz: zenz, left: input.eng)))
                 }
+                // kana_leftpos: かなだけで、辞書の変換の頭を 名詞・一般 の右からつなぐ (確定済みの英字の後ろに打ち始めたとき。updateLeftContext)
+                let posConverter = newConverter()
+                posConverter.updateLeftContext(rcid: CIDData.一般名詞.cid)
+                record("kana_leftpos", "space", kana, posConverter.requestCandidates(kana, options: self.options(zenz: zenz, left: input.eng)))
             }
         }
         try (lines.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("ek_probe.jsonl"), atomically: true, encoding: .utf8)
@@ -401,7 +405,9 @@ final class HaniWordKaomojiProbeTests: XCTestCase {
             let element = DicdataElement(word: hira, ruby: last.ruby, lcid: last.lcid, rcid: last.rcid, mid: last.mid, value: last.value())
             return Candidate(text: candidate.data.dropLast().map(\.word).joined() + hira, value: candidate.value, composingCount: candidate.composingCount, lastMid: candidate.lastMid, data: Array(candidate.data.dropLast()) + [element])
         }
-        for scenario in ["pause_each", "no_pause"] {
+        for (scenario, latinNoun) in [("pause_each", false), ("no_pause", false), ("pause_each_c", true), ("no_pause_c", true)] {
+            HaniWordProbeFlags.latinCharAsNoun = latinNoun
+            defer { HaniWordProbeFlags.latinCharAsNoun = false }
             for input in inputs {
                 let converter = KanaKanjiConverter.withDefaultDictionary()
                 converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
@@ -451,7 +457,10 @@ final class HaniWordKaomojiProbeTests: XCTestCase {
                             } else {
                                 var restInput = composing
                                 restInput.prefixComplete(composingCount: .surfaceCount(front.reading.count))
+                                // キーボードと同じく、後ろだけの変換は前のほうの最後の語の右からつなぐ
+                                converter.updateLeftContext(rcid: front.data.last?.rcid)
                                 let restResults = converter.requestCandidates(restInput, options: plain).mainResults
+                                converter.updateLeftContext(rcid: nil)
                                 if let restBest = HaniWordCandidates.firstExactReading(restResults, reading: restInput.convertTarget) {
                                     kept = (HaniWordLiveStaging.composite(front: front, rest: restBest.data, inputCount: composing.input.count), "kept_rest")
                                 }
@@ -475,7 +484,7 @@ final class HaniWordKaomojiProbeTests: XCTestCase {
                         emit(n, "draft", nil, composing.convertTarget)
                     }
                     // 手が止まって清書 (6 字までの短い入力・打ちかけの子音があるときはしない)
-                    if scenario == "pause_each", tail.isEmpty, !HaniWordLiveStaging.isShort(composing.convertTarget) {
+                    if scenario.hasPrefix("pause_each"), tail.isEmpty, !HaniWordLiveStaging.isShort(composing.convertTarget) {
                         let refine = converter.requestCandidates(composing, options: ai)
                         let (rlist, _) = self.arranged(refine.mainResults, clause: refine.firstClauseResults, english: english, input: composing, rule: true)
                         if let first = HaniWordCandidates.firstExactReading(rlist, reading: composing.convertTarget) {

@@ -1021,8 +1021,12 @@ public final class DicdataStore {
             let hiragana = convertTarget.toHiragana()
             if katakana == hiragana {
                 // カタカナとひらがなが同じ場合（記号など）
-                let element = DicdataElement(ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -14)
-                result.append(element)
+                if HaniWordProbeFlags.latinCharAsNoun, let c = convertTarget.first, c.isASCII, c.isLetter {
+                    result.append(DicdataElement(ruby: katakana, cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: -10))
+                } else {
+                    let element = DicdataElement(ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -14)
+                    result.append(element)
+                }
             } else {
                 // カタカナとひらがなが異なる場合は両方追加
                 let hiraganaElement = DicdataElement(word: hiragana, ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -13)
