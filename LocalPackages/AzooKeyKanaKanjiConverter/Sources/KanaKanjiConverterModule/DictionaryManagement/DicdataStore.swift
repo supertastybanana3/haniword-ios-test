@@ -900,13 +900,27 @@ public final class DicdataStore {
             userDictIndices.append(contentsOf: self.perfectMatchingSearch(query: "user", charIDs: charIDs, state: state))
         }
         result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: "user", indices: Set(consume userDictIndices), state: state))
-        // HaniWord (iPad): 分野辞書の予測 (Windows 版と同じく、予測に使える品詞の語だけ)
+        // HaniWord (iPad): 分野辞書の予測 (Windows 版と同じく、予測に使える品詞の語だけ)。
+        // 予測を絞る分野 (updateDomainPredictionRestriction) は、出さないか、打った読みが語の読みの決まった割合以上の語だけ
         for domain in state.domainIdentifiers {
+            let restricted = state.predictionRestrictedDomains.contains(domain)
+            if restricted && state.predictionMinimumRatio == nil {
+                continue
+            }
             var domainIndices = self.startingFromPrefixSearch(query: domain, charIDs: charIDs, maxCount: maxCount, state: state)
             if includeExactMatch, domainIndices.count < maxCount {
                 domainIndices.append(contentsOf: self.perfectMatchingSearch(query: domain, charIDs: charIDs, state: state))
             }
-            result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: domain, indices: Set(consume domainIndices), state: state).filter { Self.predictionUsable[$0.rcid] })
+            let ratio = restricted ? state.predictionMinimumRatio : nil
+            result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: domain, indices: Set(consume domainIndices), state: state).filter { element in
+                guard Self.predictionUsable[element.rcid] else {
+                    return false
+                }
+                guard let ratio else {
+                    return true
+                }
+                return Double(count) >= ratio * Double(element.ruby.count)
+            })
         }
         if state.learningMemoryManager.enabled {
             var memoryDictIndices = self.startingFromPrefixSearch(query: "memory", charIDs: charIDs, maxCount: maxCount, state: state)

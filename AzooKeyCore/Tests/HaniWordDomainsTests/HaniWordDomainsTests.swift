@@ -429,6 +429,89 @@ final class HaniWordDomainsTests: XCTestCase {
         }
     }
 
+    /// 調べ: 分野辞書の語が予測 (読みの続きを補う候補) にどれだけ出るかと、予測を絞る形 (A: 分野の語は予測に出さない、B: 打った読みが語の読みの 7 割以上のときだけ)
+    /// で何が替わるか。読みは、清音のかな 2 字の組の全部と、その 2 字で分野の語が予測に出た読みの頭 3 字。分野の語の読みの 5 割・7 割を打ったときに、その語が出るかも見る。
+    /// 分野の語かどうかは、A で消える予測かで見る。記録は HANIWORD_DOMAIN_PREDICTION の行 (数だけ)
+    func testDomainWordsInPredictions() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordDomainsPrediction")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        converter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides)
+        self.apply(converter, directory: dir)
+        var options = self.options(memory: memory)
+        options.requireJapanesePrediction = .autoMix
+        options.requireEnglishPrediction = .autoMix
+        let field = Set(HaniWordDomainDictionaries.publishedNames.map { "domain_" + $0 })
+        let modes: [(name: String, domains: Set<String>, ratio: Double?)] = [("now", [], nil), ("A", field, nil), ("B", field, 0.7)]
+        func hiragana(_ text: String) -> String {
+            String(String.UnicodeScalarView(text.unicodeScalars.map { (0x30A1 ... 0x30F6).contains($0.value) ? Unicode.Scalar($0.value - 0x60)! : $0 }))
+        }
+        func results(_ reading: String, _ mode: Int) -> [Candidate] {
+            converter.updateDomainPredictionRestriction(domains: modes[mode].domains, minimumRatio: modes[mode].ratio)
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(reading, inputStyle: .direct)
+            let result = converter.requestCandidates(composing, options: options).mainResults
+            converter.stopComposition()
+            return result
+        }
+        func key(_ c: Candidate) -> String {
+            c.text + "\t" + hiragana(c.data.map(\.ruby).joined())
+        }
+        func isPrediction(_ c: Candidate, _ reading: String) -> Bool {
+            c.data.map(\.ruby).joined().count > reading.count
+        }
+        struct Tally {
+            var readings = 0, withDomainTop5 = 0, domainTop10 = 0, ordinaryTop10 = 0
+        }
+        func tally(_ readings: [String], collect: ((String, [Candidate]) -> Void)? = nil) -> [Tally] {
+            var tallies = Array(repeating: Tally(), count: modes.count)
+            for reading in readings {
+                let lists = (0 ..< modes.count).map { results(reading, $0) }
+                let domainKeys = Set(lists[0].filter { isPrediction($0, reading) }.map(key)).subtracting(Set(lists[1].map(key)))
+                collect?(reading, lists[0].filter { domainKeys.contains(key($0)) })
+                for (m, list) in lists.enumerated() {
+                    tallies[m].readings += 1
+                    if list.prefix(5).contains(where: { domainKeys.contains(key($0)) }) {
+                        tallies[m].withDomainTop5 += 1
+                    }
+                    tallies[m].domainTop10 += list.prefix(10).filter { domainKeys.contains(key($0)) }.count
+                    tallies[m].ordinaryTop10 += list.prefix(10).filter { isPrediction($0, reading) && !domainKeys.contains(key($0)) }.count
+                }
+            }
+            return tallies
+        }
+        let kana = Array("あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをん")
+        let two = kana.flatMap { a in kana.map { b in String([a, b]) } }
+        var domainWords: [String: String] = [:]
+        let tallies2 = tally(two) { _, found in
+            for c in found.prefix(10) {
+                domainWords[key(c)] = hiragana(c.data.map(\.ruby).joined())
+            }
+        }
+        let three = Array(Set(domainWords.values.filter { $0.count >= 3 }.map { String($0.prefix(3)) })).sorted().prefix(400)
+        let tallies3 = tally(Array(three))
+        for (label, tallies) in [("two", tallies2), ("three", tallies3)] {
+            for (m, t) in tallies.enumerated() {
+                print("HANIWORD_DOMAIN_PREDICTION \(label) mode=\(modes[m].name) readings=\(t.readings) withDomainTop5=\(t.withDomainTop5) domainTop10=\(t.domainTop10) ordinaryTop10=\(t.ordinaryTop10)")
+            }
+        }
+        // 分野の語の読みの 5 割・7 割を打ったとき、その語が 10 番までに出るか
+        let words = domainWords.keys.sorted().filter { domainWords[$0]!.count >= 5 }.prefix(300)
+        for share in [0.5, 0.7] {
+            var shown = Array(repeating: 0, count: modes.count)
+            for word in words {
+                let reading = domainWords[word]!
+                let typed = String(reading.prefix(Int((Double(reading.count) * share).rounded(.up))))
+                for m in 0 ..< modes.count where results(typed, m).prefix(10).contains(where: { key($0) == word }) {
+                    shown[m] += 1
+                }
+            }
+            print("HANIWORD_DOMAIN_PREDICTION complete share=\(share) words=\(words.count) now=\(shown[0]) A=\(shown[1]) B=\(shown[2])")
+        }
+        converter.updateDomainPredictionRestriction(domains: [], minimumRatio: nil)
+    }
+
     /// 設定を替えると読み直す: オフにした分野の持ち物は捨て、オンに戻したときにファイルから読む
     /// (分野辞書の写しで、オフの間にファイルを消してからオンにすると出ない。書き戻してオフ・オンすると出る)
     func testChangingTheSettingReadsTheDictionariesAgain() throws {

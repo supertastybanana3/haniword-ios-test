@@ -457,6 +457,15 @@ public final class KanaKanjiConverter {
         self.dropLatticesKeepingLearningContext()
     }
 
+    /// HaniWord (iPad): 予測 (読みの続きを補う候補) を絞る分野辞書を置く。minimumRatio が nil ならその分野の語を予測に出さない、
+    /// 数なら打った読みが語の読みのその割合以上のときだけ出す。読みがちょうど合う変換には、どちらでも今までどおり出る。替わったときだけ、作りかけの格子を捨てる
+    public func updateDomainPredictionRestriction(domains: Set<String>, minimumRatio: Double?) {
+        guard self.dicdataStoreState.updateDomainPredictionRestriction(domains: domains, minimumRatio: minimumRatio) else {
+            return
+        }
+        self.dropLatticesKeepingLearningContext()
+    }
+
     /// HaniWord (iPad): 変換に出さない「語と読みの組」を置く (Windows 版の reading_suppress.tsv)。
     /// - Parameter table: "表記<TAB>読み (カタカナ)" → 先頭か助詞の直後のときだけ避けるか (Windows 版の 3 列目の head)。
     /// 当て方は Windows 版と同じ: 変換には出さず (head でない組は格子の道から外し、候補に入っていれば後ろへ)、候補の一覧からは消さずに最後へ回す。

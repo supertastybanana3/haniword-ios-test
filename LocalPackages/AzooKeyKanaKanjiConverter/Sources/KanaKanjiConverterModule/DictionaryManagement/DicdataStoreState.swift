@@ -51,6 +51,22 @@ package final class DicdataStoreState {
     /// Windows 版の reading_suppress.tsv (本来とは違う、崩れた読みで辞書に入っている語。査/マルサ・決して/ケシテ)。KanaKanjiConverter.updateSuppressedReadings で置く
     private(set) var suppressedReadings: [String: Bool] = [:]
 
+    /// HaniWord (iPad): 予測 (読みの続きを補う候補) を絞る分野辞書と、絞り方。minimumRatio が nil なら予測には出さない、
+    /// 数なら打った読みがその語の読みのその割合以上のときだけ出す (読みがちょうど合う変換には、どちらでも今までどおり出る)
+    private(set) var predictionRestrictedDomains: Set<String> = []
+    private(set) var predictionMinimumRatio: Double?
+
+    /// 予測を絞る分野辞書を替える。替わったら真を返す
+    @discardableResult
+    func updateDomainPredictionRestriction(domains: Set<String>, minimumRatio: Double?) -> Bool {
+        guard domains != self.predictionRestrictedDomains || minimumRatio != self.predictionMinimumRatio else {
+            return false
+        }
+        self.predictionRestrictedDomains = domains
+        self.predictionMinimumRatio = minimumRatio
+        return true
+    }
+
     /// 変換に出さない語と読みの組を替える。替わったら真を返す (呼んだ側は、作りかけの格子を捨てる)
     @discardableResult
     func updateSuppressedReadings(_ table: [String: Bool]) -> Bool {
