@@ -55,6 +55,8 @@ final class InputManager {
     private var aiConvertedReading: String?
     /// 清書した前のほう (最後の文節を除く)
     private var refinedFront: HaniWordLiveStaging.RefinedFront?
+    /// HaniWord: 入力を始めたときの左右の文脈 (語の途中に短い読みを差し込んだときの辞書だけの変換に使う。下線を置く前に読む)
+    private var insertionContext: (left: String, right: String)?
     /// 打つあいだの辞書だけの候補 (短い入力の次候補で、AI の変換を 2 番目に混ぜる元)
     private var draftResults: [Candidate] = []
     /// HaniWord: 隣のキーの打ち間違いの候補。打鍵ごとの触れた位置 (autoEnglish.typed と同じ並び)、縦か横か
@@ -532,6 +534,8 @@ final class InputManager {
         }
         self.isSelected = false
         self.kanaKanjiConverter.setCompletedData(candidate)
+        // 頭の文節を確定した: 残りの左の文脈は、確定した字のあと
+        self.insertionContext?.left += candidate.text
 
         if liveConversionEnabled {
             self.liveConversionManager.updateAfterFirstClauseCompletion()
@@ -571,6 +575,12 @@ final class InputManager {
         let autoEnglishOn = self.keyboardLanguage == .ja_JP && HaniWordAutoEnglish.isEnabled
         let touch = HaniWordTouchRecorder.take()
         let startsComposition = composingText.isEmpty
+        // 確定した字はまだ文書に入っていない (下線の字が残っている) ので、入力を始めたときの左の文脈に確定した字を足す
+        if self.insertionContext != nil {
+            self.insertionContext?.left += candidate.text
+        } else if startsComposition {
+            self.captureInsertionContext(committed: candidate.text)
+        }
         if autoEnglishOn {
             // 確定した字はまだ文書に入っていないので、キャレットの前の文字列に足して渡す
             let textBefore = composingText.isEmpty ? self.getSurroundingText().leftText + candidate.text : nil
@@ -592,6 +602,7 @@ final class InputManager {
     /// 入力を停止する。DisplayedTextには特に何もしない。
     @MainActor func stopComposition() {
         self.resetLiveStaging()
+        self.insertionContext = nil
         self.resetTypoCandidate()
         self.resetModeK()
         self.composingText.stopComposition()
@@ -779,6 +790,9 @@ final class InputManager {
         }
         let touch = HaniWordTouchRecorder.take()
         let startsComposition = self.composingText.isEmpty
+        if startsComposition {
+            self.captureInsertionContext(committed: "")
+        }
         if autoEnglishOn {
             let textBefore = self.composingText.isEmpty ? self.getSurroundingText().leftText : nil
             // HaniWord: 覚えない欄 (ユーザー名・ワンタイムコードなど) では、英字の打ち分けの学習も書かない
@@ -1446,6 +1460,10 @@ final class InputManager {
         if LiveConversionManager.prefersExactReading && HaniWordAutoEnglish.pendingRomanTail(of: inputData).isEmpty {
             HaniWordCandidates.preferExactReading(&conversion.mainResults, reading: inputData.convertTarget)
         }
+        // HaniWord: かなで書いた語の途中に短い読みを差し込んだら、辞書だけの変換では左のかなとつなげて引き、語の途中ならかなのまま (Windows 版と同じ)
+        if !useAI, let kana = self.insertionJoinKana(inputData, restoring: options) {
+            HaniWordInsertionJoin.promote(&conversion.mainResults, kana: kana, reading: inputData.convertTarget, inputCount: inputData.input.count)
+        }
         // HaniWord: 打ち分けで英字の部分があれば、英字のままの候補を必ず出す (英字だけなら 1 番目。ライブ変換・Enter もその字)
         if self.keyboardLanguage == .ja_JP && HaniWordAutoEnglish.isEnabled {
             HaniWordAutoEnglish.ensureLiteralCandidate(&conversion.mainResults, composingText: inputData)
@@ -1980,6 +1998,38 @@ extension InputManager {
         }
         Self.misreadingNotes = (ruby, notes)
         return result
+    }
+
+    /// HaniWord: 入力を始めたときの左右の文脈を覚える (左は今の行だけ、右は最初の改行まで 20 字)
+    @MainActor private func captureInsertionContext(committed: String) {
+        let surrounding = self.getSurroundingText()
+        self.insertionContext = (left: surrounding.leftText + committed, right: HaniWordInsertionJoin.trimmedRight(surrounding.rightText))
+    }
+
+    /// HaniWord: 語の途中に差し込んだ短い読みのかなの表記 (条件に合わなければ nil)。引き直したら、変換器の格子を今の入力に戻す
+    @MainActor private func insertionJoinKana(_ inputData: ComposingText, restoring options: ConvertRequestOptions) -> String? {
+        guard self.keyboardLanguage == .ja_JP, !self.isSelected, !self.modeKActive, let context = self.insertionContext,
+              self.composingText.convertTargetCursorPosition == self.composingText.convertTarget.count,
+              inputData.convertTarget.count <= HaniWordInsertionJoin.maxReading,
+              HaniWordAutoEnglish.pendingRomanTail(of: inputData).isEmpty else {
+            return nil
+        }
+        let sideOptions = self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: false)
+        var converted = false
+        let kana = HaniWordInsertionJoin.insertedKana(reading: inputData.convertTarget, left: context.left, right: context.right) { reading in
+            converted = true
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(reading, inputStyle: .direct)
+            let results = self.kanaKanjiConverter.requestCandidates(composing, options: sideOptions).mainResults
+            guard let best = HaniWordCandidates.firstExactReading(results, reading: reading), let last = best.data.last else {
+                return nil
+            }
+            return .init(text: best.text, lastLeftID: last.lcid)
+        }
+        if converted {
+            _ = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
+        }
+        return kana
     }
 
     @MainActor func okuriganaLookup(ruby: String, word: String, lcid: Int, rcid: Int) -> DicdataElement? {
