@@ -69,6 +69,8 @@ final class InputManager {
     private var typoChoice: (typed: String, choice: HaniWordTypoChoice, candidate: Candidate)?
     /// 打ち間違いの候補を調べた打った列 (同じ列では調べ直さない)
     private var typoCheckedTyped: String?
+    /// HaniWord: 最後の打ち間違いの調べが、手が止まったときに打ちかけの所の替え方を外して調べた物か (次候補のときは外さずに調べ直す)
+    private var typoCheckLimited = false
     /// 候補欄に今出している一覧 (打ち間違いの候補を混ぜる元)
     private var shownResults: [Candidate] = []
     /// 利用者の打鍵への合わせ: 確定したがまだ消されていない打鍵 (次の入力が始まったら足す)
@@ -1889,6 +1891,7 @@ extension InputManager {
         self.typoTask = nil
         self.typoChoice = nil
         self.typoCheckedTyped = nil
+        self.typoCheckLimited = false
         self.shownResults = []
         Self.typoMarkedCandidates = []
     }
@@ -1919,7 +1922,7 @@ extension InputManager {
                 self.discardCompositionAfterHostClear()
                 return
             }
-            self.applyTypoCandidate()
+            self.applyTypoCandidate(atSpace: false)
         }
     }
 
@@ -1927,11 +1930,12 @@ extension InputManager {
     @MainActor func applyTypoCandidateNow() {
         self.typoTask?.cancel()
         self.typoTask = nil
-        self.applyTypoCandidate()
+        self.applyTypoCandidate(atSpace: true)
     }
 
     /// 打った列の 1 字を隣のキーに替えた列を最大 4 つ、辞書だけで変換して比べ、十分よい 1 つを候補欄の 2 番目に「直」の印つきで混ぜる
-    @MainActor func applyTypoCandidate() {
+    /// atSpace: 次候補 (空白) のときか。手が止まったとき (false) は、打ちかけの所を替える・そこに足す替え方を外す
+    @MainActor func applyTypoCandidate(atSpace: Bool = false) {
         guard Self.typoCandidatesEnabled, !self.isSelected, self.keyboardLanguage == .ja_JP, HaniWordAutoEnglish.isEnabled,
               self.autoEnglish.valid, !self.composingText.isEmpty, self.composingText.isAtEndIndex else {
             return
@@ -1940,7 +1944,8 @@ extension InputManager {
         guard typed.count >= 2, typed.count <= 32 else {
             return
         }
-        if self.typoCheckedTyped == typed {
+        // 手が止まったときに打ちかけの所を外して調べた列は、次候補のときに外さずに調べ直す
+        if self.typoCheckedTyped == typed, !(atSpace && self.typoCheckLimited) {
             if let typo = self.typoChoice {
                 self.mergeTypo(typo.candidate, update: true)
             }
@@ -1948,6 +1953,10 @@ extension InputManager {
         }
         self.typoCheckedTyped = typed
         self.typoChoice = nil
+        // HaniWord: 手が止まったときは、打ちかけの所 (最後の、まだかなにならない子音のまとまり) を替える・そこに足す替え方を作らない
+        // (打っている途中の …nik を …にい に崩す直を出さない。1 打抜けの調べ 2 の決まりで選んだ形 P)。次候補のときは今までどおり
+        let pendingTail = atSpace ? "" : HaniWordAutoEnglish.pendingRomanTail(of: self.composingText)
+        self.typoCheckLimited = !pendingTail.isEmpty
         let bias = Self.touchAdaptationEnabled ? self.loadTouchAdaptation().bias(landscape: self.typoLandscape) : [:]
         let model = HaniWordSpatialModel.standard(landscape: self.typoLandscape, bias: bias)
         let touches = self.typoTouches.count == typed.count ? self.typoTouches : []
@@ -1978,6 +1987,7 @@ extension InputManager {
             let protected = HaniWordTypo.knownLatinMask(elements, known: HaniWordAutoEnglish.isKnownLatinWord)
             alternatives = HaniWordTypo.excludingProtected(alternatives, original: typed, protected: protected)
         }
+        alternatives = HaniWordTypo.excludingPendingTail(alternatives, typedCount: typed.count, tail: pendingTail)
         guard !alternatives.isEmpty || insertion else {
             return
         }
@@ -2008,6 +2018,9 @@ extension InputManager {
         // 読めずに残った所が 2 か所あり、1 か所の替え方で直らないときは、2 か所に 1 字ずつ足す形も比べる
         if choice == nil, insertion {
             choice = HaniWordTypo.choosePair(original: typed, insertable: insertable, deadline: started.addingTimeInterval(0.3), composer: composer, convert: convert)
+            if HaniWordTypo.touchesPendingTail(choice, tail: pendingTail) {
+                choice = nil
+            }
         }
         // 変換器の格子を今の入力に戻す (頭の文節だけを確定するときに、変換器が今の入力の格子を使う)
         _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false))

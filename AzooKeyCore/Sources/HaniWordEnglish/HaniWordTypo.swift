@@ -361,6 +361,24 @@ public enum HaniWordTypo {
         return zip(elements, insertable).map { element, allowed in element.directLatin && !allowed }
     }
 
+    /// 手が止まったときに、打ちかけの所 (入力中の字の最後の、まだかなにならない子音のまとまり。打った列の最後の tail) を替える・そこに足す替え方を外す。
+    /// 打っている途中の 子音で止めた所 (…nik) を、隣の母音に替えて崩れた直 (GitHubにい) を出さない。次候補 (空白) のときは外さない
+    public static func excludingPendingTail(_ alternatives: [HaniWordTypoAlternative], typedCount: Int, tail: String) -> [HaniWordTypoAlternative] {
+        guard !tail.isEmpty else {
+            return alternatives
+        }
+        let start = typedCount - tail.count
+        return alternatives.filter { $0.index < start && $0.typed.hasSuffix(tail) }
+    }
+
+    /// 選んだ替え方が打ちかけの所を替えたか (2 か所に足す型の結果を、手が止まったときに外すのに使う)
+    public static func touchesPendingTail(_ choice: HaniWordTypoChoice?, tail: String) -> Bool {
+        guard let choice, !tail.isEmpty else {
+            return false
+        }
+        return !choice.alternative.typed.hasSuffix(tail)
+    }
+
     /// 替え方のうち、印 (protected) の所の字を替える物を除く (置き換え・入れ替え。長さの違う 1 字足す型はそのまま)
     public static func excludingProtected(_ alternatives: [HaniWordTypoAlternative], original: String, protected: [Bool]) -> [HaniWordTypoAlternative] {
         let characters = Array(original)
