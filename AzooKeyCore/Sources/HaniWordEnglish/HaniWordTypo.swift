@@ -145,6 +145,8 @@ public struct HaniWordTypoAlternative: Sendable, Equatable {
         case headSwap
         /// 読めずに残った字のすぐ後ろに、かなを閉じる字 (a・i・u・e・o) を 1 つ足す (1 打抜けた打ち方)
         case insertion
+        /// 読めずに残った 2 か所に、それぞれ 1 字足す
+        case pair
     }
 }
 
@@ -575,6 +577,89 @@ public enum HaniWordTypo {
             }
         }
         return best
+    }
+
+    /// 読めずに残った所が 2 か所ある列で、所ごとに 1 字足して読めるようにする替え方を、所ごとに 2 つまで選んで組み合わせ、確かな物だけ選ぶ。
+    /// 所ごとの 2 つは、その所だけ足した列の変換の点の良い順。組み合わせは 1 字足す型と同じ決まり (全部読める・足す字の違う組み合わせどうしの差が insertionMargin 以上・閾値)。
+    /// deadline を過ぎたら、そこでやめる (nil)
+    public static func choosePair(original: String, insertable: [Bool]? = nil, deadline: Date? = nil, convert: (String) -> Candidate?) -> HaniWordTypoChoice? {
+        let characters = Array(original)
+        let leftover = Self.leftoverLatinCount(original)
+        guard leftover >= 2, characters.count >= 3 else {
+            return nil
+        }
+        // 所ごとの、1 字足して読めない字が 1 つ減る替え方
+        var spots: [Int: [Character]] = [:]
+        for index in 0 ..< characters.count - 1 {
+            let c = characters[index]
+            let next = characters[index + 1]
+            guard c.isASCII, c.isLetter, c.isLowercase, !Self.isKanaClose(c), c != "n", next != c,
+                  insertable.map({ index < $0.count && $0[index] }) ?? true else {
+                continue
+            }
+            if c == "t", index + 2 < characters.count, next == "c", characters[index + 2] == "h" {
+                continue
+            }
+            for v in ["a", "i", "u", "e", "o"] as [Character] {
+                var replaced = characters
+                replaced.insert(v, at: index + 1)
+                if Self.leftoverLatinCount(String(replaced)) == leftover - 1 {
+                    spots[index, default: []].append(v)
+                }
+            }
+        }
+        guard spots.count == 2, let base = convert(original) else {
+            return nil
+        }
+        let order = spots.keys.sorted()
+        // 所ごとに、その所だけ足した列の点の良い 2 つ
+        var picked: [Int: [Character]] = [:]
+        for index in order {
+            var values: [(Character, Double)] = []
+            for v in spots[index]! {
+                if let deadline, Date() > deadline {
+                    return nil
+                }
+                var replaced = characters
+                replaced.insert(v, at: index + 1)
+                if let candidate = convert(String(replaced)) {
+                    values.append((v, Double(candidate.value)))
+                }
+            }
+            picked[index] = values.sorted { $0.1 > $1.1 }.prefix(2).map(\.0)
+        }
+        var results: [(alternative: HaniWordTypoAlternative, candidate: Candidate, value: Double)] = []
+        for first in picked[order[0]] ?? [] {
+            for second in picked[order[1]] ?? [] {
+                if let deadline, Date() > deadline {
+                    return nil
+                }
+                var replaced = characters
+                replaced.insert(second, at: order[1] + 1)
+                replaced.insert(first, at: order[0] + 1)
+                let text = String(replaced)
+                guard Self.leftoverLatinCount(text) == 0, let candidate = convert(text), candidate.text != base.text,
+                      HaniWordCandidates.reading(of: candidate) == HaniWordCandidates.katakana(Self.romanReading(text)),
+                      !candidate.text.contains(where: { $0.isASCII && $0.isLetter }) else {
+                    continue
+                }
+                let alternative = HaniWordTypoAlternative(typed: text, index: order[0] + 1, from: characters[order[0]], to: first, spatial: 2 * Self.insertionWeight, readableGain: leftover, kind: .pair)
+                results.append((alternative, candidate, Double(candidate.value)))
+            }
+        }
+        let sorted = results.sorted { $0.value > $1.value }
+        guard let best = sorted.first else {
+            return nil
+        }
+        if sorted.count >= 2, best.value - sorted[1].value < Self.insertionMargin {
+            return nil
+        }
+        let conversionGain = best.value - Double(base.value)
+        let gain = conversionGain + best.alternative.spatial
+        guard gain >= Self.readableThreshold else {
+            return nil
+        }
+        return HaniWordTypoChoice(alternative: best.alternative, candidate: best.candidate, gain: gain, conversionGain: conversionGain)
     }
 
     /// 候補の一覧に混ぜる。1 番目は替えない。同じ字の候補が 2 番目より後ろにあれば 2 番目へ上げ、無ければ 2 番目に入れる。

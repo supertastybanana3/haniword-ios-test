@@ -1849,7 +1849,7 @@ extension InputManager {
         let times = self.typoTimes.count == typed.count ? self.typoTimes : []
         let timing = Self.touchAdaptationEnabled ? self.loadTouchAdaptation().timing : nil
         let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable, times: times, timing: timing)
-        guard !alternatives.isEmpty else {
+        guard !alternatives.isEmpty || insertion else {
             return
         }
         var options = self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false)
@@ -1857,11 +1857,19 @@ extension InputManager {
         options.typoCorrectionMode = .disabled
         let started = Date()
         // 調べる時間は 150ms まで (読みの近い替え方から順に調べ、過ぎたら残りはやめる)
-        let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: started.addingTimeInterval(0.15)) { keys in
+        var choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: started.addingTimeInterval(0.15)) { keys in
             // ふつうの入力と同じ形で入力中の字にする (- のキーは ー)
             let composing = HaniWordTypo.composing(keys)
             let results = self.kanaKanjiConverter.requestCandidates(composing, options: options).mainResults
             return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+        // 読めずに残った所が 2 か所あり、1 か所の替え方で直らないときは、2 か所に 1 字ずつ足す形も比べる
+        if choice == nil, insertion {
+            choice = HaniWordTypo.choosePair(original: typed, insertable: insertable, deadline: started.addingTimeInterval(0.3)) { keys in
+                let composing = HaniWordTypo.composing(keys)
+                let results = self.kanaKanjiConverter.requestCandidates(composing, options: options).mainResults
+                return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+            }
         }
         // 変換器の格子を今の入力に戻す (頭の文節だけを確定するときに、変換器が今の入力の格子を使う)
         _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false))

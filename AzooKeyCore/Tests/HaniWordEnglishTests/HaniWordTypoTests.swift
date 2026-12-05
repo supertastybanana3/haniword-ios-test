@@ -434,6 +434,25 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertTrue(HaniWordTypo.alternatives(typed: "kawuta", touches: touched("kawuta", 4, "r"), model: model).contains { $0.typed == "kawura" })
     }
 
+    /// 読めずに残った所が 2 か所ある列: 所ごとに 1 字足す替え方を 2 つまで組み合わせ、確かな物だけ。1 か所なら作らない
+    func testPairInsertion() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let options = Self.options()
+        func convert(_ keys: String) -> Candidate? {
+            let composing = HaniWordTypo.composing(keys)
+            let results = converter.requestCandidates(composing, options: options).mainResults
+            return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+        let choice = HaniWordTypo.choosePair(original: "hnabtaikai", convert: convert)
+        XCTAssertEqual(choice?.alternative.typed, "hanabitaikai")
+        XCTAssertEqual(choice?.alternative.kind, .pair)
+        XCTAssertEqual(choice.map { HaniWordCandidates.reading(of: $0.candidate) }, "ハナビタイカイ")
+        XCTAssertNil(HaniWordTypo.choosePair(original: "hnabitaikai", convert: convert))
+        XCTAssertNil(HaniWordTypo.choosePair(original: "hanabitaikai", convert: convert))
+        // 足してはいけない所 (英字に決まった字) の後ろには足さない
+        XCTAssertNil(HaniWordTypo.choosePair(original: "hnabtaikai", insertable: [false] + Array(repeating: true, count: 9), convert: convert))
+    }
+
     func testMergeKeepsFirstCandidate() {
         func candidate(_ text: String) -> Candidate {
             Candidate(text: text, value: -10, composingCount: .inputCount(4), lastMid: MIDData.一般.mid, data: [DicdataElement(word: text, ruby: "", cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -10)])
@@ -593,7 +612,7 @@ final class HaniWordTypoProbeTests: XCTestCase {
 // 組み合わせた文はどれも作者の資料と 3 つの形 (表記・かなの読み・打つキー) で 7 字の重なりが無い物だけ (番号で持つ)。記録は数だけ
 final class HaniWordTypoRateProbeTests: XCTestCase {
     /// 重いので、数えるときだけ true にする
-    static let enabled = true
+    static let enabled = false
     static let nouns = ["kagami", "hasami", "makura", "houki", "furoshiki", "tebukuro", "suitou", "jouro", "chiritori", "monosashi", "ennpitsu", "keshigomu", "fudebako", "saifu", "megane", "boushi", "kutsushita", "kasa", "nabe", "yakann", "manaita", "houchou", "shamoji", "otama", "zaru", "fukinn", "tawashi", "sekkenn", "taoru", "haburashi", "yunomi", "kyuusu", "donnburi", "suribachi", "seiro", "fusuma", "shouji", "norenn", "sudare", "uchiwa"]
     static let verbs = ["tsukurotta", "tatannda", "toida", "tsutsunnda", "tsurushita", "fuita", "tabaneta", "shimeraseta", "atatameta", "susuida", "kezutta", "nutta", "migaita", "hoshita", "narabeta"]
     static let places = ["daidokoro", "genkann", "monooki", "senmennjo", "enngawa", "naya", "doma", "rouka"]
