@@ -1485,6 +1485,9 @@ final class InputManager {
             // HaniWord: 英字になった所の「かな」「カタカナ」を、英字のままの候補の次に (Windows 版の無変換・F6・F7 の代わり)
             self.autoEnglish.insertKanaAlternatives(&conversion.mainResults, composingText: inputData)
         }
+        // HaniWord: 予測 (読みの続きを補う候補) を、頭の文節の別の候補の 3 つ目のすぐ後ろへ (1 番目は動かさない。全文の候補・頭の候補の順は替えない)。
+        // 2 番目・3 番目・4 番目に置く決まり (学習・絵文字・もしかして・英字の形) と、一番下に置く顔文字は、このあとにかける
+        conversion.mainResults = HaniWordCandidates.placingPredictionsAfterHeads(conversion.mainResults, reading: inputData.convertTarget)
         // HaniWord: 学習の守りで格子に入れなかった学習の語 (まれな難読語など) を、一覧の 2 番目に (1 番目は変えない。Windows 版と同じ)
         conversion.mainResults = HaniWordLearningGuard.promotingDroppedLearnedCandidates(conversion.mainResults, reading: inputData.convertTarget)
         // HaniWord: 打った読みにちょうど合う絵文字を一覧の 3 番目に (iPad の純正は 2〜3 番目に絵文字を混ぜる。1 番目・2 番目は変えない)

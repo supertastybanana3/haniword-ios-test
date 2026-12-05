@@ -26,6 +26,40 @@ public enum HaniWordCandidates {
         return candidates.first { Self.reading(of: $0) == target && !HaniWordKaomoji.containsKaomoji($0) }
     }
 
+    /// 予測 (読みが打った読みより長く、打った読みで始まる候補。読みの続きを補う候補) を、頭の文節の別の候補 (読みが打った読みの頭の一部の候補) の
+    /// heads 個目のすぐ後ろへ回す。頭の候補が heads 個無ければ最後の頭の候補の後ろ、1 つも無ければ一覧の終わり。1 番目は動かさず、ほかの並びはそのまま
+    /// (全文の候補・頭の候補の順は替わらず、前へ詰まるだけ)。2026-12-06 の数え (書き出しの並べ直し、決まり 23 の Q1): 1 番を外した文の操作の平均が
+    /// iPad 横で 2.39 → 2.24 (辞書だけ)・2.63 → 2.47 (AI あり)、1 回で済む文は減らない
+    public static func placingPredictionsAfterHeads(_ candidates: [Candidate], reading: String, heads: Int = 3) -> [Candidate] {
+        guard candidates.count > 2 else {
+            return candidates
+        }
+        let target = Self.katakana(reading)
+        guard !target.isEmpty else {
+            return candidates
+        }
+        let first = candidates[0]
+        var predictions: [Candidate] = []
+        var others: [Candidate] = []
+        for candidate in candidates.dropFirst() {
+            let ruby = Self.reading(of: candidate)
+            if ruby.count > target.count && ruby.hasPrefix(target) {
+                predictions.append(candidate)
+            } else {
+                others.append(candidate)
+            }
+        }
+        guard !predictions.isEmpty else {
+            return candidates
+        }
+        let headPositions = others.indices.filter { index in
+            let ruby = Self.reading(of: others[index])
+            return !ruby.isEmpty && ruby.count < target.count && target.hasPrefix(ruby)
+        }
+        let cut = headPositions.count >= heads ? headPositions[heads - 1] + 1 : (headPositions.last.map { $0 + 1 } ?? others.count)
+        return [first] + Array(others[..<cut]) + predictions + Array(others[cut...])
+    }
+
     /// 1 番目の候補の読みが打った読みと違えば (誤り直し・予測)、読みがちょうど同じ最初の候補を 1 番目に上げる。
     /// 上げた候補の前にあったものは 1 つずつ後ろへ (誤り直しの候補も 2 番目以降に残る)
     public static func preferExactReading(_ candidates: inout [Candidate], reading: String) {
