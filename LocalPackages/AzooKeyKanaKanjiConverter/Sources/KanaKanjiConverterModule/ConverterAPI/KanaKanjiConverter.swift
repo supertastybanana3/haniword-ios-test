@@ -481,6 +481,34 @@ public final class KanaKanjiConverter {
             .map { $0.data[0] }
     }
 
+    /// HaniWord (iPad、Windows 版の fusionPathValue と同じ式): 語の並びの辞書の道の点 (各語の値＋品詞の連接、文頭・文末込み)。
+    /// 学習の語は学習の前の辞書の値で数える (学習の値は辞書の語のほぼ全部に勝つので、そのまま足すと学習に引っ張られる)
+    public func pathValue(_ data: [DicdataElement]) -> PValue {
+        var value: PValue = 0
+        var previous = CIDData.BOS.cid
+        for element in data {
+            let v = element.metadata.contains(.isLearned) ? self.dictionaryValue(of: element) : element.value()
+            value += v + self.converter.dicdataStore.getCCValue(previous, element.lcid)
+            previous = element.rcid
+        }
+        return value + self.converter.dicdataStore.getCCValue(previous, CIDData.EOS.cid)
+    }
+
+    /// 学習を除いた辞書での値 (同じ読み・同じ表記)。辞書に無い語は同じ読みの最も低い値、それも無ければ −20
+    private func dictionaryValue(of element: DicdataElement) -> PValue {
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(element.ruby.toHiragana(), inputStyle: .direct)
+        guard !composing.input.isEmpty else {
+            return -20
+        }
+        let nodes = self.converter.dicdataStore.lookupDicdata(composingText: composing, needTypoCorrection: false, state: self.dicdataStoreState)
+        let dictionary = nodes.map(\.data).filter { !$0.metadata.contains(.isLearned) && $0.ruby == element.ruby }
+        if let same = dictionary.filter({ $0.word == element.word }).map({ $0.value() }).max() {
+            return same
+        }
+        return dictionary.map { $0.value() }.min() ?? -20
+    }
+
     /// HaniWord (iPad): 変換に出さない「語と読みの組」を置く (Windows 版の reading_suppress.tsv)。
     /// - Parameter table: "表記<TAB>読み (カタカナ)" → 先頭か助詞の直後のときだけ避けるか (Windows 版の 3 列目の head)。
     /// 当て方は Windows 版と同じ: 変換には出さず (head でない組は格子の道から外し、候補に入っていれば後ろへ)、候補の一覧からは消さずに最後へ回す。
