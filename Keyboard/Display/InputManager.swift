@@ -246,6 +246,9 @@ final class InputManager {
             readingCorrectionIdentifiers: HaniWordDomainDictionaries.readingCorrectionIdentifiers(),
             rareSpellingIdentifiers: HaniWordDomainDictionaries.rareSpellingIdentifiers()
         )
+        // 分野辞書の語は、打った読みがその語の読みの 7 割以上のときだけ予測 (読みの続きを補う候補) に出す (読みがちょうど合う変換には今までどおり出る)
+        self.kanaKanjiConverter.updateDomainPredictionRestriction(domains: HaniWordDomainDictionaries.predictionRestrictedIdentifiers,
+                                                                  minimumRatio: HaniWordDomainDictionaries.predictionMinimumRatio)
     }
 
     @MainActor private func getConvertRequestOptions(inputStylePreference: InputStyle? = nil, useZenzai: Bool = true) -> ConvertRequestOptions {

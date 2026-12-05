@@ -429,6 +429,31 @@ final class HaniWordDomainsTests: XCTestCase {
         }
     }
 
+    /// 分野辞書の語は、打った読みがその語の読みの 7 割以上のときだけ予測に出る (キーボードと同じ絞り方)。読みがちょうど合う変換には出る
+    func testFieldWordsInPredictionsNeedMostOfTheReading() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordDomainsPredictionRatio")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        self.apply(converter, directory: dir)
+        converter.updateDomainPredictionRestriction(domains: HaniWordDomainDictionaries.predictionRestrictedIdentifiers,
+                                                    minimumRatio: HaniWordDomainDictionaries.predictionMinimumRatio)
+        var options = self.options(memory: memory)
+        options.requireJapanesePrediction = .autoMix
+        func top(_ reading: String) -> [String] {
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(reading, inputStyle: .direct)
+            let result = converter.requestCandidates(composing, options: options).mainResults.prefix(10).map(\.text)
+            converter.stopComposition()
+            return Array(result)
+        }
+        XCTAssertFalse(top("りょうの").contains("令集解"))
+        XCTAssertTrue(top("りょうのしゅう").contains("令集解"))
+        XCTAssertTrue(top("りょうのしゅうげ").contains("令集解"))
+        XCTAssertTrue(HaniWordDomainDictionaries.predictionRestrictedIdentifiers.contains("domain_history"))
+        XCTAssertFalse(HaniWordDomainDictionaries.predictionRestrictedIdentifiers.contains { $0.hasPrefix("domain_core_") })
+    }
+
     /// 調べ: 分野辞書の語が予測 (読みの続きを補う候補) にどれだけ出るかと、予測を絞る形 (A: 分野の語は予測に出さない、B: 打った読みが語の読みの 7 割以上のときだけ)
     /// で何が替わるか。読みは、清音のかな 2 字の組の全部と、その 2 字で分野の語が予測に出た読みの頭 3 字。分野の語の読みの 5 割・7 割を打ったときに、その語が出るかも見る。
     /// 分野の語かどうかは、A で消える予測かで見る。記録は HANIWORD_DOMAIN_PREDICTION の行 (数だけ)

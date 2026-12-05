@@ -34,6 +34,14 @@ public enum HaniWordDomainDictionaries {
 
     /// 入っている分野の名前 (置き場の domains.txt に並ぶもの。core_ で始まる名前は除く)
     public static let publishedNames: [String] = names("domains.txt").filter { !$0.hasPrefix("core_") }
+    /// 分野辞書の語を予測 (読みの続きを補う候補) に出すのは、打った読みがその語の読みのこの割合以上のときだけ (いつも読む追加辞書・方言・くだけた言葉は絞らない)。
+    /// 2026-12-06 の数え: かな 2 字の読み 2,116 で、分野の語が 5 番までに出る読みが 1,280 → 4、10 番までのふつうの予測が 3,352 → 5,802。
+    /// 分野の語の読みの 7 割を打ったときにその語が 10 番までに出るのは 292 → 291 / 300
+    public static let predictionMinimumRatio = 0.7
+    /// 予測を絞る分野辞書 (変換器に渡す名前)
+    public static var predictionRestrictedIdentifiers: Set<String> {
+        Set(publishedNames.map { "domain_" + $0 })
+    }
     /// いつも読む追加辞書の名前 (always.txt に並ぶもののうち core_ で始まるもの。設定ではオフにできない)
     public static let alwaysNames: [String] = names("always.txt").filter { $0.hasPrefix("core_") }
     /// 方言の言い方の辞書の名前 (dialects.txt。設定で選んだものだけ読む)
