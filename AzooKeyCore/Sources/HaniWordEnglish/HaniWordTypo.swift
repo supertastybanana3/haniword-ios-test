@@ -36,7 +36,8 @@ public enum HaniWordKeyLayout {
     /// 字のキーの中心 (x は格子の列、y は段)。1〜3 段目の字のキーの左端は 2.5・3.2・4.1 列、字のキーは 2 列の幅
     static let centers: [Character: (x: Double, row: Int)] = {
         var table: [Character: (x: Double, row: Int)] = [:]
-        for (row, letters, start) in [(0, "qwertyuiop", 2.5), (1, "asdfghjkl", 3.2), (2, "zxcvbnm", 4.1)] {
+        // 3 段目の m の右の 、 。 (隣のキーの元にするのは、置き換えに 、 を入れる形を頼んだときだけ)
+        for (row, letters, start) in [(0, "qwertyuiop", 2.5), (1, "asdfghjkl", 3.2), (2, "zxcvbnm、。", 4.1)] {
             for (index, letter) in letters.enumerated() {
                 table[letter] = (x: start + 2 * Double(index) + 1, row: row)
             }
@@ -404,7 +405,8 @@ public enum HaniWordTypo {
     /// insertion が true なら、読めずに残った字の後ろに 1 字足す替え方も足す (insertable はその位置に足してよいか)
     /// times は打鍵ごとの時刻 (数が合わなければ使わない)、timing は利用者の打鍵の間の分布 (隣どうしの 2 字の入れ替えの重さに足す)
     public static func alternatives(typed: String, touches: [HaniWordTouchPoint?], model: HaniWordSpatialModel, limit: Int = maxAlternatives,
-                                    insertion: Bool = false, insertable: [Bool]? = nil, times: [Date?] = [], timing: HaniWordKeyTiming? = nil) -> [HaniWordTypoAlternative] {
+                                    insertion: Bool = false, insertable: [Bool]? = nil, times: [Date?] = [], timing: HaniWordKeyTiming? = nil,
+                                    punctuation: Bool = false) -> [HaniWordTypoAlternative] {
         let characters = Array(typed)
         guard !characters.isEmpty else {
             return []
@@ -414,7 +416,8 @@ public enum HaniWordTypo {
         let originalRare = Self.rareCount(typed)
         var result: [HaniWordTypoAlternative] = []
         var seen: Set<String> = [typed]
-        for (index, character) in characters.enumerated() where character.isASCII && character.isLetter {
+        // punctuation が true なら、打った 、 も隣の字のキー (m・k・l) の押し外しの元にする
+        for (index, character) in characters.enumerated() where (character.isASCII && character.isLetter) || (punctuation && character == "、") {
             // 隣のキーのうち英字だけを相手にする (- などの記号のキーは打ち間違いの元にしない)
             for neighbor in HaniWordKeyLayout.neighbors(of: character) where neighbor.isASCII && neighbor.isLetter {
                 guard let spatial = model.logLikelihoodRatio(key: character, other: neighbor, touch: positions[index]),
