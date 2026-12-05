@@ -229,8 +229,8 @@ public struct Candidate: Sendable, Equatable {
         var lastMid = 501
         var candidateData: [DicdataElement] = []
         for item in data {
-            // 文節だったら
-            if DicdataStore.isClause(lastRcid, item.lcid) {
+            // 文節だったら (HaniWord (iPad): 英字 1 字の語が続く所は切らない)
+            if DicdataStore.isClause(lastRcid, item.lcid) && !(candidateData.last.map { DicdataStore.continuesLatinRun($0, item) } ?? false) {
                 break
             }
             text.append(item.word)
