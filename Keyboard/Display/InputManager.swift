@@ -1879,9 +1879,8 @@ extension InputManager {
         let times = self.typoTimes.count == typed.count ? self.typoTimes : []
         let timing = Self.touchAdaptationEnabled ? self.loadTouchAdaptation().timing : nil
         // 打った 、 も、隣の字のキー (m・k・l) の押し外しの元にする
-        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable, times: times, timing: timing,
+        var alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable, times: times, timing: timing,
                                                      punctuation: true)
-        var alternatives = alternatives
         if Self.typoReadableGuards, input.count == typed.count {
             // 表の英単語に決まった所 (python・excel など) の字は替えない
             let elements: [(character: Character?, directLatin: Bool)] = input.map { element in
