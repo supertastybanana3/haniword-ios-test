@@ -63,6 +63,10 @@ final class HaniWordStageDumpTests: XCTestCase {
     private var collocMemo: [String: DicdataElement?] = [:]
     private var collocTable = HaniWordCollocTable()
     private var conversions = 0
+    /// 同音語の全文 (HaniWordHomophoneList) の線。nil なら足さない (今の main と同じ)
+    private var homophoneMargin: Float?
+    /// 同音語の全文を足すのにかかった時間 (ミリ秒、一覧ごと)
+    private var homophoneMilliseconds: [Double] = []
 
     /// キーボードの getConvertRequestOptions と同じ (既定の設定、学習は使わない)
     private func options(zenz: URL?, left: String, nBest: Int = 10) -> ConvertRequestOptions {
@@ -283,6 +287,28 @@ final class HaniWordStageDumpTests: XCTestCase {
             tags[candidate.text] = tags[candidate.text] ?? "en"
         }
         list = HaniWordCandidates.placingPredictionsAfterHeads(list, reading: reading)
+        // 同音語の全文: キーボードは AI ありの一覧だけ (appliesToDictionaryOnly が false)。書き出しでは、辞書だけの組は辞書だけの一覧にかけた形を測る
+        if let margin = self.homophoneMargin, useAI || ProcessInfo.processInfo.environment["HANIWORD_STAGEDUMP_VARIANT"] != "ai" {
+            let started = Date()
+            var lookupOptions = self.options(zenz: nil, left: "")
+            lookupOptions.N_best = 20
+            var memo: [String: [DicdataElement]] = [:]
+            let result = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, alternatives: { element in
+                if let hit = memo[element.ruby] {
+                    return hit
+                }
+                var composing = ComposingText()
+                composing.insertAtCursorPosition(Self.hiragana(element.ruby), inputStyle: .direct)
+                let found = converter.dictionaryWordCandidates(composing, options: lookupOptions)
+                memo[element.ruby] = found
+                return found
+            }, pathValue: { converter.pathValue($0) })
+            self.homophoneMilliseconds.append(Date().timeIntervalSince(started) * 1000)
+            list = result.candidates
+            for text in result.added {
+                tags[text] = "hm"
+            }
+        }
         HaniWordEmojiCandidates.promote(&list, reading: reading)
         list = HaniWordOkurigana.reordering(list, reading: HaniWordCandidates.katakana(reading)) { ruby, word, lcid, rcid in
             self.okuriganaLookup(converter, ruby: ruby, word: word, lcid: lcid, rcid: rcid)
@@ -400,6 +426,7 @@ final class HaniWordStageDumpTests: XCTestCase {
             throw XCTSkip("no input")
         }
         let variant = environment["HANIWORD_STAGEDUMP_VARIANT"] ?? "dict"
+        self.homophoneMargin = environment["HANIWORD_STAGEDUMP_HM"].flatMap { Float($0) }
         let zenz: URL? = variant == "ai" ? Self.zenzWeight : nil
         if variant == "ai" && zenz == nil {
             XCTFail("no zenz weight")
@@ -425,7 +452,7 @@ final class HaniWordStageDumpTests: XCTestCase {
             .compactMap { try? decoder.decode(Input.self, from: Data($0.utf8)) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
-        print("HANIWORD_STAGEDUMP_START inputs=\(inputs.count) variant=\(variant) colloc=\(!self.collocTable.isEmpty) english_ready=\(HaniWordAutoEnglish.isReady)")
+        print("HANIWORD_STAGEDUMP_START inputs=\(inputs.count) variant=\(variant) hm=\(self.homophoneMargin.map { String($0) } ?? "off") colloc=\(!self.collocTable.isEmpty) english_ready=\(HaniWordAutoEnglish.isReady)")
         let started = Date()
         let converter = KanaKanjiConverter.withDefaultDictionary()
         converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
@@ -457,6 +484,12 @@ final class HaniWordStageDumpTests: XCTestCase {
         converter.stopComposition()
         let file = outputDirectory.appendingPathComponent("dump_\(variant).jsonl", isDirectory: false)
         try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+        let times = self.homophoneMilliseconds.sorted()
+        if !times.isEmpty {
+            let at = { (q: Double) in times[min(times.count - 1, Int(Double(times.count - 1) * q))] }
+            print(String(format: "HANIWORD_STAGEDUMP_TIME hm_lists=%d median_ms=%.2f p90_ms=%.2f p99_ms=%.2f max_ms=%.2f", times.count, at(0.5), at(0.9), at(0.99), times.last ?? 0))
+            try (times.map { String(format: "%.3f", $0) }.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("hm_ms_\(variant).txt"), atomically: true, encoding: .utf8)
+        }
         print("HANIWORD_STAGEDUMP_SUMMARY variant=\(variant) rows=\(lines.count) roman=\(romanCount) english=\(englishCount) top_rest=\(restTotal) conversions=\(self.conversions) seconds=\(Int(Date().timeIntervalSince(started)))")
     }
 }
