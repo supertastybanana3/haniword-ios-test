@@ -154,7 +154,7 @@ final class HaniWordStageDumpTests: XCTestCase {
             "ば": "ba", "び": "bi", "ぶ": "bu", "べ": "be", "ぼ": "bo",
             "ぱ": "pa", "ぴ": "pi", "ぷ": "pu", "ぺ": "pe", "ぽ": "po",
             "ぁ": "xa", "ぃ": "xi", "ぅ": "xu", "ぇ": "xe", "ぉ": "xo",
-            "ゃ": "xya", "ゅ": "xyu", "ょ": "xyo", "っ": "xtu", "ゎ": "xwa", "ゔ": "vu", "ー": "-",
+            "ゃ": "xya", "ゅ": "xyu", "ょ": "xyo", "っ": "xtu", "ゎ": "xwa", "ゔ": "vu", "ー": "ー",
         ]
         let small: [Character: String] = ["ゃ": "ya", "ゅ": "yu", "ょ": "yo"]
         let chars = Array(reading)
@@ -196,7 +196,10 @@ final class HaniWordStageDumpTests: XCTestCase {
                 composing.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: .roman2kana)
                 english.didInput(composingText: &composing)
             }
-            return (english, composing, "roman")
+            // 打った読みが読みと合わなければ (打てない並び)、読みをそのまま (候補の並びの書き出しと同じ)
+            if composing.convertTarget == reading {
+                return (english, composing, "roman")
+            }
         }
         var composing = ComposingText()
         composing.insertAtCursorPosition(reading, inputStyle: .direct)
