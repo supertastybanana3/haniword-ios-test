@@ -10065,3 +10065,5 @@ Zynga
 ZYpp
 Zyxel
 ZZKKO
+# 2026-12-05: 手で足した語 (Wikidata からではない)。変換の AI のモデルの名前 (小文字のまま)
+zenz

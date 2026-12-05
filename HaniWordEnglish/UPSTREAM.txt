@@ -40,3 +40,7 @@ e49dc1664903f5ece9819a88ea920d65337d37ae  SCOWL_COPYRIGHT.txt
 # 上の commit のあとに、Windows 版の commit を 1 つだけ当てたもの (patches/non_windows.patch と重ならない)
 4f3760430eecb68b7e6c9075ef1628db2118514f  数字のすぐ後ろの u・ug・um など (μ を u で打つ単位) を、並び全体がかなとして読めるなら単位にしない (枝 a/numunit)
 caadf104958e3578386af3f40d576d9f08b6dfdc  auto_english.rs (当てたあと)
+
+# 表を 1 つだけ Windows 版の後の commit の形に替えたもの
+0a6937fad0b8f24b71b92bb5fc0073963ede62e7  english_brands.txt に変換の AI のモデルの名前 zenz を足す (写した後の blob 45d91ccffaf90c55830edb6594f5603caff15639)。
+    同じ commit の english_words_extra.tsv (かなの読みから英字の語への表) は、iPad 版にその表を引く道が無いので写していない
