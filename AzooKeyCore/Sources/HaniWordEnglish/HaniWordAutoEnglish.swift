@@ -505,6 +505,24 @@ public struct HaniWordAutoEnglish: Sendable {
         self.lastCaseAlternates = plan.caseAlternates
     }
 
+    /// 打ち間違いの候補の替えた列を、打つたびの組み立て方と同じ形で入れた入力 (英字に決まった所は英字の要素のまま)。英字の語が無ければ nil。
+    /// 入力を始めたときの文脈 (左の字) は今の入力のものをそのまま使う (Rust の側の文脈を替えない)
+    public static func composingThroughPlan(_ keys: String, englishActive: Bool) -> ComposingText? {
+        guard let plan = keys.withCString({ Self.decode(hw_english_plan($0, false, englishActive)) }), plan.english else {
+            return nil
+        }
+        var rebuilt = ComposingText()
+        for piece in plan.pieces {
+            switch piece {
+            case let .direct(text):
+                rebuilt.insertAtCursorPosition(text, inputStyle: .direct)
+            case let .roman(text):
+                rebuilt.insertAtCursorPosition(text, inputStyle: .roman2kana)
+            }
+        }
+        return rebuilt
+    }
+
     /// Rust が返した組み立て方 ("english=0|1" の行と、"D"・"R" で始まる行) を読む。返した文字列はここで放す
     static func decode(_ pointer: UnsafeMutablePointer<CChar>?) -> Plan? {
         guard let pointer else {

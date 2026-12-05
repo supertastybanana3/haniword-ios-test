@@ -1985,21 +1985,29 @@ extension InputManager {
         // 変換器の打ち間違いの直し (ぐら → くら など) は重ねない
         options.typoCorrectionMode = .disabled
         let started = Date()
-        // 調べる時間は 150ms まで (読みの近い替え方から順に調べ、過ぎたら残りはやめる)
-        var choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: started.addingTimeInterval(0.15),
-                                         readableMargin: Self.typoReadableGuards ? HaniWordTypo.insertionMargin : nil) { keys in
-            // ふつうの入力と同じ形で入力中の字にする (- のキーは ー)
-            let composing = HaniWordTypo.composing(keys)
+        // 英字の語を含む入力では、替えた列もキーボードと同じく英字の打ち分けに通した入力にして比べる (英字に決まった所は英字の要素のまま。
+        // 前はローマ字かなの入力にしていたので英字の語の所が崩れ、どの替え方も「英字が残る」で落ちていた)。英字の語が無い入力は今までどおり
+        var composedInputs: [String: ComposingText] = [:]
+        let composer: ((String) -> ComposingText)? = self.autoEnglish.englishActive ? { keys in
+            if let hit = composedInputs[keys] {
+                return hit
+            }
+            let composed = HaniWordAutoEnglish.composingThroughPlan(keys, englishActive: true) ?? HaniWordTypo.composing(keys)
+            composedInputs[keys] = composed
+            return composed
+        } : nil
+        let convert: (String) -> Candidate? = { keys in
+            // ふつうの入力と同じ形で入力中の字にする (- のキーは ー。英字の語を含む入力は英字の打ち分けに通す)
+            let composing = composer?(keys) ?? HaniWordTypo.composing(keys)
             let results = self.kanaKanjiConverter.requestCandidates(composing, options: options).mainResults
             return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
         }
+        // 調べる時間は 150ms まで (読みの近い替え方から順に調べ、過ぎたら残りはやめる)
+        var choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: started.addingTimeInterval(0.15),
+                                         readableMargin: Self.typoReadableGuards ? HaniWordTypo.insertionMargin : nil, composer: composer, convert: convert)
         // 読めずに残った所が 2 か所あり、1 か所の替え方で直らないときは、2 か所に 1 字ずつ足す形も比べる
         if choice == nil, insertion {
-            choice = HaniWordTypo.choosePair(original: typed, insertable: insertable, deadline: started.addingTimeInterval(0.3)) { keys in
-                let composing = HaniWordTypo.composing(keys)
-                let results = self.kanaKanjiConverter.requestCandidates(composing, options: options).mainResults
-                return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
-            }
+            choice = HaniWordTypo.choosePair(original: typed, insertable: insertable, deadline: started.addingTimeInterval(0.3), composer: composer, convert: convert)
         }
         // 変換器の格子を今の入力に戻す (頭の文節だけを確定するときに、変換器が今の入力の格子を使う)
         _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false))
