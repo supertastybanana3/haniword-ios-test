@@ -112,7 +112,12 @@ final class HaniWordTextProbeViewController: UIViewController, UITextViewDelegat
         resignButton.setTitle("resign", for: .normal)
         resignButton.accessibilityIdentifier = "probe-resign"
         resignButton.addTarget(self, action: #selector(resign), for: .touchUpInside)
-        let buttons = UIStackView(arrangedSubviews: [moveButton, resignButton, UIView()])
+        // チャットのアプリの送信ボタンの真似: 欄を空にする (カーソルは欄に残す。キーボードは確定の手を経ない)
+        let sendButton = UIButton(type: .system)
+        sendButton.setTitle("send", for: .normal)
+        sendButton.accessibilityIdentifier = "probe-send"
+        sendButton.addTarget(self, action: #selector(sendAndClear), for: .touchUpInside)
+        let buttons = UIStackView(arrangedSubviews: [moveButton, resignButton, sendButton, UIView()])
         buttons.axis = .horizontal
         buttons.spacing = 24
         let stack = UIStackView(arrangedSubviews: [field, buttons, stateLabel, historyLabel])
@@ -190,6 +195,15 @@ final class HaniWordTextProbeViewController: UIViewController, UITextViewDelegat
         }
         if let position = input.position(from: input.beginningOfDocument, offset: tapOffset) {
             input.selectedTextRange = input.textRange(from: position, to: position)
+        }
+    }
+
+    /// チャットのアプリの送信の真似: 欄を空にする (UIKit の欄だけ。キーボードは開いたまま)
+    @objc private func sendAndClear() {
+        if let textView {
+            textView.text = ""
+        } else if let input = findInput() as? UITextField {
+            input.text = ""
         }
     }
 

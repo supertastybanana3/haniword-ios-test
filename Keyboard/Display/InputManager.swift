@@ -633,6 +633,46 @@ final class InputManager {
         self.displayedTextManager.updateSettings(isLiveConversionEnabled: liveConversion, isMarkedTextEnabled: markedTextSetting != .disabled)
     }
 
+    /// HaniWord: アプリが入力欄を空にした (チャットのアプリの送信) か。自分で下線の字を書いた直後に控えた hasText が真で、今は偽、かつ左・中・右が空のときだけ
+    /// (HaniWordHostClear)。log なら、hasText の値 (書いた直後と今) を記録に書く (知らせのとき)。ほかの所では空にしたとみたときだけ書く
+    @MainActor func hostClearedField(at label: String, log: Bool = false) -> Bool {
+        let displayed = self.displayedTextManager
+        guard displayed.hasOwnMarkedText else {
+            return false
+        }
+        let now = displayed.proxyHasText
+        let state = displayed.currentObservedState
+        let cleared = HaniWordHostClear.isHostCleared(
+            hasOwnMarkedText: displayed.hasOwnMarkedText,
+            hasTextAfterOwnWrite: displayed.hasTextAfterOwnMarkedWrite,
+            hasTextNow: now,
+            left: state?.left ?? "", center: state?.center ?? "", right: state?.right ?? ""
+        )
+        if log || cleared {
+            let show: (Bool?) -> String = { $0.map { $0 ? "1" : "0" } ?? "nil" }
+            HaniWordHostEventLog.note("hostClear at=\(label) hasTextAfterWrite=\(show(displayed.hasTextAfterOwnMarkedWrite)) hasTextNow=\(show(now)) left=\(state?.left.count ?? -1) center=\(state?.center.count ?? -1) right=\(state?.right.count ?? -1) cleared=\(cleared ? 1 : 0)")
+        }
+        return cleared
+    }
+
+    /// HaniWord: アプリが入力欄を空にしたあと、確定も欄への書き込みもせずに、入力中の状態 (入力中の字・ライブ変換と清書の段取り・打ち間違いの候補・候補の欄) を捨てる
+    @MainActor func discardCompositionAfterHostClear() {
+        self.resetLiveStaging()
+        self.insertionContext = nil
+        self.resetTypoCandidate()
+        self.resetModeK()
+        self.composingText.stopComposition()
+        self.displayedTextManager.forgetCompositionAfterHostClear()
+        self.liveConversionManager.stopComposition()
+        self.kanaKanjiConverter.stopComposition()
+        self.isSelected = false
+        if let updateResult {
+            updateResult {
+                $0.setResults([])
+            }
+        }
+    }
+
     @MainActor func closeKeyboard() {
         debug("closeKeyboard: キーボードが閉じます")
         self.kanaKanjiConverter.commitUpdateLearningData()
@@ -763,6 +803,10 @@ final class InputManager {
     ///   - simpleInsert: `ComposingText`を作るのではなく、直接文字を入力し、変換候補を表示しない。
     ///   - inputStyle: 入力スタイル
     @MainActor func input(text: String, requireSetResult: Bool = true, simpleInsert: Bool = false, inputStyle: InputStyle) {
+        // HaniWord: 知らせの無いままアプリが欄を空にしていたら (送信)、前の入力を捨ててから新しく打ち始める (前の字を下線ごと戻さない)
+        if !self.composingText.isEmpty, self.hostClearedField(at: "input") {
+            self.discardCompositionAfterHostClear()
+        }
         // HaniWord: 日本語の入力では、キーで打った記号を設定の形に (! ? ~ は全角、ほかは半角。Windows 版と同じ決まり)。
         // 打ったキーの列 (英字の打ち分け) には、キーの字のまま渡す
         let keyText = text
@@ -854,6 +898,10 @@ final class InputManager {
     ///   - convertTargetCount: `convertTarget`の文字数。`displayedText`の文字数ではない。
     ///   - requireSetResult: `setResult()`の呼び出しを要求するか。
     @MainActor func deleteBackward(convertTargetCount: Int, requireSetResult: Bool = true) {
+        // HaniWord: アプリが欄を空にしていたら (送信)、前の入力を捨てる (消すのは前の入力の字でなく、欄の字)
+        if !self.composingText.isEmpty, self.hostClearedField(at: "delete") {
+            self.discardCompositionAfterHostClear()
+        }
         if convertTargetCount == 0 {
             return
         }
@@ -1382,6 +1430,11 @@ final class InputManager {
         guard Self.stagesLiveConversion, zenzaiOn, self.zenzaiUsable(), !self.isSelected, !self.composingText.isEmpty else {
             return
         }
+        // HaniWord: アプリが欄を空にしていたら (送信)、前の入力の候補を作らない
+        if self.hostClearedField(at: "select") {
+            self.discardCompositionAfterHostClear()
+            return
+        }
         let inputData = self.composingText.prefixToCursorPosition()
         guard self.aiConvertedReading != inputData.convertTarget else {
             return
@@ -1546,6 +1599,11 @@ final class InputManager {
             self.liveRefineTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: HaniWordLiveStaging.refineDelayNanoseconds)
                 guard let self, !Task.isCancelled, self.composingText == snapshot, !self.isSelected else {
+                    return
+                }
+                // HaniWord: 待つ間にアプリが欄を空にしていたら (送信)、清書を空の欄に書き戻さずに入力を捨てる
+                if self.hostClearedField(at: "refine") {
+                    self.discardCompositionAfterHostClear()
                     return
                 }
                 self.setResult(stage: .refine)
@@ -1854,6 +1912,11 @@ extension InputManager {
         self.typoTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.typoDelayNanoseconds)
             guard let self, !Task.isCancelled, self.composingText == snapshot, !self.isSelected else {
+                return
+            }
+            // HaniWord: 待つ間にアプリが欄を空にしていたら (送信)、候補を空の欄の入力に混ぜずに入力を捨てる
+            if self.hostClearedField(at: "typo") {
+                self.discardCompositionAfterHostClear()
                 return
             }
             self.applyTypoCandidate()

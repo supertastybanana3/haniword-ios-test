@@ -777,6 +777,12 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
               let last = displayedTextManager.lastOwnMarkedWrite else {
             return
         }
+        // HaniWord: アプリが欄を空にした (送信) なら、見えている字を確定として入れ直さずに入力を捨てる (HaniWordHostClear)
+        if self.inputManager.hostClearedField(at: "selectionDidChange", log: true) {
+            HaniWordHostEventLog.note("path=selection host-cleared")
+            self.inputManager.discardCompositionAfterHostClear()
+            return
+        }
         let sinceOwnWrite = displayedTextManager.millisecondsSinceOwnMarkedWrite ?? 0
         let shown = displayedTextManager.shownMarkedText
         HaniWordHostEventLog.note("selectionDidChange composingLen=\(self.inputManager.composingText.convertTarget.count) shownLen=\(shown.count) dLeft=\(left.count - last.state.left.count) dRight=\(right.count - last.state.right.count) center=\(center.count) sinceOwnWriteMs=\(sinceOwnWrite)")
@@ -873,6 +879,14 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             if !variableStates.tabManager.existentialTab().replacementTarget.isEmpty {
                 self.inputManager.updateTextReplacementCandidates(left: a_left, center: a_center, right: a_right, target: variableStates.tabManager.existentialTab().replacementTarget)
             }
+        }
+        // HaniWord: アプリが欄を空にした (送信) なら、自分の知らせの見分けより先に、確定も書き込みもせずに入力を捨てる (HaniWordHostClear)。
+        // iPadOS 27 では下線の字だけの空の欄は送信の前も後も左・中・右が空に見え、自分の知らせと読んで入力を残していた
+        if self.inputManager.hostClearedField(at: "textDidChange", log: true) {
+            HaniWordHostEventLog.note("path=host-cleared")
+            self.inputManager.discardCompositionAfterHostClear()
+            self.textChangeContext.reset()
+            return
         }
         // 前のデータが保存されていない場合は操作しない
         guard let before = self.textChangeContext.before else {

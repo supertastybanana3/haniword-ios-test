@@ -610,6 +610,46 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         app.terminate()
     }
 
+    /// アプリの側が欄を空にする (チャットのアプリの送信ボタン) と、キーボードの中の入力中の字も捨てる。
+    /// (イ) 手が止まって清書が走ったあとに送信、(ロ) 打ち終えてすぐ (清書を待つ間) に送信。どちらも欄は空のまま (清書を書き戻さない)、
+    /// 次の 1 字は新しく打ち始めた字だけになる (前の字が下線ごと戻らない)
+    func test11_UIKitHostClear() {
+        let scenario = "host_clear"
+        var app = launch(mode: "uikit", cursor: 0, live: true, document: "")
+        var found = ensureHaniWordKeyboard(app, scenario: scenario)
+        if found == nil {
+            app.terminate()
+            addKeyboardInSettings(scenario: scenario)
+            app = launch(mode: "uikit", cursor: 0, live: true, document: "")
+            found = ensureHaniWordKeyboard(app, scenario: scenario)
+        }
+        guard let keys = found else {
+            snapshot("\(scenario)_nokeyboard")
+            XCTFail("\(scenario): HaniWord のキーボードに切り替えられない")
+            return
+        }
+        for (label, wait) in [("after_refine", 1.2), ("before_refine", 0.05)] {
+            typeWord(app, .haniword(keys), "yuuyakenosora")
+            Thread.sleep(forTimeInterval: wait)
+            log(scenario, "\(label)_typed", state(app))
+            app.buttons["probe-send"].tap()
+            let cleared = stableState(app)
+            log(scenario, "\(label)_sent", cleared)
+            snapshot("\(scenario)_\(label)_sent")
+            XCTAssertEqual(cleared.text, "", "\(scenario) \(label): 送信のあとに欄に字が残った \(cleared.raw)")
+            typeWord(app, .haniword(keys), "a")
+            let next = stableState(app)
+            log(scenario, "\(label)_next", next)
+            snapshot("\(scenario)_\(label)_next")
+            XCTAssertEqual(next.text, "あ", "\(scenario) \(label): 次の 1 字で前の字が戻った \(next.raw)")
+            // 次の段のために、打った 1 字も送信で消す
+            app.buttons["probe-send"].tap()
+            _ = stableState(app)
+        }
+        log(scenario, "history", ProbeState(history(app)))
+        app.terminate()
+    }
+
     func test1_UIKitLive() {
         runInsertion(scenario: "uikit", mode: "uikit", live: true, startAtEnd: false)
     }

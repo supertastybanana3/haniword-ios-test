@@ -39,6 +39,8 @@ final public class DisplayedTextManager {
     /// iPadOS 27 の UITextDocumentProxy は、入力中の左の文脈に下線の字を含めない (12-05 の実機の記録)。そのため、入力中にも
     /// 変化の知らせを送る入力欄では、自分の下線の字の書き込みの知らせが「前と後が同じで、書く前の形のまま」で届く
     private(set) public var lastOwnMarkedWrite: (state: ObservedTextState, at: Date)?
+    /// HaniWord: 自分で下線の字を書いた直後の欄の hasText (書くたびに控える。アプリが欄を空にした〈送信〉かの見分け。HaniWordHostClear)
+    private(set) public var hasTextAfterOwnMarkedWrite: Bool?
     private var proxy: (any UITextDocumentProxy)? {
         switch preferredTextProxy {
         case .main: return displayedTextProxy
@@ -101,6 +103,7 @@ final public class DisplayedTextManager {
         self.ikTextFieldProxy = nil
         self.hasOwnMarkedText = false
         self.lastOwnMarkedWrite = nil
+        self.hasTextAfterOwnMarkedWrite = nil
     }
 
     /// 入力を停止する
@@ -117,6 +120,7 @@ final public class DisplayedTextManager {
         }
         self.hasOwnMarkedText = false
         self.lastOwnMarkedWrite = nil
+        self.hasTextAfterOwnMarkedWrite = nil
         self.composingText = .init()
         self.displayedLiveConversionText = nil
     }
@@ -176,6 +180,7 @@ final public class DisplayedTextManager {
         self.proxy?.setMarkedText(text, selectedRange: NSRange(location: cursorPosition, length: 0))
         self.hasOwnMarkedText = !text.isEmpty
         self.lastOwnMarkedWrite = text.isEmpty ? nil : before.map { ($0, Date()) }
+        self.hasTextAfterOwnMarkedWrite = text.isEmpty ? nil : self.proxy?.hasText
         let after = before.map {
             self.observedStateByApplyingMarkedText(text, selectedRange: NSRange(location: cursorPosition, length: 0), to: $0)
         }
@@ -221,6 +226,7 @@ final public class DisplayedTextManager {
         // 下線の字があれば、入れた字がそれを置き換える
         self.hasOwnMarkedText = false
         self.lastOwnMarkedWrite = nil
+        self.hasTextAfterOwnMarkedWrite = nil
         self.textChangedCount += 1
     }
 
@@ -442,6 +448,28 @@ final public class DisplayedTextManager {
             return false
         }
         return before == after && after == last.state && after.center.isEmpty
+    }
+
+    /// HaniWord: 今の欄の hasText (読めなければ nil。アプリが欄を空にしたかの見分けと記録に使う)
+    @MainActor
+    public var proxyHasText: Bool? {
+        self.proxy?.hasText
+    }
+
+    /// HaniWord: 今の欄の左・中・右 (読めなければ nil)
+    @MainActor
+    public var currentObservedState: ObservedTextState? {
+        self.observedTextState()
+    }
+
+    /// HaniWord: アプリが欄を空にした (送信) あと、欄には何も書かず (下線も外さず) に入力中の状態だけを捨てる
+    @MainActor
+    public func forgetCompositionAfterHostClear() {
+        self.hasOwnMarkedText = false
+        self.lastOwnMarkedWrite = nil
+        self.hasTextAfterOwnMarkedWrite = nil
+        self.composingText = .init()
+        self.displayedLiveConversionText = nil
     }
 
     /// HaniWord: 今見せている下線の字 (ライブ変換の字か、入力中の読み)
