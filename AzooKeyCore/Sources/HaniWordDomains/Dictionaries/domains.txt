@@ -6,6 +6,7 @@ earth
 geography
 history
 it
+kokugo
 law
 math
 medicine

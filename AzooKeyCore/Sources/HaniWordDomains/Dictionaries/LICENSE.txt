@@ -84,6 +84,13 @@ https://creativecommons.org/licenses/by-sa/4.0/deed.ja
   (本文に出る数学の用語を選び、読みを付けました。文部科学省ウェブサイト利用規約による)
 - 同音語の優遇の語 (domain_math_boost.tsv) の一部と目印の語 (domain_math_signals.txt) は、HaniWord の開発者が選びました。
 
+■ 国語 (kokugo。国文法・修辞の用語と、文学史の作品・流派の名前)
+- 日本語版ウィキペディア (2026-11-01 のダンプ) の修辞・国語・文学史の分野の記事 (記事「修辞技法」に並ぶ技法の名前を含む) の題名と冒頭の読み (CC BY-SA 4.0)。
+  使った記事の一覧は domain_kokugo_wikipedia.txt。
+- 読みは、JMdict (CC BY-SA 4.0、上と同じ)・Mozc の公開辞書 (下と同じ)・SudachiDict (Apache License 2.0)・
+  日本語版ウィクショナリー (https://ja.wiktionary.org/ 、CC BY-SA 4.0) の同じ表記の語の読みと照らし合わせて確かめました
+  (出典の列の JMdict・Mozc・SudachiDict・Wiktionary は、読みが合った辞書です)。
+
 ■ 英字の略語の表 (domain_<名前>_abbrev.txt。医学・生物・化学・情報・地学・建築・法律・地理・歴史)
 - 各分野の日本語版ウィキペディアの記事 (CC BY-SA 4.0。上の各分野と同じ記事) の冒頭に出てくる英字の略語と、JMdict (CC BY-SA 4.0、上と同じ) の英字の見出しのうち
   分野の印が付いたものを材料に、HaniWord の開発者が選びました (AI でその分野の略語かを判定し、小文字で打つとローマ字として読める語は除いた)。

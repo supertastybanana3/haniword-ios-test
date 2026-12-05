@@ -13,7 +13,7 @@ import KanaKanjiConverterModuleWithDefaultDictionary
 import XCTest
 
 final class HaniWordDomainsTests: XCTestCase {
-    static let expectedNames = ["architecture", "biology", "chemistry", "earth", "geography", "history", "it", "law", "math", "medicine", "religion"]
+    static let expectedNames = ["architecture", "biology", "chemistry", "earth", "geography", "history", "it", "kokugo", "law", "math", "medicine", "religion"]
 
     static let samples: [(domain: String, reading: String, word: String)] = [
         ("architecture", "かたもちばり", "片持梁"),
@@ -23,6 +23,7 @@ final class HaniWordDomainsTests: XCTestCase {
         ("geography", "ぶながだけ", "武奈ヶ岳"),
         ("history", "りょうのしゅうげ", "令集解"),
         ("it", "じっしんすう", "10進数"),
+        ("kokugo", "あさぎぞら", "浅黄空"),
         ("law", "りゅうちてつづき", "領置手続"),
         ("math", "ぜろいんし", "零因子"),
         ("medicine", "かんてつしょう", "肝蛭症"),
@@ -360,7 +361,7 @@ final class HaniWordDomainsTests: XCTestCase {
             XCTAssertFalse(self.appears(converter, s.reading, s.word, memory: memory), "本体の辞書だけで出る: \(s.word)")
         }
         converter.updateDomainDictionaries(directoryURL: dir, identifiers: HaniWordDomainDictionaries.identifiers(off: []))
-        XCTAssertEqual(converter.domainDictionaryIdentifiers.count, 11)
+        XCTAssertEqual(converter.domainDictionaryIdentifiers.count, Self.expectedNames.count)
         for s in Self.samples {
             XCTAssertTrue(self.appears(converter, s.reading, s.word, memory: memory), "分野 \(s.domain) がオンなのに出ない: \(s.word)")
         }
@@ -373,6 +374,33 @@ final class HaniWordDomainsTests: XCTestCase {
         converter.updateDomainDictionaries(directoryURL: dir, identifiers: HaniWordDomainDictionaries.identifiers(off: Self.expectedNames))
         for s in Self.samples {
             XCTAssertFalse(self.appears(converter, s.reading, s.word, memory: memory), "全部オフでも出る: \(s.word)")
+        }
+    }
+
+    /// 国語の分野辞書 (Windows 版 d591351 の kokugo.tsv から書き出し): 修辞の用語が出る。
+    /// 同じ読みのふつうの語が本体の辞書にある語 (Windows 版で優遇しない語) の読みや、それを含む自作の文では、国語をオンにしても 1 番が替わらない
+    /// (Windows 版の本体の辞書と iPad 版の本体の辞書は版が違うので、iPad 版の辞書で確かめる)
+    func testKokugoWordsAppearWithoutChangingCommonReadings() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordDomainsKokugo")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+
+        self.apply(converter, directory: dir, off: ["kokugo"])
+        XCTAssertFalse(self.appears(converter, "かつゆ", "活喩", memory: memory), "国語がオフでも出る: 活喩")
+        let commonReadings = ["わか", "わし", "かんしょう", "はいかいし", "ほんかどり", "やまのい", "びょうく", "だんだら", "きょうかく", "ぐさい",
+                              "はいたいし", "たんぱい", "くまたがり", "かつゆ",
+                              "わかをよむ", "えいがをかんしょうする", "やまのいえにいく"]
+        var offTop: [String: String] = [:]
+        for reading in commonReadings {
+            offTop[reading] = self.mainResults(converter, reading, memory: memory).first?.text
+        }
+        self.apply(converter, directory: dir)
+        XCTAssertTrue(self.appears(converter, "かつゆ", "活喩", memory: memory), "国語がオンなのに出ない: 活喩")
+        for reading in commonReadings {
+            let onTop = self.mainResults(converter, reading, memory: memory).first?.text
+            print("HANIWORD_KOKUGO \(reading) off=\(offTop[reading] ?? "-") on=\(onTop ?? "-")")
+            XCTAssertEqual(onTop, offTop[reading], "国語をオンにしたら 1 番が替わった: \(reading)")
         }
     }
 
