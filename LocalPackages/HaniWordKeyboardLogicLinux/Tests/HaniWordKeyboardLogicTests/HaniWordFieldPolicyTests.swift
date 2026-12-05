@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Tests/KeyboardViewsTests/HaniWordFieldPolicyTests.swift

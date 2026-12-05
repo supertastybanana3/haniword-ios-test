@@ -169,6 +169,11 @@ public struct HaniWordAutoEnglish: Sendable {
         hw_english_ready()
     }
 
+    /// 今の入力欄が覚えない欄か (ユーザー名・ワンタイムコードなど。真のあいだは英字の打ち分けの学習を書かない)
+    public static func setPrivateField(_ on: Bool) {
+        hw_english_set_private_field(on)
+    }
+
     /// 入力欄が変わった (今の文に日本語があるか・英語の文の続きかを忘れる)
     public static func forgetContext() {
         hw_english_forget_context()
