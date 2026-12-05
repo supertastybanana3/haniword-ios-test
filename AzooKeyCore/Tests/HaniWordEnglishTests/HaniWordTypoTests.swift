@@ -434,6 +434,18 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertTrue(HaniWordTypo.alternatives(typed: "kawuta", touches: touched("kawuta", 4, "r"), model: model).contains { $0.typed == "kawura" })
     }
 
+    /// 打った 、 を隣の字のキー (m・k・l) の押し外しの元にする (頼んだときだけ)
+    func testCommaKeyAlternatives() {
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        XCTAssertEqual(Set(HaniWordKeyLayout.neighbors(of: "、").filter { $0.isLetter }), ["m", "k", "l"])
+        let typed = "hanabitaika、i"
+        let with = HaniWordTypo.alternatives(typed: typed, touches: [], model: model, punctuation: true)
+        XCTAssertTrue(with.contains { $0.typed == "hanabitaikai" && $0.from == "、" && $0.kind == .substitution })
+        XCTAssertFalse(HaniWordTypo.alternatives(typed: typed, touches: [], model: model).contains { $0.from == "、" })
+        // 字のキーを 、 に替える替え方は作らない
+        XCTAssertFalse(HaniWordTypo.alternatives(typed: "hanabitaikai", touches: [], model: model, punctuation: true).contains { $0.to == "、" })
+    }
+
     /// 読めずに残った所が 2 か所ある列: 所ごとに 1 字足す替え方を 2 つまで組み合わせ、確かな物だけ。1 か所なら作らない
     func testPairInsertion() {
         let converter = KanaKanjiConverter.withDefaultDictionary()

@@ -1848,7 +1848,9 @@ extension InputManager {
         let insertion = !self.modeKActive && (insertable != nil || !self.autoEnglish.englishActive)
         let times = self.typoTimes.count == typed.count ? self.typoTimes : []
         let timing = Self.touchAdaptationEnabled ? self.loadTouchAdaptation().timing : nil
-        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable, times: times, timing: timing)
+        // 打った 、 も、隣の字のキー (m・k・l) の押し外しの元にする
+        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable, times: times, timing: timing,
+                                                     punctuation: true)
         guard !alternatives.isEmpty || insertion else {
             return
         }
