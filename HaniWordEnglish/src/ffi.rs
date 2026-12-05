@@ -430,6 +430,12 @@ pub unsafe extern "C" fn hw_english_did_commit(typed: *const c_char, committed: 
     });
 }
 
+/// 今の入力欄が覚えない欄か (ユーザー名・ワンタイムコードなど。真のあいだは英字の打ち分けの学習をファイルに書かない)
+#[no_mangle]
+pub extern "C" fn hw_english_set_private_field(on: bool) {
+    crate::engine::direct_field::set_private_field(on);
+}
+
 /// 入力欄が変わった (今の文に日本語があるかを忘れる)
 #[no_mangle]
 pub extern "C" fn hw_english_forget_context() {

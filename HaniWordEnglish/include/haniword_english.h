@@ -38,6 +38,8 @@ bool hw_english_number_continues(const char *reading, uint32_t char_before);
 void hw_script_reset(void);
 // 1 字 (code) を上付き・下付きとして入れるか。NULL ならふつうに入れる。"M"+記号 / "R"+戻す英字+タブ+字 / "I"+字 / "0" / "V"+字。hw_english_free で放す
 char *hw_script_input(uint32_t code, const char *reading, const char *typed);
+// 今の入力欄が覚えない欄か (真のあいだは英字の打ち分けの学習をファイルに書かない)
+void hw_english_set_private_field(bool on);
 // 入力欄が変わった
 void hw_english_forget_context(void);
 void hw_english_free(char *p);

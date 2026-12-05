@@ -190,6 +190,16 @@ public struct TabManager {
         (actualTab(of: KeyboardTab.UserDependentTab.japanese, config: config), .user_dependent(.japanese))
     }
 
+    /// HaniWord: 一時の切り替えを戻す (入力欄の種類の決まりで切り替えた欄を離れたとき)。一時の切り替えが無ければ何もしない
+    @MainActor mutating func clearTemporalTab(variableStates: VariableStates) {
+        guard self.temporalTab != nil else {
+            return
+        }
+        self.temporalTab = nil
+        let actualTab = Self.existentialTab(of: self.currentTab, config: config)
+        self.updateVariableStates(variableStates, inputStyle: actualTab.inputStyle, language: actualTab.language)
+    }
+
     @MainActor mutating func setTemporalTab(_ destination: KeyboardTab, variableStates: VariableStates) {
         let actualTab: KeyboardTab.ExistentialTab
         switch destination {

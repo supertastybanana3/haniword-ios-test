@@ -453,8 +453,8 @@ final class InputManager {
         guard let lastUsedCandidate = predictionManager.getLastCandidate() else {
             return
         }
-        // HaniWord: パスワードらしい形なら覚えない (Windows 版の学習の守り)
-        if HaniWordLearningGuard.admitPrediction(previousText: lastUsedCandidate.text, predictionText: candidate.text) {
+        // HaniWord: パスワードらしい形・覚えない欄 (HaniWordFieldPolicy) なら覚えない (Windows 版の学習の守り)
+        if HaniWordFieldPolicy.currentFieldLearns && HaniWordLearningGuard.admitPrediction(previousText: lastUsedCandidate.text, predictionText: candidate.text) {
             self.kanaKanjiConverter.updateLearningData(lastUsedCandidate, with: candidate)
         } else {
             self.kanaKanjiConverter.updateLearningData(HaniWordLearningGuard.notLearned(lastUsedCandidate))
@@ -496,6 +496,11 @@ final class InputManager {
     /// HaniWord: 確定した候補を学習に書く。学習の守り (Windows 版の変換サーバーの learn_segments・learnOne と同じ決まり) を通らなければ書かない:
     /// パスワードらしい形・利用者が登録した語を含む候補・記号だけの読みは覚えない。記号だけの語と数字の書き方は 3 回選んで覚える。表を読み終える前は覚えない
     @MainActor private func updateLearningData(_ candidate: Candidate) {
+        // HaniWord: 覚えない欄 (ユーザー名・ワンタイムコード・カードの番号など、HaniWordFieldPolicy) では何も覚えない
+        guard HaniWordFieldPolicy.currentFieldLearns else {
+            self.kanaKanjiConverter.updateLearningData(HaniWordLearningGuard.notLearned(candidate))
+            return
+        }
         self.altInputHandler?.noteCommitted(candidate)
         // 読み間違いの本来の形 (「もしかして」の候補) は、読み間違いの読みで覚えない (読み間違いを強めない)
         if HaniWordLearningGuard.admit(candidate) && candidate.misreadingNote == nil {
@@ -569,6 +574,8 @@ final class InputManager {
         if autoEnglishOn {
             // 確定した字はまだ文書に入っていないので、キャレットの前の文字列に足して渡す
             let textBefore = composingText.isEmpty ? self.getSurroundingText().leftText + candidate.text : nil
+            // HaniWord: 覚えない欄 (ユーザー名・ワンタイムコードなど) では、英字の打ち分けの学習も書かない
+            HaniWordAutoEnglish.setPrivateField(!HaniWordFieldPolicy.currentFieldLearns)
             self.autoEnglish.willInput(keyText, inputStyle: inputStyle, composingText: composingText, textBefore: textBefore)
         }
         composingText.insertAtCursorPosition(text, inputStyle: inputStyle)
@@ -774,6 +781,8 @@ final class InputManager {
         let startsComposition = self.composingText.isEmpty
         if autoEnglishOn {
             let textBefore = self.composingText.isEmpty ? self.getSurroundingText().leftText : nil
+            // HaniWord: 覚えない欄 (ユーザー名・ワンタイムコードなど) では、英字の打ち分けの学習も書かない
+            HaniWordAutoEnglish.setPrivateField(!HaniWordFieldPolicy.currentFieldLearns)
             self.autoEnglish.willInput(keyText, inputStyle: inputStyle, composingText: self.composingText, textBefore: textBefore)
         }
         self.composingText.insertAtCursorPosition(text, inputStyle: inputStyle)

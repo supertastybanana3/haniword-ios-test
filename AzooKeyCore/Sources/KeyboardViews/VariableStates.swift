@@ -269,6 +269,10 @@ public final class VariableStates: ObservableObject {
 
     @MainActor public func initialize() {
         self.tabManager.initialize(variableStates: self)
+        // HaniWord: キーボードを出し直したら、欄の種類の決まり (始めのタブ) をかけ直す (同じ欄でも、出し直しでタブが戻るため)
+        self.textContentType = nil
+        self.fieldPolicyTabApplied = false
+        HaniWordFieldPolicy.currentFieldLearns = true
     }
 
     @MainActor public func closeKeyboard() {
@@ -321,6 +325,54 @@ public final class VariableStates: ObservableObject {
             return
         }
         self.textContentType = type
+        // HaniWord: ユーザー名・パスワード・メールアドレスの欄は英字のタブ、ワンタイムコード・カードの番号の欄は数字のキーボードで始め、どれも学習しない
+        // (HaniWordFieldPolicy)。始めのタブは一時の切り替え (keyboardType の .URL・.numberPad と同じ。利用者が自分でタブを替えたらそれに従う)。
+        // 決まりのある欄を離れたら、その切り替えを戻す (利用者が替えていなければ)
+        let rule = HaniWordFieldPolicy.rule(Self.fieldKind(type))
+        HaniWordFieldPolicy.currentFieldLearns = rule?.learns ?? true
+        if let rule {
+            let tab: KeyboardTab = switch rule.tab {
+            case .latin: .user_dependent(.english)
+            case .numberPad: .existential(.custard(.numberPad))
+            }
+            // keyboardType で数字・英字のキーボードにしてある欄はそのまま
+            let plainKeyboards: [UIKeyboardType] = [.default, .asciiCapable, .namePhonePad, .twitter, .webSearch]
+            if plainKeyboards.contains(self.keyboardType) {
+                self.setTab(tab, temporary: true)
+                self.fieldPolicyTabApplied = true
+            }
+        } else if self.fieldPolicyTabApplied {
+            // 利用者が自分でタブを替えていれば一時の切り替えはもう無い (moveTab が消す) ので、何もしない
+            self.tabManager.clearTemporalTab(variableStates: self)
+            self.fieldPolicyTabApplied = false
+        }
+    }
+
+    /// HaniWord: 欄の種類の決まりで一時にタブを切り替えたか (欄を離れたときに戻す)
+    @MainActor private var fieldPolicyTabApplied = false
+
+    /// HaniWord: textContentType を、決まりで見る欄の種類に
+    static func fieldKind(_ type: UITextContentType?) -> HaniWordFieldKind? {
+        guard let type else {
+            return nil
+        }
+        switch type {
+        case .username: return .username
+        case .password: return .password
+        case .newPassword: return .newPassword
+        case .emailAddress: return .emailAddress
+        case .oneTimeCode: return .oneTimeCode
+        case .creditCardNumber: return .creditCardNumber
+        default: break
+        }
+        if #available(iOS 17.0, *) {
+            switch type {
+            case .creditCardSecurityCode: return .creditCardSecurityCode
+            case .creditCardExpiration, .creditCardExpirationMonth, .creditCardExpirationYear: return .creditCardExpiration
+            default: break
+            }
+        }
+        return nil
     }
 
     @MainActor public func setEnterKeyState(_ state: RoughEnterKeyState) {
