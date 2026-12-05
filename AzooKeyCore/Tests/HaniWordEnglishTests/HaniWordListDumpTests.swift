@@ -209,9 +209,10 @@ final class HaniWordListDumpTests: XCTestCase {
         var lines: [String] = []
         let labels: [String] = ["off"] + (ProcessInfo.processInfo.environment["HANIWORD_LISTDUMP_HM"] ?? "").split(separator: ",").map(String.init)
         for label in labels {
-        let margin = Float(label.drop { $0 == "x" || $0 == "z" })
+        let letters = String(label.prefix { $0.isLetter })
+        let margin = label == "off" ? nil : Float(label.dropFirst(letters.count))
         self.homophoneMargin = margin
-        self.homophoneSpans = label.hasPrefix("z")
+        self.homophoneSpans = letters.hasPrefix("z")
         for (variant, zenz) in variants {
             let converter = KanaKanjiConverter.withDefaultDictionary()
             converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
