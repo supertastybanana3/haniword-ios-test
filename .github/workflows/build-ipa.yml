@@ -848,6 +848,7 @@ jobs:
           rm -f "$RUNNER_TEMP/stagedump/input.jsonl"
           mkdir -p stagedump_out
           for f in "$RUNNER_TEMP"/stagedump/out/*.jsonl; do [ -f "$f" ] && cp "$f" "stagedump_out/${{ matrix.set }}_$(basename "$f" .jsonl)_${{ matrix.hm || 'off' }}.jsonl"; done
+          for f in "$RUNNER_TEMP"/stagedump/out/*.txt; do [ -f "$f" ] && cp "$f" "stagedump_out/${{ matrix.set }}_$(basename "$f" .txt)_${{ matrix.hm || 'off' }}.txt"; done
           mv stage_dump.log "stagedump_out/${{ matrix.set }}_${{ matrix.variant }}_${{ matrix.hm || 'off' }}.log" 2>/dev/null || true
           .github/scripts/addon.sh seal stagedump_out/*
 
