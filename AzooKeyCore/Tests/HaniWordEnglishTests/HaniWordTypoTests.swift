@@ -457,6 +457,25 @@ final class HaniWordTypoTests: XCTestCase {
             return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
         }
         let choice = HaniWordTypo.choosePair(original: "hnabtaikai", convert: convert)
+        if choice == nil {
+            // 調べ: 1 か所ずつ足した列と、2 か所に足した列の変換 (環境で点が違うとき)
+            let vowels = ["a", "i", "u", "e", "o"]
+            for v in vowels {
+                for typed in ["h" + v + "nabtaikai", "hnab" + v + "taikai"] {
+                    let c = convert(typed)
+                    print("HANIWORD_PAIR one \(typed) \(c?.text ?? "-") \(c.map { String(Float($0.value)) } ?? "-")")
+                }
+            }
+            for v in vowels {
+                for w in vowels {
+                    let typed = "h" + v + "nab" + w + "taikai"
+                    let c = convert(typed)
+                    print("HANIWORD_PAIR two \(typed) \(c?.text ?? "-") \(c.map { String(Float($0.value)) } ?? "-") \(c.map { HaniWordCandidates.reading(of: $0) } ?? "-")")
+                }
+            }
+            let base = convert("hnabtaikai")
+            print("HANIWORD_PAIR base \(base?.text ?? "-") \(base.map { String(Float($0.value)) } ?? "-")")
+        }
         XCTAssertEqual(choice?.alternative.typed, "hanabitaikai")
         XCTAssertEqual(choice?.alternative.kind, .pair)
         XCTAssertEqual(choice.map { HaniWordCandidates.reading(of: $0.candidate) }, "ハナビタイカイ")
