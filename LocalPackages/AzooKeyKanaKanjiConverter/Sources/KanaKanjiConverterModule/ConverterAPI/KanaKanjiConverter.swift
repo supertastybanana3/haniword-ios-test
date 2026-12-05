@@ -481,6 +481,21 @@ public final class KanaKanjiConverter {
             .map { $0.data[0] }
     }
 
+    /// HaniWord (iPad、Windows 版の dictionaryCoverCandidates と同じ): 読み全体を maxWords 語までで覆う辞書の語の並び (値の高い順)。
+    /// dictionaryWordCandidates と同じく今の入力の格子を替えない
+    public func dictionaryCoverCandidates(_ inputData: ComposingText, options: ConvertRequestOptions, maxWords: Int) -> [[DicdataElement]] {
+        guard !inputData.convertTarget.isEmpty else {
+            return []
+        }
+        self.dicdataStoreState.updateIfRequired(options: options)
+        let ruby = inputData.convertTarget.toKatakana()
+        let result = self.converter.kana2lattice_all(inputData, N_best: options.N_best, needTypoCorrection: false, dicdataStoreState: self.dicdataStoreState)
+        return result.result.getCandidateData().map { self.converter.processClauseCandidate($0) }
+            .filter { !$0.data.isEmpty && $0.data.count <= maxWords && $0.data.map(\.ruby).joined() == ruby }
+            .sorted { $0.value > $1.value }
+            .map(\.data)
+    }
+
     /// HaniWord (iPad、Windows 版の fusionPathValue と同じ式): 語の並びの辞書の道の点 (各語の値＋品詞の連接、文頭・文末込み)。
     /// 学習の語は学習の前の辞書の値で数える (学習の値は辞書の語のほぼ全部に勝つので、そのまま足すと学習に引っ張られる)
     public func pathValue(_ data: [DicdataElement]) -> PValue {

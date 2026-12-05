@@ -26,65 +26,105 @@ public enum HaniWordHomophoneList {
         word.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) || $0.value == 0x3005 }
     }
 
-    /// best (1 番の語の並び) の自立語 (読み 2 字以上) ごとに、alternatives (同じ読みの 1 語の候補) から表記の違う漢字を含む語を取り、その語だけ替えた並びと
-    /// 元の並びの pathValue の差 (元 − 替えた形) を出す。替えた全文が present (もう一覧にある全文) にあるものは数えない。
-    /// 差の最小がいちばん小さい所 (同じなら後ろの所) を選び、そこを差の小さい順に limit 個まで替えた並び。選んだ所の最小の差が margin より大きければ空
-    public static func variants(_ best: [DicdataElement], alternatives: (DicdataElement) -> [DicdataElement],
-                                pathValue: ([DicdataElement]) -> PValue, margin: Float, limit: Int = 2,
-                                present: Set<String> = []) -> [[DicdataElement]] {
+    /// 替えた所 1 つの同音語の全文
+    public struct Variant: Sendable {
+        /// 替えた全文の語の並び
+        public let data: [DicdataElement]
+        /// 1 番の語の並びで替えた語
+        public let replaced: DicdataElement
+        /// 替えた語の代わりに入れた語の並び (1 語、または 語幹＋かなだけの語 の 2 語)
+        public let replacement: [DicdataElement]
+        /// 辞書の道の点の差 (元 − 替えた形)
+        public let gap: Float
+    }
+
+    /// best (1 番の語の並び) の、漢字を含む自立語 (読み 2 字以上) ごとに、alternatives (その語の読みを 2 語までで覆う辞書の並び) から、
+    /// 頭の語が漢字を含み、2 語なら 2 語目がかなだけの語 (語幹＋し・する) で、表記が元の語と違う物を取り、その語だけ替えた並びと元の並びの pathValue の差
+    /// (元 − 替えた形) を出す。替えた全文が excluded (数えない全文) にあるものは数えない。差の最小がいちばん小さい所 (同じなら後ろの所) を選び、
+    /// そこを差の小さい順に limit 個まで替えた並び。選んだ所の最小の差が margin より大きければ空。
+    /// iPad の辞書には し まで含んだ 1 語 (語幹＋し の読みの 1 語) があり、1 語で覆う同音語が無いので 2 語の形も数える。漢字 2 つの分け方は意味の無い全文が増えるので数えない。
+    /// かなだけの元の語は替えない (AI が かなの並びを名詞 1 語にしたとき、漢字の同音語に替えた全文が前に入る害があった。Windows 版と同じ決まり)
+    public static func spotVariants(_ best: [DicdataElement], alternatives: (DicdataElement) -> [[DicdataElement]],
+                                    pathValue: ([DicdataElement]) -> PValue, margin: Float, limit: Int = 2,
+                                    excluded: Set<String> = []) -> [Variant] {
         let base = Float(pathValue(best))
-        var chosen: (index: Int, scored: [(element: DicdataElement, gap: Float)])?
-        for (i, element) in best.enumerated() where Self.isContentWord(element) && element.ruby.count >= 2 {
+        var chosen: [Variant]?
+        for (i, element) in best.enumerated() where Self.isContentWord(element) && element.ruby.count >= 2 && Self.hasKanji(element.word) {
             var seen: Set<String> = [element.word]
-            var scored: [(element: DicdataElement, gap: Float)] = []
-            for alternative in alternatives(element) where alternative.ruby == element.ruby && !seen.contains(alternative.word) && Self.hasKanji(alternative.word) {
-                seen.insert(alternative.word)
-                var data = best
-                data[i] = alternative
-                if present.contains(data.map(\.word).joined()) {
+            var scored: [Variant] = []
+            for sequence in alternatives(element) {
+                guard let head = sequence.first, sequence.count <= 2, sequence.map(\.ruby).joined() == element.ruby, Self.hasKanji(head.word),
+                      sequence.count == 1 || !Self.hasKanji(sequence[1].word) else {
                     continue
                 }
-                scored.append((alternative, base - Float(pathValue(data))))
+                let word = sequence.map(\.word).joined()
+                guard !seen.contains(word) else {
+                    continue
+                }
+                seen.insert(word)
+                var data = best
+                data.replaceSubrange(i ... i, with: sequence)
+                if excluded.contains(data.map(\.word).joined()) {
+                    continue
+                }
+                scored.append(Variant(data: data, replaced: element, replacement: sequence, gap: base - Float(pathValue(data))))
             }
             scored.sort { $0.gap < $1.gap }
             guard let first = scored.first, first.gap <= margin else {
                 continue
             }
-            if let current = chosen, first.gap > current.scored[0].gap {
+            if let current = chosen, first.gap > current[0].gap {
                 continue
             }
-            chosen = (i, scored)
+            chosen = scored
         }
         guard let chosen else {
             return []
         }
-        return chosen.scored.filter { $0.gap <= margin }.prefix(limit).map { alternative in
-            var data = best
-            data[chosen.index] = alternative.element
-            return data
-        }
+        return Array(chosen.filter { $0.gap <= margin }.prefix(limit))
     }
 
-    /// 一覧の 1 番 (打った読み全体の候補で、表記が語の並びのとおりのとき) に variants をかけ、替えた全文を 1 番のすぐ後ろ (2・3 番) に入れる。
-    /// 足した候補の表記も返す (書き出しの印)。1 番とほかの並びは替えない
+    /// 1 語の同音語だけで替える形 (Windows 版の homophoneListVariants と同じ)
+    public static func variants(_ best: [DicdataElement], alternatives: (DicdataElement) -> [DicdataElement],
+                                pathValue: ([DicdataElement]) -> PValue, margin: Float, limit: Int = 2,
+                                present: Set<String> = []) -> [[DicdataElement]] {
+        Self.spotVariants(best, alternatives: { alternatives($0).map { [$0] } }, pathValue: pathValue, margin: margin, limit: limit, excluded: present).map(\.data)
+    }
+
+    /// 一覧の 1 番 (打った読み全体の候補で、表記が語の並びのとおりのとき) に spotVariants をかけ、替えた全文を 1 番のすぐ後ろ (2・3 番) に入れる。1 番は替えない。
+    /// Windows 版は同音語の段が AI の 1 番のすぐ後ろ (ほかの段より前) にあるので、数えない全文は 1 番だけで、あとの段の同じ全文は前に入った方が残る。
+    /// iPad 版の一覧は先に全部並ぶので、同じ形にするため、数えない全文は 1 番だけにし、替えた全文が一覧のもっと後ろにあれば、その候補を 2・3 番へ移す。
+    /// 足した・移した候補の表記と印も返す (印: hm、2 語で覆った形は y、一覧の後ろから移した形は p を足す)
     public static func inserting(_ candidates: [Candidate], reading: String, margin: Float,
-                                 alternatives: (DicdataElement) -> [DicdataElement],
-                                 pathValue: ([DicdataElement]) -> PValue) -> (candidates: [Candidate], added: [String]) {
+                                 alternatives: (DicdataElement) -> [[DicdataElement]],
+                                 pathValue: ([DicdataElement]) -> PValue) -> (candidates: [Candidate], added: [String: String]) {
         guard let first = candidates.first, !first.data.isEmpty, first.data.map(\.word).joined() == first.text,
               HaniWordCandidates.reading(of: first) == HaniWordCandidates.katakana(reading) else {
-            return (candidates, [])
+            return (candidates, [:])
         }
-        let present = Set(candidates.map(\.text))
-        let found = Self.variants(first.data, alternatives: alternatives, pathValue: pathValue, margin: margin, present: present)
+        let found = Self.spotVariants(first.data, alternatives: alternatives, pathValue: pathValue, margin: margin, excluded: [first.text])
         guard !found.isEmpty else {
-            return (candidates, [])
-        }
-        let made = found.map { data in
-            Candidate(text: data.map(\.word).joined(), value: first.value, composingCount: first.composingCount,
-                      lastMid: data.last?.mid ?? first.lastMid, data: data)
+            return (candidates, [:])
         }
         var out = candidates
+        var made: [Candidate] = []
+        var tags: [String: String] = [:]
+        for variant in found {
+            let text = variant.data.map(\.word).joined()
+            var tag = "hm"
+            if variant.replacement.count > 1 {
+                tag += "y"
+            }
+            if let index = out.firstIndex(where: { $0.text == text }) {
+                made.append(out.remove(at: index))
+                tag += "p"
+            } else {
+                made.append(Candidate(text: text, value: first.value, composingCount: first.composingCount,
+                                      lastMid: variant.data.last?.mid ?? first.lastMid, data: variant.data))
+            }
+            tags[text] = tag
+        }
         out.insert(contentsOf: made, at: 1)
-        return (out, made.map(\.text))
+        return (out, tags)
     }
 }

@@ -93,7 +93,7 @@ final class InputManager {
     /// HaniWord: 同音の字の選び直しで引いた、読み・表記 → 辞書の語
     private var collocMemo: [String: DicdataElement?] = [:]
     /// HaniWord: 同音語の全文で引いた読みごとの同音語 (入力を終えるまで覚える。手が止まるたびの AI の清書で同じ読みを引き直さない)
-    private var homophoneMemo: [String: [DicdataElement]] = [:]
+    private var homophoneMemo: [String: [[DicdataElement]]] = [:]
     /// HaniWord: 同音の語の組み合わせの表 (キーボードを出したときに裏で写像して読む。読み終わるまでは選び直さない)
     static let collocLoader = HaniWordColloc.Loader(url: HaniWordColloc.tableURL)
 
@@ -2230,7 +2230,7 @@ extension InputManager {
                 lookupOptions = self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: false)
                 lookupOptions?.N_best = 20
             }
-            let found = lookupOptions.map { converter.dictionaryWordCandidates(composing, options: $0) } ?? []
+            let found = lookupOptions.map { converter.dictionaryCoverCandidates(composing, options: $0, maxWords: 2) } ?? []
             if self.homophoneMemo.count >= 256 {
                 self.homophoneMemo.removeAll()
             }
