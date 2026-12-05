@@ -414,6 +414,26 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertTrue(falseShort.isEmpty, "\(falseShort)")
     }
 
+    /// 替えた字が隣の字と合わさって頭の字の無い音になる替え方 (s → w で す → う、u → i で ゆ → い) は作らない
+    func testNoCollapsingAlternatives() {
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        XCTAssertEqual(HaniWordTypo.collapseCount(Array("mizuokewokawu")), 1)
+        XCTAssertEqual(HaniWordTypo.collapseCount(Array("yikidaruma")), 1)
+        XCTAssertEqual(HaniWordTypo.collapseCount(Array("kyoukasho")), 0)
+        let touched = { (typed: String, index: Int, toward: Character) -> [HaniWordTouchPoint?] in
+            var result: [HaniWordTouchPoint?] = Array(typed).map { _ in HaniWordTouchPoint.zero }
+            if let o = HaniWordKeyLayout.offset(from: Array(typed)[index], to: toward) {
+                let length = (o.dx * o.dx + o.dy * o.dy).squareRoot()
+                result[index] = HaniWordTouchPoint(dx: o.dx / length * 0.45, dy: o.dy / length * 0.45)
+            }
+            return result
+        }
+        XCTAssertFalse(HaniWordTypo.alternatives(typed: "mizuokewokasu", touches: touched("mizuokewokasu", 11, "w"), model: model).contains { $0.typed == "mizuokewokawu" })
+        XCTAssertFalse(HaniWordTypo.alternatives(typed: "yukidaruma", touches: touched("yukidaruma", 1, "i"), model: model).contains { $0.typed == "yikidaruma" })
+        // 前の列にもある綴りは替えない理由にしない
+        XCTAssertTrue(HaniWordTypo.alternatives(typed: "kawuta", touches: touched("kawuta", 4, "r"), model: model).contains { $0.typed == "kawura" })
+    }
+
     func testMergeKeepsFirstCandidate() {
         func candidate(_ text: String) -> Candidate {
             Candidate(text: text, value: -10, composingCount: .inputCount(4), lastMid: MIDData.一般.mid, data: [DicdataElement(word: text, ruby: "", cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -10)])

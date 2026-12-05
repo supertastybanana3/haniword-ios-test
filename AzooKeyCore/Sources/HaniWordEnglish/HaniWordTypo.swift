@@ -350,6 +350,21 @@ public enum HaniWordTypo {
     /// 締め切りを過ぎても変換して比べる替えた列の数 (読めない並びが減る替え方が 2 つ並んだときに、片方だけで終えないため)
     public static let minimumEvaluations = 2
 
+    /// 頭の字が読まれずに消える綴り (音の頭の w の後ろの u、y の後ろの i・e) の数
+    static func collapseCount(_ characters: [Character]) -> Int {
+        var count = 0
+        for i in 0 ..< max(0, characters.count - 1) {
+            let c = characters[i]
+            let next = characters[i + 1]
+            // 音の頭 (並びの頭か、前の字が a・i・u・e・o・n か英字でない) の w・y だけ (ky・ry の y は数えない)
+            let starts = i == 0 || !(characters[i - 1].isASCII && characters[i - 1].isLetter) || "aiueon".contains(characters[i - 1])
+            if starts && ((c == "w" && next == "u") || (c == "y" && (next == "i" || next == "e"))) {
+                count += 1
+            }
+        }
+        return count
+    }
+
     /// 読めずに残った字のすぐ後ろに a・i・u・e・o を 1 つ足して、列の全部が読めるようになる替え方。
     /// 足すのは英小文字のうち a・i・u・e・o・n でない字の後ろで、列の最後の字 (打ちかけ) と、っ (同じ字の重ね)・tch の t の後ろには足さない。
     /// insertable は、その位置の字の後ろに足してよいか (英字の打ち分けで英字に決まった所は false)。無ければどこでも
@@ -460,6 +475,10 @@ public enum HaniWordTypo {
             }
             appendSwap(replaced, index: first.start, kind: .headSwap, weight: Self.headSwapWeight)
         }
+        // 替えた字が隣の字と合わさって、頭の字の無い音 (wu → う・yi → い・ye → いぇ) になる替え方は作らない
+        // (す が う になるなど、キーの押し外しでなく 1 字消したのと同じ形になる)
+        let collapses = Self.collapseCount(characters)
+        result.removeAll { Self.collapseCount(Array($0.typed)) > collapses }
         // 読めない並びが減る物 → 読める並びのまれな所 (じぇ など) が減る物 → 空間の点の高い物。まれな所が減る物があるときは、比べる数を広げる
         // (混ぜる閾値はふつうのまま。正しく打った外来語 (じぇっと など) は変換の点で残る)
         result.sort { lhs, rhs in
