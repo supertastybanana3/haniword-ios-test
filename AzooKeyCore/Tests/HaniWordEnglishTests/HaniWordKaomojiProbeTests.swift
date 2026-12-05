@@ -9,6 +9,7 @@ import Foundation
 @testable import HaniWordEnglish
 import HaniWordDomains
 @testable import KanaKanjiConverterModuleWithDefaultDictionary
+import SwiftUtils
 import XCTest
 
 final class HaniWordKaomojiProbeTests: XCTestCase {
@@ -350,5 +351,148 @@ final class HaniWordKaomojiProbeTests: XCTestCase {
         }
         try (lines.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("ek_probe.jsonl"), atomically: true, encoding: .utf8)
         print("HANIWORD_EK_PROBE_SUMMARY rows=\(lines.count)")
+    }
+
+    private struct StagedRow: Encodable {
+        let id: String
+        /// pause_each: 打つたびに手が止まる (清書できる所では毎回清書)。no_pause: 清書しない
+        let scenario: String
+        let n: Int
+        let target: String
+        /// draft: 辞書だけの一覧の 1 番目 (読みが同じ最初)。kept_anchor / kept_rest: 清書した前のほうを残した仮表示 (つなぎで切れた・切れず後ろだけを文の頭から)。
+        /// tail: 打ちかけの子音。refine: 清書。space: 次候補
+        let path: String
+        let live: String
+        let front: String?
+        let liveData: [Element]
+    }
+
+    /// キーボードの setResult の段取り (仮表示・清書・清書した前のほうを残す仮表示) を再現して、打つたびのライブ変換の字と作った道を書き出す
+    func testStagedLiveProbe() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let inputPath = environment["HANIWORD_EK_PROBE_INPUT"], FileManager.default.fileExists(atPath: inputPath),
+              let outputPath = environment["HANIWORD_KAOMOJI_PROBE_OUTPUT"], let zenz = Self.zenzWeight else {
+            throw XCTSkip("HANIWORD_EK_PROBE_INPUT か AI の重みが無いので流さない")
+        }
+        HaniWordAutoEnglish.prepare()
+        let deadline = Date().addingTimeInterval(20)
+        while !HaniWordAutoEnglish.isReady && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        let outputDirectory = URL(fileURLWithPath: outputPath, isDirectory: true)
+        try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
+        self.directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_staged_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: self.directory) }
+        _ = try self.writeEmojiUserDictionary()
+        let inputs = try String(contentsOfFile: inputPath, encoding: .utf8).split(whereSeparator: \.isNewline)
+            .compactMap { try? JSONDecoder().decode(EnglishKanaInput.self, from: Data($0.utf8)) }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        var lines: [String] = []
+        let plain = self.options(zenz: nil)
+        let ai = self.options(zenz: zenz)
+        func adjusted(_ candidate: Candidate) -> Candidate {
+            // LiveConversionManager.adjustCandidate と同じ (最後の要素の読みが 1 字なら、その要素をひらがなに)
+            guard let last = candidate.data.last, last.ruby.count < 2 else {
+                return candidate
+            }
+            let hira = last.ruby.toHiragana()
+            let element = DicdataElement(word: hira, ruby: last.ruby, lcid: last.lcid, rcid: last.rcid, mid: last.mid, value: last.value())
+            return Candidate(text: candidate.data.dropLast().map(\.word).joined() + hira, value: candidate.value, composingCount: candidate.composingCount, lastMid: candidate.lastMid, data: Array(candidate.data.dropLast()) + [element])
+        }
+        for scenario in ["pause_each", "no_pause"] {
+            for input in inputs {
+                let converter = KanaKanjiConverter.withDefaultDictionary()
+                converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
+                converter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides)
+                converter.updateDomainDictionaries(
+                    directoryURL: HaniWordDomainDictionaries.directoryURL,
+                    identifiers: HaniWordDomainDictionaries.allIdentifiers(off: [], dialects: [], internetSlang: false),
+                    readingCorrectionIdentifiers: HaniWordDomainDictionaries.readingCorrectionIdentifiers(),
+                    rareSpellingIdentifiers: HaniWordDomainDictionaries.rareSpellingIdentifiers()
+                )
+                HaniWordAutoEnglish.forgetContext()
+                var english = HaniWordAutoEnglish()
+                var composing = ComposingText()
+                var refinedFront: HaniWordLiveStaging.RefinedFront? = nil
+                var settled: (reading: String, candidate: Candidate)? = nil
+                func emit(_ n: Int, _ path: String, _ candidate: Candidate?, _ text: String) {
+                    let row = StagedRow(id: input.id, scenario: scenario, n: n, target: composing.convertTarget, path: path, live: text, front: refinedFront?.text,
+                                        liveData: (candidate?.data ?? []).map { Element(w: $0.word, r: $0.ruby, l: $0.lcid, rc: $0.rcid, m: $0.mid, v: Float($0.value()), md: Int($0.metadata.rawValue), k: false) })
+                    if let line = try? encoder.encode(row) {
+                        lines.append(String(decoding: line, as: UTF8.self))
+                    }
+                }
+                for (index, c) in input.keys.enumerated() {
+                    let key = String(c)
+                    if !english.scriptInput(key, composingText: &composing, textBefore: composing.isEmpty ? "" : nil) {
+                        english.willInput(key, inputStyle: .roman2kana, composingText: composing, textBefore: composing.isEmpty ? "" : nil)
+                        composing.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: .roman2kana)
+                        english.didInput(composingText: &composing)
+                    }
+                    let n = index + 1
+                    // 仮表示 (辞書だけ)
+                    let draft = converter.requestCandidates(composing, options: plain)
+                    let (list, _) = self.arranged(draft.mainResults, clause: draft.firstClauseResults, english: english, input: composing, rule: true)
+                    let tail = HaniWordAutoEnglish.pendingRomanTail(of: composing)
+                    let reading = HaniWordCandidates.katakana(composing.convertTarget)
+                    var kept: (Candidate, String)? = nil
+                    if let front = refinedFront {
+                        if !reading.hasPrefix(front.reading) {
+                            refinedFront = nil
+                        } else if reading.count > front.reading.count, tail.isEmpty {
+                            var anchored = composing
+                            anchored.prefixComplete(composingCount: .surfaceCount(front.reading.count - front.anchorReadingCount))
+                            let anchoredResults = converter.requestCandidates(anchored, options: plain).mainResults
+                            if let best = HaniWordCandidates.firstExactReading(anchoredResults, reading: anchored.convertTarget),
+                               let rest = HaniWordLiveStaging.rest(of: best, anchorReadingCount: front.anchorReadingCount) {
+                                kept = (HaniWordLiveStaging.composite(front: front, rest: rest, inputCount: composing.input.count), "kept_anchor")
+                            } else {
+                                var restInput = composing
+                                restInput.prefixComplete(composingCount: .surfaceCount(front.reading.count))
+                                let restResults = converter.requestCandidates(restInput, options: plain).mainResults
+                                if let restBest = HaniWordCandidates.firstExactReading(restResults, reading: restInput.convertTarget) {
+                                    kept = (HaniWordLiveStaging.composite(front: front, rest: restBest.data, inputCount: composing.input.count), "kept_rest")
+                                }
+                            }
+                        }
+                    }
+                    if let keptPair = kept {
+                        let path = keptPair.1
+                        let candidate = adjusted(keptPair.0)
+                        settled = (composing.convertTarget, candidate)
+                        emit(n, path, candidate, candidate.text)
+                    } else if !tail.isEmpty {
+                        let base = String(composing.convertTarget.dropLast(tail.count))
+                        let text = (settled?.reading == base ? settled!.candidate.text : base) + tail
+                        emit(n, "tail", nil, text)
+                    } else if let first = HaniWordCandidates.firstExactReading(list, reading: composing.convertTarget) {
+                        let candidate = adjusted(first)
+                        settled = (composing.convertTarget, candidate)
+                        emit(n, "draft", candidate, candidate.text)
+                    } else {
+                        emit(n, "draft", nil, composing.convertTarget)
+                    }
+                    // 手が止まって清書 (6 字までの短い入力・打ちかけの子音があるときはしない)
+                    if scenario == "pause_each", tail.isEmpty, !HaniWordLiveStaging.isShort(composing.convertTarget) {
+                        let refine = converter.requestCandidates(composing, options: ai)
+                        let (rlist, _) = self.arranged(refine.mainResults, clause: refine.firstClauseResults, english: english, input: composing, rule: true)
+                        if let first = HaniWordCandidates.firstExactReading(rlist, reading: composing.convertTarget) {
+                            let candidate = adjusted(first)
+                            settled = (composing.convertTarget, candidate)
+                            refinedFront = HaniWordLiveStaging.front(of: candidate)
+                            emit(n, "refine", candidate, candidate.text)
+                        }
+                    }
+                }
+                _ = english.finish(composingText: &composing)
+                let space = converter.requestCandidates(composing, options: ai)
+                let (slist, _) = self.arranged(space.mainResults, clause: space.firstClauseResults, english: english, input: composing, rule: true)
+                emit(0, "space", slist.first, slist.first?.text ?? "")
+            }
+        }
+        try (lines.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("staged_probe.jsonl"), atomically: true, encoding: .utf8)
+        print("HANIWORD_EK_PROBE_SUMMARY staged_rows=\(lines.count)")
     }
 }
