@@ -355,6 +355,27 @@ public enum HaniWordTypo {
         return mask
     }
 
+    /// 英字に決まった字のうち、そのまとまりが知っている英字の語 (known) の所の印 (入力中の字の要素ごと)。その中の字を替える替え方は作らないために使う
+    public static func knownLatinMask(_ elements: [(character: Character?, directLatin: Bool)], known: (String) -> Bool) -> [Bool] {
+        let insertable = Self.insertableMask(elements, known: known)
+        return zip(elements, insertable).map { element, allowed in element.directLatin && !allowed }
+    }
+
+    /// 替え方のうち、印 (protected) の所の字を替える物を除く (置き換え・入れ替え。長さの違う 1 字足す型はそのまま)
+    public static func excludingProtected(_ alternatives: [HaniWordTypoAlternative], original: String, protected: [Bool]) -> [HaniWordTypoAlternative] {
+        let characters = Array(original)
+        guard protected.count == characters.count else {
+            return alternatives
+        }
+        return alternatives.filter { alternative in
+            let replaced = Array(alternative.typed)
+            guard replaced.count == characters.count else {
+                return true
+            }
+            return !characters.indices.contains { characters[$0] != replaced[$0] && protected[$0] }
+        }
+    }
+
     /// 打った列で ASCII になっている、日本語の面のキーの字 (HaniWordAutoEnglish.typedKeys の逆)
     static let japaneseKeyForms: [Character: String] = [",": "、", ".": "。", "-": "ー"]
 
@@ -561,7 +582,7 @@ public enum HaniWordTypo {
     /// 点は (替えた列の候補の点 − 元の列の候補の点) + 空間の点。元の列に読めない並びがあり、替えた列で減るときは閾値を下げる。
     /// deadline を過ぎたら、残りの替えた列は変換しない (辞書のまだ読んでいない所を初めて引くと 1 回で 1 秒を越えることがある)
     public static func choose(original: String, alternatives: [HaniWordTypoAlternative], deadline: Date? = nil, readableLine: Double = HaniWordTypo.readableThreshold,
-                              convert: (String) -> Candidate?) -> HaniWordTypoChoice? {
+                              readableMargin: Double? = nil, convert: (String) -> Candidate?) -> HaniWordTypoChoice? {
         guard !alternatives.isEmpty, let base = convert(original) else {
             return nil
         }
@@ -570,6 +591,8 @@ public enum HaniWordTypo {
         var insertionValues: [Double] = []
         var insertionBest: HaniWordTypoChoice?
         var insertionsComplete = true
+        // 読めない所を置き換え・入れ替えで直した替え方の変換の点 (readableMargin のとき、1 番の替え方が 2 番目よりその差以上よいときだけ使う)
+        var readableValues: [Double] = []
         for (order, alternative) in alternatives.enumerated() {
             if let deadline, order >= Self.minimumEvaluations, Date() > deadline {
                 if alternatives[order...].contains(where: { $0.kind == .insertion }) {
@@ -597,6 +620,9 @@ public enum HaniWordTypo {
                 }
                 continue
             }
+            if alternative.readableGain > 0 {
+                readableValues.append(Double(candidate.value))
+            }
             // 読めない所を置き換え・入れ替えで直した替え方の線は readableLine (1 字足す型は下で readableThreshold のまま)
             let needed = alternative.readableGain > 0 ? readableLine : Self.threshold
             guard gain >= needed else {
@@ -604,6 +630,15 @@ public enum HaniWordTypo {
             }
             if best.map({ gain > $0.gain }) ?? true {
                 best = HaniWordTypoChoice(alternative: alternative, candidate: candidate, gain: gain, conversionGain: conversionGain)
+            }
+        }
+        if let readableMargin, let chosen = best, chosen.alternative.readableGain > 0 {
+            var others = readableValues
+            if let own = others.firstIndex(of: Double(chosen.candidate.value)) {
+                others.remove(at: own)
+            }
+            if let second = others.max(), Double(chosen.candidate.value) - second < readableMargin {
+                best = nil
             }
         }
         // 1 字足す型は、足す字の違う替え方の中で変換の点が 2 番目より insertionMargin 以上よく、閾値を越えたときだけ

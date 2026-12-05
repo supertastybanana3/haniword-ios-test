@@ -462,6 +462,20 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertEqual(HaniWordTypo.insertableMask([(nil, false), ("a", false)], known: { _ in true }), [false, true])
     }
 
+    /// 表の英単語に決まった所の印と、その所の字を替える替え方を除く形 (1 字足す型はそのまま)
+    func testProtectedLatinLetters() {
+        let elements: [(character: Character?, directLatin: Bool)] = Array("abcxyzde").enumerated().map { ($0.element, (3 ... 5).contains($0.offset)) }
+        let protected = HaniWordTypo.knownLatinMask(elements, known: { _ in true })
+        XCTAssertEqual(protected, [false, false, false, true, true, true, false, false])
+        XCTAssertEqual(HaniWordTypo.knownLatinMask(elements, known: { _ in false }), Array(repeating: false, count: 8))
+        let alternatives = [
+            HaniWordTypoAlternative(typed: "abcxbzde", index: 4, from: "y", to: "b", spatial: 0, readableGain: 0),
+            HaniWordTypoAlternative(typed: "abvxyzde", index: 2, from: "c", to: "v", spatial: 0, readableGain: 0),
+            HaniWordTypoAlternative(typed: "abcxyzdae", index: 7, from: "e", to: "a", spatial: 0, readableGain: 0, kind: .insertion),
+        ]
+        XCTAssertEqual(HaniWordTypo.excludingProtected(alternatives, original: "abcxyzde", protected: protected).map(\.typed), ["abvxyzde", "abcxyzdae"])
+    }
+
     /// 打った 、 を隣の字のキー (m・k・l) の押し外しの元にする (頼んだときだけ)
     func testCommaKeyAlternatives() {
         let model = HaniWordSpatialModel.standard(landscape: false)
@@ -800,7 +814,7 @@ final class HaniWordTypoRateProbeTests: XCTestCase {
 /// 打ち落としの組 (自作の語から読みの字を 1 つ落とした列) と、正しく打った文 (日本語だけ・英単語まじり・表に無い英字の語まじり) で数える。記録は HANIWORD_TYPO_LATIN の行 (数だけ)
 final class HaniWordTypoLatinProbeTests: XCTestCase {
     /// 重いので、数えるときだけ true にする
-    static let enabled = false
+    static let enabled = true
     /// 打った列・正しく打った列
     static let drops: [(String, String)] = [
         ("kbunnwomigaita", "kibunnwomigaita"),
@@ -1032,8 +1046,10 @@ final class HaniWordTypoLatinProbeTests: XCTestCase {
         }
     }
 
-    /// キーボードと同じ形で「直」の候補を選ぶ (allowUnknown: 表に無い英字のまとまりにも 1 字足す、line: 読めない所を置き換えで直した替え方の線)
-    private func choice(_ keys: String, allowUnknown: Bool, line: Double, convert: (String) -> Candidate?) -> (text: String?, latin: Bool) {
+    /// キーボードと同じ形で「直」の候補を選ぶ (allowUnknown: 表に無い英字のまとまりにも 1 字足す、line: 読めない所を置き換えで直した替え方の線、
+    /// margin: その替え方が 2 番目より margin 以上よいときだけ、protect: 表の英単語に決まった所の字を替えない)
+    private func choice(_ keys: String, allowUnknown: Bool, line: Double, margin: Double? = nil, protect: Bool = false,
+                        convert: (String) -> Candidate?) -> (text: String?, latin: Bool) {
         let (typed, composing, englishActive) = self.type(keys)
         let elements: [(character: Character?, directLatin: Bool)] = composing.input.map { element in
             guard case let .character(c) = element.piece else {
@@ -1047,8 +1063,12 @@ final class HaniWordTypoLatinProbeTests: XCTestCase {
             : nil
         let insertion = insertable != nil || !englishActive
         let model = HaniWordSpatialModel.standard(landscape: false)
-        let alternatives = HaniWordTypo.alternatives(typed: typed, touches: [], model: model, insertion: insertion, insertable: insertable, punctuation: true)
-        var chosen = HaniWordTypo.choose(original: typed, alternatives: alternatives, readableLine: line, convert: convert)
+        var alternatives = HaniWordTypo.alternatives(typed: typed, touches: [], model: model, insertion: insertion, insertable: insertable, punctuation: true)
+        if protect, composing.input.count == typed.count {
+            let protected = HaniWordTypo.knownLatinMask(elements, known: HaniWordAutoEnglish.isKnownLatinWord)
+            alternatives = HaniWordTypo.excludingProtected(alternatives, original: typed, protected: protected)
+        }
+        var chosen = HaniWordTypo.choose(original: typed, alternatives: alternatives, readableLine: line, readableMargin: margin, convert: convert)
         if chosen == nil, insertion {
             chosen = HaniWordTypo.choosePair(original: typed, insertable: insertable, convert: convert)
         }
@@ -1063,8 +1083,10 @@ final class HaniWordTypoLatinProbeTests: XCTestCase {
         let knownCount = ["python", "excel", "slack", "zoom", "github", "chrome", "safari", "linux", "docker", "figma"].filter(HaniWordAutoEnglish.isKnownLatinWord).count
         let coinedCount = ["zorvex", "kwendra", "frombel", "glimtek", "vorbix", "trelnox", "snarvik", "bloxter", "drimpel", "quastor"].filter(HaniWordAutoEnglish.isKnownLatinWord).count
         print("HANIWORD_TYPO_LATIN known_in_table=\(knownCount)/10 coined_in_table=\(coinedCount)/10")
-        let correctSentences = HaniWordTypoRateProbeTests.correct.map(HaniWordTypoRateProbeTests.keys)
-        for (allowUnknown, line) in [(false, 1.0), (true, 1.0), (false, 3.0), (false, 6.0), (true, 6.0)] {
+        // 正しく打った日本語だけの文は、#9 の組の 1 つおき (242)
+        let correctSentences = HaniWordTypoRateProbeTests.correct.enumerated().filter { $0.offset % 2 == 0 }.map { HaniWordTypoRateProbeTests.keys($0.element) }
+        let line = 1.0
+        for (name, allowUnknown, margin, protect) in [("now", false, nil, false), ("p3", false, 6.0, false), ("p4", false, nil, true), ("p3+4", false, 6.0, true), ("p1+3+4", true, 6.0, true)] as [(String, Bool, Double?, Bool)] {
             var fixed = [0, 0], wrong = [0, 0], none = [0, 0], skipped = 0
             for (keys, correctKeys) in Self.drops {
                 guard HaniWordTypo.leftoverLatinCount(keys) > 0 else {
@@ -1072,7 +1094,7 @@ final class HaniWordTypoLatinProbeTests: XCTestCase {
                     continue
                 }
                 let target = convert(correctKeys)?.text
-                let result = self.choice(keys, allowUnknown: allowUnknown, line: line, convert: convert)
+                let result = self.choice(keys, allowUnknown: allowUnknown, line: line, margin: margin, protect: protect, convert: convert)
                 let k = result.latin ? 1 : 0
                 if result.text == nil {
                     none[k] += 1
@@ -1083,14 +1105,14 @@ final class HaniWordTypoLatinProbeTests: XCTestCase {
                 }
             }
             var shownJapanese = 0
-            for keys in correctSentences where self.choice(keys, allowUnknown: allowUnknown, line: line, convert: convert).text != nil {
+            for keys in correctSentences where self.choice(keys, allowUnknown: allowUnknown, line: line, margin: margin, protect: protect, convert: convert).text != nil {
                 shownJapanese += 1
             }
             var shownKnown = 0, shownCoined = 0
-            for (n, keys) in Self.latin.enumerated() where self.choice(keys, allowUnknown: allowUnknown, line: line, convert: convert).text != nil {
+            for (n, keys) in Self.latin.enumerated() where self.choice(keys, allowUnknown: allowUnknown, line: line, margin: margin, protect: protect, convert: convert).text != nil {
                 if n < 30 { shownKnown += 1 } else { shownCoined += 1 }
             }
-            print("HANIWORD_TYPO_LATIN unknown=\(allowUnknown) line=\(line) drops_latin fixed=\(fixed[1]) wrong=\(wrong[1]) none=\(none[1]) drops_other fixed=\(fixed[0]) wrong=\(wrong[0]) none=\(none[0]) readable_skipped=\(skipped) correct_ja=\(correctSentences.count) shown=\(shownJapanese) known_latin=30 shown=\(shownKnown) coined_latin=29 shown=\(shownCoined)")
+            print("HANIWORD_TYPO_LATIN plan=\(name) drops_latin fixed=\(fixed[1]) wrong=\(wrong[1]) none=\(none[1]) drops_other fixed=\(fixed[0]) wrong=\(wrong[0]) none=\(none[0]) readable_skipped=\(skipped) correct_ja=\(correctSentences.count) shown=\(shownJapanese) known_latin=30 shown=\(shownKnown) coined_latin=29 shown=\(shownCoined)")
         }
     }
 }
