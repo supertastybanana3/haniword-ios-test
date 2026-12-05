@@ -1720,6 +1720,9 @@ extension InputManager {
     /// 手が止まってから打ち間違いの候補を調べるまで (AI の清書と同じ 200ms の少し後)
     static let typoDelayNanoseconds: UInt64 = HaniWordLiveStaging.refineDelayNanoseconds + 30_000_000
 
+    /// 読めない所を置き換え・入れ替えで直した替え方に 2 番目との差の決まりをかけ、表の英単語に決まった所の字を替える替え方を作らない (決めを待つ間はオフ)
+    static let typoReadableGuards = false
+
     @MainActor static var typoCandidatesEnabled: Bool {
         @KeyboardSetting(.haniwordNeighborKeyCandidates) var enabled
         return enabled
@@ -1878,6 +1881,18 @@ extension InputManager {
         // 打った 、 も、隣の字のキー (m・k・l) の押し外しの元にする
         let alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable, times: times, timing: timing,
                                                      punctuation: true)
+        var alternatives = alternatives
+        if Self.typoReadableGuards, input.count == typed.count {
+            // 表の英単語に決まった所 (python・excel など) の字は替えない
+            let elements: [(character: Character?, directLatin: Bool)] = input.map { element in
+                guard case let .character(c) = element.piece else {
+                    return (nil, false)
+                }
+                return (c, element.inputStyle == .direct && c.isASCII && c.isLetter)
+            }
+            let protected = HaniWordTypo.knownLatinMask(elements, known: HaniWordAutoEnglish.isKnownLatinWord)
+            alternatives = HaniWordTypo.excludingProtected(alternatives, original: typed, protected: protected)
+        }
         guard !alternatives.isEmpty || insertion else {
             return
         }
@@ -1886,7 +1901,8 @@ extension InputManager {
         options.typoCorrectionMode = .disabled
         let started = Date()
         // 調べる時間は 150ms まで (読みの近い替え方から順に調べ、過ぎたら残りはやめる)
-        var choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: started.addingTimeInterval(0.15)) { keys in
+        var choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: started.addingTimeInterval(0.15),
+                                         readableMargin: Self.typoReadableGuards ? HaniWordTypo.insertionMargin : nil) { keys in
             // ふつうの入力と同じ形で入力中の字にする (- のキーは ー)
             let composing = HaniWordTypo.composing(keys)
             let results = self.kanaKanjiConverter.requestCandidates(composing, options: options).mainResults

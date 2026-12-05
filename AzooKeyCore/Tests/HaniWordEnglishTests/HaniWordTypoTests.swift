@@ -462,6 +462,32 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertEqual(HaniWordTypo.insertableMask([(nil, false), ("a", false)], known: { _ in true }), [false, true])
     }
 
+    /// 読めない所を置き換えで直した替え方の 2 番目との差の決まり: 差が readableMargin より小さければ選ばない (決まりを渡さなければ今までどおり)
+    func testReadableMarginNeedsAClearWinner() {
+        func candidate(_ text: String, _ ruby: String, _ value: PValue) -> Candidate {
+            Candidate(text: text, value: value, composingCount: .inputCount(4), lastMid: MIDData.一般.mid,
+                      data: [DicdataElement(word: text, ruby: ruby, cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: value)])
+        }
+        func alternative(_ typed: String, _ to: Character) -> HaniWordTypoAlternative {
+            HaniWordTypoAlternative(typed: typed, index: 3, from: "z", to: to, spatial: 0, readableGain: 1)
+        }
+        let alternatives = [alternative("kaka", "a"), alternative("kaku", "u")]
+        func convert(close: Bool) -> (String) -> Candidate? {
+            { keys in
+                if keys == "kaka" {
+                    return candidate("可可", "カカ", -10)
+                }
+                if keys == "kaku" {
+                    return candidate("各", "カク", close ? -12 : -20)
+                }
+                return candidate("かkz", "カkz", -40)
+            }
+        }
+        XCTAssertEqual(HaniWordTypo.choose(original: "kakz", alternatives: alternatives, convert: convert(close: true))?.alternative.typed, "kaka")
+        XCTAssertNil(HaniWordTypo.choose(original: "kakz", alternatives: alternatives, readableMargin: 6, convert: convert(close: true)))
+        XCTAssertEqual(HaniWordTypo.choose(original: "kakz", alternatives: alternatives, readableMargin: 6, convert: convert(close: false))?.alternative.typed, "kaka")
+    }
+
     /// 表の英単語に決まった所の印と、その所の字を替える替え方を除く形 (1 字足す型はそのまま)
     func testProtectedLatinLetters() {
         let elements: [(character: Character?, directLatin: Bool)] = Array("abcxyzde").enumerated().map { ($0.element, (3 ... 5).contains($0.offset)) }
