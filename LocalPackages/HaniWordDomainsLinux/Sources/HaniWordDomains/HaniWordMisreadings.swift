@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Sources/HaniWordDomains/HaniWordMisreadings.swift

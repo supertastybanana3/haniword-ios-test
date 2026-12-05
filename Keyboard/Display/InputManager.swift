@@ -77,6 +77,8 @@ final class InputManager {
     private var touchAdaptationUnsaved = 0
     /// 候補欄で「直」の印を付ける候補 (打ち間違いの候補)
     nonisolated(unsafe) static var typoMarkedCandidates: [Candidate] = []
+    /// 候補欄で「読」の印と「もしかして: 正しい読み」の注記を付ける候補 (読み間違いの本来の形)。読み (カタカナ) と、表記 → 注記
+    nonisolated(unsafe) static var misreadingNotes: (ruby: String, notes: [String: String]) = ("", [:])
     /// HaniWord: 1 段目の左のキーで選ぶ入力の道 (中身は HaniWordAltInput。中身の無い組み立てでは作る物が無い)
     private var altInputHandler: (any AltInputHandler)?
     private var altInputMade = false
@@ -495,7 +497,8 @@ final class InputManager {
     /// パスワードらしい形・利用者が登録した語を含む候補・記号だけの読みは覚えない。記号だけの語と数字の書き方は 3 回選んで覚える。表を読み終える前は覚えない
     @MainActor private func updateLearningData(_ candidate: Candidate) {
         self.altInputHandler?.noteCommitted(candidate)
-        if HaniWordLearningGuard.admit(candidate) {
+        // 読み間違いの本来の形 (「もしかして」の候補) は、読み間違いの読みで覚えない (読み間違いを強めない)
+        if HaniWordLearningGuard.admit(candidate) && candidate.misreadingNote == nil {
             self.kanaKanjiConverter.updateLearningData(candidate)
         } else {
             self.kanaKanjiConverter.updateLearningData(HaniWordLearningGuard.notLearned(candidate))
@@ -1448,6 +1451,9 @@ final class InputManager {
         conversion.mainResults = HaniWordOkurigana.reordering(conversion.mainResults, reading: HaniWordCandidates.katakana(inputData.convertTarget)) { ruby, word, lcid, rcid in
             self.okuriganaLookup(ruby: ruby, word: word, lcid: lcid, rcid: rcid)
         }
+        // HaniWord: 読み間違いの本来の形 (ごちゅう → 御中) を一覧の 4 番目に「もしかして」の注記つきで、読みのゆれ (せろん → 世論) を後ろに (Windows 版と同じ。
+        // 並べ直しをみなかけたあとに足すので、4 番目から動かない)
+        conversion.mainResults = self.insertingMisreadings(conversion.mainResults, inputData: inputData)
         let results = conversion
         if !useAI {
             self.draftResults = results.mainResults
@@ -1634,6 +1640,14 @@ extension Candidate: @retroactive ResultViewItemData {
     public var label: ResultViewItemLabelStyle { .text(self.text) }
     /// HaniWord: 隣のキーの打ち間違いの候補 (候補欄に「直」の印)
     public var typoMark: Bool { InputManager.typoMarkedCandidates.contains(self) }
+    /// HaniWord: 読み間違いの本来の形の候補の注記 (「もしかして: 正しい読み」。候補欄に「読」の印、長押しの一覧に全文)
+    public var misreadingNote: String? {
+        let stored = InputManager.misreadingNotes
+        guard !stored.notes.isEmpty, HaniWordCandidates.reading(of: self) == stored.ruby else {
+            return nil
+        }
+        return stored.notes[self.text]
+    }
     #if DEBUG
     public func getDebugInformation() -> String {
         "Candidate(text: \(self.text), value: \(self.value), data: \(self.data.debugDescription))"
@@ -1926,6 +1940,29 @@ extension InputManager {
 // MARK: - HaniWord: 送り仮名の本則の形の、辞書の語の引き
 extension InputManager {
     /// 読み (カタカナ) 全体を辞書だけで変換して 1 語になる、その表記・左右の品詞の語。無ければ nil
+    /// HaniWord: 読み間違いの「もしかして」と読みのゆれの形を一覧に足し、注記を覚える (HaniWordMisreadings。表に当たらない読みでは何もしない)
+    @MainActor private func insertingMisreadings(_ candidates: [Candidate], inputData: ComposingText) -> [Candidate] {
+        let reading = inputData.convertTarget
+        guard HaniWordMisreadings.matches(reading: reading) else {
+            Self.misreadingNotes = ("", [:])
+            return candidates
+        }
+        let ruby = HaniWordCandidates.katakana(reading)
+        let count = ComposingCount.inputCount(inputData.input.count)
+        let result = HaniWordMisreadings.inserting(candidates, reading: reading, text: \.text) { form in
+            let data = DicdataElement(word: form, ruby: ruby, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -20)
+            return Candidate(text: form, value: -20, composingCount: count, lastMid: MIDData.一般.mid, data: [data])
+        }
+        var notes: [String: String] = [:]
+        for candidate in result where HaniWordCandidates.reading(of: candidate) == ruby {
+            if let note = HaniWordMisreadings.note(for: candidate.text, reading: reading) {
+                notes[candidate.text] = note
+            }
+        }
+        Self.misreadingNotes = (ruby, notes)
+        return result
+    }
+
     @MainActor func okuriganaLookup(ruby: String, word: String, lcid: Int, rcid: Int) -> DicdataElement? {
         let key = "\(ruby)\t\(word)\t\(lcid)\t\(rcid)"
         if let hit = self.okuriganaMemo[key] {

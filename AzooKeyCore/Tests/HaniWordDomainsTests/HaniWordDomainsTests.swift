@@ -503,6 +503,52 @@ final class HaniWordDomainsTests: XCTestCase {
         XCTAssertLessThan(loudsBytes.values.reduce(0, +), 8 << 20)
     }
 
+    /// 読み間違いの「もしかして」と読みのゆれの表 (Dictionaries/misreading_candidates.tsv、Windows 版の 0.1.0 の表のまま) を読めて、
+    /// Windows 版の misuse.swift と同じ決まりで一覧に足す (読み間違いは 4 番目・「後」の行と読みのゆれは後ろ・もとからあれば動かさない・後ろの助詞を付け直す)
+    func testMisreadingCandidates() throws {
+        _ = try self.dictionaries()
+        let table = HaniWordMisreadings.table
+        XCTAssertEqual(table.corrections.count, 744)
+        XCTAssertEqual(table.corrections.values.map(\.count).reduce(0, +), 759)
+        XCTAssertEqual(table.corrections.values.flatMap { $0 }.filter(\.atEnd).count, 19)
+        XCTAssertEqual(table.back.count, 21)
+
+        func insert(_ items: [String], _ reading: String) -> [String] {
+            HaniWordMisreadings.inserting(items, reading: reading, table: table, text: { $0 }, make: { $0 })
+        }
+        let list = ["一", "二", "三", "四", "五"]
+        // 読み間違い (ごちゅう → 御中): 4 番目に足し、注記を付ける
+        XCTAssertEqual(insert(list, "ごちゅう"), ["一", "二", "三", "御中", "四", "五"])
+        XCTAssertEqual(HaniWordMisreadings.note(for: "御中", reading: "ごちゅう", table: table), "もしかして: おんちゅう")
+        XCTAssertNil(HaniWordMisreadings.note(for: "一", reading: "ごちゅう", table: table))
+        // 後ろの助詞は外して引き、形の後ろに付け直す
+        XCTAssertEqual(insert(list, "ごちゅうへ"), ["一", "二", "三", "御中へ", "四", "五"])
+        XCTAssertEqual(HaniWordMisreadings.note(for: "御中へ", reading: "ごちゅうへ", table: table), "もしかして: おんちゅう")
+        // もとから一覧にあれば動かさない (注記は付ける)
+        XCTAssertEqual(insert(["御中", "一"], "ごちゅう"), ["御中", "一"])
+        // 件数が少なければ後ろ。空の一覧なら 1 つだけ
+        XCTAssertEqual(insert(["一"], "ごちゅう"), ["一", "御中"])
+        XCTAssertEqual(insert([], "ごちゅう"), ["御中"])
+        // 4 列目が「後」の行 (かいし → 壊死) は後ろに注記つきで
+        XCTAssertEqual(insert(list, "かいし"), list + ["壊死"])
+        XCTAssertEqual(HaniWordMisreadings.note(for: "壊死", reading: "かいし", table: table), "もしかして: えし")
+        // 読みのゆれ (せろん → 世論) は後ろに、注記なし
+        XCTAssertEqual(insert(list, "せろん"), list + ["世論"])
+        XCTAssertNil(HaniWordMisreadings.note(for: "世論", reading: "せろん", table: table))
+        // 表に無い読みは何もしない
+        XCTAssertFalse(HaniWordMisreadings.matches(reading: "いちにさん", table: table))
+        XCTAssertEqual(insert(list, "いちにさん"), list)
+        XCTAssertTrue(HaniWordMisreadings.matches(reading: "ごちゅうへ", table: table))
+
+        // 表の読み方の決まり (欄の数・空の欄・説明の行・制御文字)
+        let parsed = HaniWordMisreadings.parse("# 説明\nあ\t亜\tあ\nい\t\nう\t宇\tう\t後\tx\nえ\t絵\nお\t尾\u{7}\tお\n")
+        XCTAssertEqual(parsed.corrections["あ"], [.init(form: "亜", correct: "あ", atEnd: false)])
+        XCTAssertNil(parsed.corrections["う"])
+        XCTAssertEqual(parsed.back["え"], ["絵"])
+        XCTAssertNil(parsed.corrections["お"])
+        XCTAssertNil(parsed.back["い"])
+    }
+
     /// 常駐のバイト数 (Linux の /proc/self/statm。読めなければ nil)
     private static func residentBytes() -> Int? {
         #if os(Linux)

@@ -185,6 +185,13 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                                                             .foregroundStyle(.secondary)
                                                             .accessibilityLabel("打ち間違いを直した候補")
                                                     }
+                                                    // HaniWord: 読み間違いの本来の形の候補の印 (注記の全文は長押しの一覧)
+                                                    if let note = data.candidate.misreadingNote {
+                                                        Text("読")
+                                                            .font(.system(size: 10))
+                                                            .foregroundStyle(.secondary)
+                                                            .accessibilityLabel(note)
+                                                    }
                                                 }
                                             })
                                             .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight, hitHeight: hitHeight, selected: .init(selection: variableStates.resultModel.selection, index: data.id)))
@@ -272,6 +279,11 @@ struct ResultContextMenuView: View {
     }
 
     var body: some View {
+        // HaniWord: 読み間違いの本来の形の候補は、注記の全文 (もしかして: 正しい読み) を頭に出す (押しても何もしない)
+        if let note = candidate.misreadingNote {
+            Button(note, systemImage: "questionmark.circle") {}
+                .disabled(true)
+        }
         Button("大きな文字で表示", systemImage: "plus.magnifyingglass") {
             if let labelText = candidate.textualRepresentation {
                 variableStates.magnifyingText = labelText

@@ -64,6 +64,11 @@ Dictionaries/ の中身
   並び: いつも読む追加辞書 + オンの分野 + 選んだ方言 + オンのくだけた言葉
   core_misreadings の語には isReadingCorrection、core_rare_kanji の語には isRareSpelling の印を付ける
 
+読み間違いの「もしかして」と読みのゆれの表 (Dictionaries/misreading_candidates.tsv)
+  出どころ: HaniWord for Windows の commit 5c37c60b024ab058600d71af69ca6bab053527e1 (HaniWord 0.1.0。0.1.1 も同じ) の misreading_candidates.tsv (手を加えない。
+  blob cb310e73b8ef3092f964dc7b34f55660c0984475、784 行)。出典と許諾は表の頭の行と LICENSE_extra.txt (「よくある誤用の表」と「読み間違いの「もしかして」」の項)。
+  読み方と一覧への足し方は HaniWordMisreadings.swift (Windows 版の変換サーバーの misuse.swift の misreading_candidates.tsv の扱いと同じ決まり)
+
 Windows 版の書き出し・表のうち入れていないもの (iPad 版では使わない)
   domain_<名前>_boost.tsv・_signals.txt (分野の文脈での同音語の優遇・「よく打つ分野」。変換サーバーの融合採点が使う)
   domain_<名前>_abbrev.txt (よく打つ分野の英字の略語。英字の打ち分けの語の表に足す)

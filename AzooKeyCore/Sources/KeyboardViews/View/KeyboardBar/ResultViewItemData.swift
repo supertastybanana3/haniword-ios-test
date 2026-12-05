@@ -19,6 +19,8 @@ public protocol ResultViewItemData {
     var inputable: Bool {get}
     /// HaniWord: 隣のキーの打ち間違いを直した候補か (候補欄に「直」の印を付ける)
     var typoMark: Bool { get }
+    /// HaniWord: 読み間違いの本来の形の候補の注記 (「もしかして: 正しい読み」。候補欄に「読」の印、長押しの一覧に全文)
+    var misreadingNote: String? { get }
     #if DEBUG
     func getDebugInformation() -> String
     #endif
@@ -26,6 +28,7 @@ public protocol ResultViewItemData {
 
 public extension ResultViewItemData {
     var typoMark: Bool { false }
+    var misreadingNote: String? { nil }
 
     var textualRepresentation: String? {
         switch label {
