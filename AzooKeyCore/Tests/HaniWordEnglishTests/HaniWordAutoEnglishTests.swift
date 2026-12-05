@@ -48,6 +48,25 @@ final class HaniWordAutoEnglishTests: XCTestCase {
         return composing
     }
 
+    /// 英字の語の大文字小文字のもう一方の形 (Windows 版 c6dcf49): 和文につながって表の形にした語は打ったままの小文字、単独で打った語は表の形。
+    /// 候補の一覧の 2〜3 番に出す (キーボードの InputManager が HaniWordCaseAlternate で置く)
+    func testCaseAlternatesForTableWords() {
+        var glued = HaniWordAutoEnglish()
+        var gluedComposing = ComposingText()
+        self.type("windowsnosettei", english: &glued, composing: &gluedComposing)
+        XCTAssertEqual(gluedComposing.convertTarget, "Windowsのせってい")
+        XCTAssertEqual(glued.caseAlternates, [HaniWordAutoEnglish.CaseAlternate(shown: "Windows", other: "windows")])
+        var alone = HaniWordAutoEnglish()
+        var aloneComposing = ComposingText()
+        self.type("windows", english: &alone, composing: &aloneComposing)
+        XCTAssertEqual(alone.caseAlternates, [HaniWordAutoEnglish.CaseAlternate(shown: "windows", other: "Windows")])
+        // 英字の語の無い入力は空
+        var kana = HaniWordAutoEnglish()
+        var kanaComposing = ComposingText()
+        self.type("sakana", english: &kana, composing: &kanaComposing)
+        XCTAssertEqual(kana.caseAlternates, [])
+    }
+
     func testEnglishWordsStayLatin() {
         XCTAssertEqual(self.typed("ipadwotsukau").convertTarget, "iPadをつかう")
         XCTAssertEqual(self.typed("pythondekaku").convertTarget, "Pythonでかく")

@@ -47,6 +47,13 @@ caadf104958e3578386af3f40d576d9f08b6dfdc  auto_english.rs (当てたあと)
 76e78af1eb8dad3f88adeb7c44348adf3a903116  auto_english.rs (当てたあと)
     52e5c89 の composition.rs の 1 行 (english_name_case の次に canonical_case_parts) は、iPad 版では src/ffi.rs の insertion_plan に同じ形で足した
 
+# さらに Windows 版の枝 a/bothcase の commit の auto_english.rs の部分を当てたもの
+c6dcf49b1fa14a57100f2ab44baf30e09a1bb29c  英字の語の、表記直しの表の形と打ったままの小文字の形の、一覧の頭でない方を候補の一覧の 2 番目 (2 番目がほかの決まりで置いた候補なら 3 番目) に出す
+578d8ada271bbf450230383fbd4a6551b3b37145  auto_english.rs (当てたあと。other_case_form と試験)
+    同じ commit の composition.rs の部分は、iPad 版では src/ffi.rs の insertion_plan (入れた形ともう一方の形を Plan に足して Swift に渡す)・
+    AzooKeyCore/Sources/HaniWordEnglish/HaniWordCaseAlternate.swift (latin_word_at・case_alternate_for・place_case_alternate と同じ決まり)・
+    キーボードの InputManager (一覧の組み立て。2 番目が短い入力の AI の変換・打ち間違いの「直」の候補なら 3 番目) に同じ形で作った
+
 # 表を 1 つだけ Windows 版の後の commit の形に替えたもの
 0a6937fad0b8f24b71b92bb5fc0073963ede62e7  english_brands.txt に変換の AI のモデルの名前 zenz を足す (写した後の blob 45d91ccffaf90c55830edb6594f5603caff15639)。
     同じ commit の english_words_extra.tsv (かなの読みから英字の語への表) は、iPad 版にその表を引く道が無いので写していない

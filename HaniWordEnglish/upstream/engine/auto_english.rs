@@ -926,6 +926,20 @@ pub fn canonical_case(word: &str) -> Option<&'static str> {
     table.get(word).map(|s| s.as_str())
 }
 
+/// 2026-12-05 (#20): 小文字だけで打った英字の語 typed を shown の形で入れたとき、候補の一覧の 2〜3 番に出す大文字小文字のもう一方の形。
+/// 表の表記に直した (shown が typed と違う) なら、英単語の表 (SCOWL) にあるふつうの英単語のときだけ打ったままの小文字の形
+/// (社名や製品名だけの語は小文字の形を出さない)。直さなかったなら、和文につながるときだけ直す表の表記 (その表の語を単独で打ったとき)。
+/// 大文字を交ぜて打った語・大文字小文字のほかも違う形は返さない
+pub fn other_case_form(typed: &str, shown: &str) -> Option<String> {
+    other_case_form_with(typed, shown, |w| words().set.contains(w), |w| japanese_context_case(w).map(str::to_string))
+}
+
+fn other_case_form_with(typed: &str, shown: &str, ordinary: impl Fn(&str) -> bool, context_form: impl Fn(&str) -> Option<String>) -> Option<String> {
+    if typed.is_empty() || !typed.bytes().all(|b| b.is_ascii_lowercase()) || !shown.eq_ignore_ascii_case(typed) { return None; }
+    let other = if shown != typed { ordinary(typed).then(|| typed.to_string()) } else { context_form(typed) }?;
+    (other != shown && other.eq_ignore_ascii_case(shown)).then_some(other)
+}
+
 /// 2026-10-20: 普通の英単語と同じ綴りの名前 (english_case.txt の ~ で始まる行: windows・zoom・amazon)。
 /// 和文にすき間なくつながっているとき (windowsno・zoomde) だけこの表記にする。英文の中や単独で打ったときは小文字のまま
 pub fn japanese_context_case(word: &str) -> Option<&'static str> {
@@ -6702,6 +6716,19 @@ mod tests {
 
     /// 2026-10-20: english_case.txt の ~ の行 (普通の英単語と同じ綴りの名前) は別の表。いつも直す表には入れない
     #[test]
+    fn other_case_form_offers_the_form_not_shown() {
+        // 2026-12-05 (#20): 自作の表 (trevlin はふつうの英単語で、和文につながるときだけ Trevlin。zentrix は製品名だけの語)
+        let ordinary = |w: &str| w == "trevlin";
+        let context = |w: &str| (w == "trevlin").then(|| "Trevlin".to_string());
+        assert_eq!(other_case_form_with("trevlin", "Trevlin", ordinary, context).as_deref(), Some("trevlin"));
+        assert_eq!(other_case_form_with("trevlin", "trevlin", ordinary, context).as_deref(), Some("Trevlin"));
+        // 製品名だけの語の小文字の形・表に無い語・大文字を交ぜて打った語は出さない
+        assert_eq!(other_case_form_with("zentrix", "ZenTrix", ordinary, context), None);
+        assert_eq!(other_case_form_with("plumbo", "plumbo", ordinary, context), None);
+        assert_eq!(other_case_form_with("Trevlin", "Trevlin", ordinary, context), None);
+    }
+
+    #[test]
     fn japanese_context_case_table_is_separate() {
         let text = "# 説明\n~Windows\nGitHub\n~Zoom\n~two words\n";
         let context = parse_japanese_context_case(text);
@@ -7376,6 +7403,23 @@ mod probe_tests {
             out.push_str(&format!("#\t{strength}\twords\t{words}\n"));
         }
         SENTENCE.set(0);
+        std::fs::write(format!("{path}.out.tsv"), out).unwrap();
+    }
+
+    /// 2026-12-05 (#20): 小文字の語ごとに、単独で打ったときと和文につながるときに入れる形と、一覧の 2〜3 番に出すもう一方の形 (other_case_form)。
+    /// AZK_CASE_ALT_PROBE=<語の一覧> → <語の一覧>.out.tsv (語<TAB>単独の形<TAB>単独のもう一方<TAB>和文の形<TAB>和文のもう一方。無いは -)
+    #[test]
+    fn case_alternates_probe() {
+        let Ok(path) = std::env::var("AZK_CASE_ALT_PROBE") else { return };
+        let mut out = String::new();
+        for w in std::fs::read_to_string(&path).unwrap().lines().map(str::trim) {
+            if w.is_empty() || w.starts_with('#') || !w.bytes().all(|b| b.is_ascii_lowercase()) { continue; }
+            let alone = canonical_case(w).map(str::to_string).or_else(|| english_name_case(w)).unwrap_or_else(|| w.to_string());
+            let glued = canonical_case(w).map(str::to_string).or_else(|| japanese_context_case(w).map(str::to_string))
+                .or_else(|| english_name_case(w)).unwrap_or_else(|| w.to_string());
+            let dash = |o: Option<String>| o.unwrap_or_else(|| "-".into());
+            out.push_str(&format!("{w}\t{alone}\t{}\t{glued}\t{}\n", dash(other_case_form(w, &alone)), dash(other_case_form(w, &glued))));
+        }
         std::fs::write(format!("{path}.out.tsv"), out).unwrap();
     }
 

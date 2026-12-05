@@ -1393,7 +1393,10 @@ final class InputManager {
         HaniWordAIStatus.shared.observe(zenzaiEnabled: true, status: self.kanaKanjiConverter.zenzStatus, elapsed: Date().timeIntervalSince(started))
         self.aiConvertedReading = inputData.convertTarget
         let aiBest = HaniWordCandidates.firstExactReading(ai, reading: inputData.convertTarget) ?? ai.first
-        let mixed = HaniWordLiveStaging.mixAIBesideDictionary(self.draftResults, ai: aiBest)
+        let mixedAI = HaniWordLiveStaging.mixAIBesideDictionary(self.draftResults, ai: aiBest)
+        // HaniWord: 2 番目に AI の変換を混ぜたら、大文字小文字のもう一方の形は 3 番目に戻す (Windows 版の「遅れて来た候補を足したあとも同じ所に戻す」)
+        let aiSecond = mixedAI.count > 1 && aiBest.map { mixedAI[1].text == $0.text && mixedAI[0].text != $0.text } == true
+        let mixed = self.placingCaseAlternate(mixedAI, keepSecond: aiSecond)
         self.shownResults = mixed
         if let updateResult {
             updateResult { model in
@@ -1490,6 +1493,8 @@ final class InputManager {
         // HaniWord: 読み間違いの本来の形 (ごちゅう → 御中) を一覧の 4 番目に「もしかして」の注記つきで、読みのゆれ (せろん → 世論) を後ろに (Windows 版と同じ。
         // 並べ直しをみなかけたあとに足すので、4 番目から動かない)
         conversion.mainResults = self.insertingMisreadings(conversion.mainResults, inputData: inputData)
+        // HaniWord: 英字の語の大文字小文字のもう一方の形 (表記直しの表の形と打ったままの小文字の形の、頭でない方) を一覧の 2 番目に (Windows 版 c6dcf49。1 番目は替えない)
+        conversion.mainResults = self.placingCaseAlternate(conversion.mainResults, keepSecond: false)
         let results = conversion
         if !useAI {
             self.draftResults = results.mainResults
@@ -1928,9 +1933,11 @@ extension InputManager {
     }
 
     @MainActor func mergeTypo(_ candidate: Candidate, update: Bool) {
-        guard let merged = HaniWordTypo.merge(self.shownResults, typo: candidate) else {
+        guard let mergedTypo = HaniWordTypo.merge(self.shownResults, typo: candidate) else {
             return
         }
+        // HaniWord: 2 番目に「直」の候補を入れたら、大文字小文字のもう一方の形は 3 番目に戻す
+        let merged = self.placingCaseAlternate(mergedTypo, keepSecond: mergedTypo.count > 1 && mergedTypo[1] == candidate)
         Self.typoMarkedCandidates = [candidate]
         self.shownResults = merged
         if update, let updateResult {
@@ -2001,6 +2008,29 @@ extension InputManager {
 // MARK: - HaniWord: 送り仮名の本則の形の、辞書の語の引き
 extension InputManager {
     /// 読み (カタカナ) 全体を辞書だけで変換して 1 語になる、その表記・左右の品詞の語。無ければ nil
+    /// HaniWord: 一覧の頭の候補の英字の語を、大文字小文字のもう一方の形 (HaniWordAutoEnglish.caseAlternates。表の表記と打ったままの小文字の、頭でない方) に
+    /// 替えた候補を 2 番目 (keepSecond なら 3 番目) に置く。もう 3 番以内にあれば動かさない。1 番目は替えない (Windows 版 c6dcf49)
+    @MainActor private func placingCaseAlternate(_ candidates: [Candidate], keepSecond: Bool) -> [Candidate] {
+        guard self.keyboardLanguage == .ja_JP, HaniWordAutoEnglish.isEnabled, let head = candidates.first else {
+            return candidates
+        }
+        let alternates = self.autoEnglish.caseAlternates
+        guard !alternates.isEmpty, let found = HaniWordCaseAlternate.alternateText(head: head.text, alternates: alternates) else {
+            return candidates
+        }
+        var alternate = head
+        alternate.text = found.text
+        alternate.data = head.data.map { element in
+            guard element.word == found.shown else {
+                return element
+            }
+            var replaced = element
+            replaced.word = found.other
+            return replaced
+        }
+        return HaniWordCaseAlternate.placing(candidates, alternate: alternate, keepSecond: keepSecond, text: \.text)
+    }
+
     /// HaniWord: 読み間違いの「もしかして」と読みのゆれの形を一覧に足し、注記を覚える (HaniWordMisreadings。表に当たらない読みでは何もしない)
     @MainActor private func insertingMisreadings(_ candidates: [Candidate], inputData: ComposingText) -> [Candidate] {
         let reading = inputData.convertTarget

@@ -25,11 +25,19 @@ public struct HaniWordAutoEnglish: Sendable {
         case roman(String)
     }
 
+    /// 小文字で打って英字のまま入れた語の、入れた形と大文字小文字のもう一方の形 (候補の一覧の 2〜3 番に、頭の候補のその語を替えた形を出す。Windows 版 c6dcf49)
+    public struct CaseAlternate: Equatable, Sendable {
+        public var shown: String
+        public var other: String
+    }
+
     /// 打った文字の列からの組み立て方
     public struct Plan: Equatable, Sendable {
         /// 英字の語が入っているか
         public var english: Bool
         public var pieces: [Piece]
+        /// 大文字小文字のもう一方の形 (入れた順)
+        public var caseAlternates: [CaseAlternate] = []
     }
 
     /// 打った文字の列 (打ったキーそのまま)
@@ -42,6 +50,13 @@ public struct HaniWordAutoEnglish: Sendable {
     private var expected: ComposingText?
     /// 入力を始めたときのキャレットの直前の字 (数字の間の 。 、 の判定。Windows 版の comp.char_before)
     public private(set) var charBefore: Character?
+    /// 最後に入れ直したときの、大文字小文字のもう一方の形 (Windows 版の Composition::case_alternates。入れ直すたびに作り直す)
+    private var lastCaseAlternates: [CaseAlternate] = []
+
+    /// 今の入力中の文字列の、英字の語の大文字小文字のもう一方の形 (打った列と入力中の文字列の対応が崩れたら空)
+    public var caseAlternates: [CaseAlternate] {
+        self.valid ? self.lastCaseAlternates : []
+    }
 
     public init() {}
 
@@ -190,6 +205,7 @@ public struct HaniWordAutoEnglish: Sendable {
             self.typed = ""
             self.valid = true
             self.englishActive = false
+            self.lastCaseAlternates = []
             self.charBefore = textBefore?.last
             withOptionalCString(textBefore) { hw_english_begin($0, textBefore?.isEmpty ?? false) }
             hw_script_reset()
@@ -220,6 +236,7 @@ public struct HaniWordAutoEnglish: Sendable {
             self.typed = ""
             self.valid = true
             self.englishActive = false
+            self.lastCaseAlternates = []
             self.charBefore = textBefore?.last
             withOptionalCString(textBefore) { hw_english_begin($0, textBefore?.isEmpty ?? false) }
             hw_script_reset()
@@ -293,6 +310,8 @@ public struct HaniWordAutoEnglish: Sendable {
         }
         let active = self.englishActive
         guard let plan = self.typed.withCString({ Self.decode(hw_english_plan($0, false, active)) }) else {
+            // 入れ直さない (英字の語が無い) ときは、もう一方の形も無い
+            self.lastCaseAlternates = []
             return
         }
         self.apply(plan, to: &composingText)
@@ -326,6 +345,7 @@ public struct HaniWordAutoEnglish: Sendable {
             rebuilt.insertAtCursorPosition(self.typed, inputStyle: .roman2kana)
             composingText = rebuilt
             self.englishActive = false
+            self.lastCaseAlternates = []
         }
         self.expected = composingText
         return true
@@ -376,6 +396,7 @@ public struct HaniWordAutoEnglish: Sendable {
             self.typed = ""
             self.valid = false
             self.englishActive = false
+            self.lastCaseAlternates = []
             self.expected = remaining
         } else {
             // 頭の文節だけを確定した。残りの要素から、打った文字の列を作り直す
@@ -481,6 +502,7 @@ public struct HaniWordAutoEnglish: Sendable {
         }
         composingText = rebuilt
         self.englishActive = plan.english
+        self.lastCaseAlternates = plan.caseAlternates
     }
 
     /// Rust が返した組み立て方 ("english=0|1" の行と、"D"・"R" で始まる行) を読む。返した文字列はここで放す
@@ -498,6 +520,7 @@ public struct HaniWordAutoEnglish: Sendable {
             return nil
         }
         var pieces: [Piece] = []
+        var alternates: [CaseAlternate] = []
         for line in lines.dropFirst() {
             guard let tag = line.first else {
                 continue
@@ -508,11 +531,17 @@ public struct HaniWordAutoEnglish: Sendable {
                 pieces.append(.direct(body))
             case "R":
                 pieces.append(.roman(body))
+            case "C":
+                // 大文字小文字のもう一方の形 (入れた形 + タブ + もう一方の形)
+                let parts = body.split(separator: "\t", omittingEmptySubsequences: false)
+                if parts.count == 2 {
+                    alternates.append(CaseAlternate(shown: String(parts[0]), other: String(parts[1])))
+                }
             default:
                 return nil
             }
         }
-        return Plan(english: head == "english=1", pieces: pieces)
+        return Plan(english: head == "english=1", pieces: pieces, caseAlternates: alternates)
     }
 
     /// 英字 (と ASCII の記号) だけの字か (Windows 版の latin_commit_text)

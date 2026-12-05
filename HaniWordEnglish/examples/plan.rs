@@ -46,7 +46,11 @@ fn main() {
                 None => steps.push(show(&[], prefix)),
             }
         }
-        let finishing = insertion_plan(typed, true, active || haniword_english::ffi::has_number_marks(typed, None), None).map(|p| show(&p.pieces, typed)).unwrap_or_else(|| show(&[], typed));
-        println!("{typed}\t{}\t[次候補] {finishing}", steps.join(" → "));
+        let plan = insertion_plan(typed, true, active || haniword_english::ffi::has_number_marks(typed, None), None);
+        let finishing = plan.as_ref().map(|p| show(&p.pieces, typed)).unwrap_or_else(|| show(&[], typed));
+        // 大文字小文字のもう一方の形 (候補の一覧の 2〜3 番に出す形。入れた形→もう一方)
+        let alternates: Vec<String> = plan.iter().flat_map(|p| p.case_alternates.iter().map(|(a, b)| format!("{a}→{b}"))).collect();
+        let alternates = if alternates.is_empty() { String::new() } else { format!("\t[大小] {}", alternates.join(" ")) };
+        println!("{typed}\t{}{alternates}\t[次候補] {finishing}", steps.join(" → "));
     }
 }

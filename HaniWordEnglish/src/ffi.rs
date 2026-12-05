@@ -107,6 +107,9 @@ pub struct Plan {
     /// 英字の語が入っているか (次の打鍵の english_active)
     pub english: bool,
     pub pieces: Vec<Piece>,
+    /// 小文字で打って英字のまま入れた語の (入れた形, 大文字小文字のもう一方の形)。候補の一覧の 2〜3 番に、頭の候補のその語を替えた形を出す
+    /// (Windows 版の Composition::case_alternates。c6dcf49)
+    pub case_alternates: Vec<(String, String)>,
 }
 
 /// Windows 版の apply_auto_english (composition.rs) の組み立て方の部分。ipc に入れる代わりに切れを並べて返す。
@@ -122,7 +125,7 @@ pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_b
     }
     let mut pieces = vec![];
     if tokens.is_empty() {
-        return Some(Plan { english: false, pieces });
+        return Some(Plan { english: false, pieces, case_alternates: vec![] });
     }
     let all_runs = runs(&tokens);
     // 数字の間の . , は英字のまま入れる (ローマ字の表だと 。 、 に戻る)。区切りが打った列とずれていれば使わない
@@ -131,6 +134,7 @@ pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_b
     } else {
         vec![]
     };
+    let mut case_alternates = vec![];
     let mut offset = 0;
     for (k, (text, kind)) in all_runs.iter().cloned().enumerate() {
         let start = offset;
@@ -151,10 +155,17 @@ pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_b
                 // かなのすぐ後ろの . に続く、小文字で打った拡張子 (siryou.pdf) は直さずに渡す
                 let kana_dot = k > 0 && all_runs[k - 1].1 == TokenKind::Romaji && auto_english::kana_dot_extension(&all_runs[k - 1].0, &text);
                 let fixed = if kana_dot { None } else { fixed };
+                let typed_run = text.clone();
                 let text = match auto_english::case_fix_enabled().then_some(fixed).flatten() {
                     Some(fixed) => fixed,
                     None => text,
                 };
+                // 表の表記と打ったままの形の、一覧の 2〜3 番に出すもう一方 (表記直しがオンで、拡張子の形でないとき。Windows 版 c6dcf49)
+                if auto_english::case_fix_enabled() && !kana_dot {
+                    if let Some(other) = auto_english::other_case_form(&typed_run, &text) {
+                        case_alternates.push((text.clone(), other));
+                    }
+                }
                 pieces.push(Piece::Direct(text));
                 // 英語の句の語の切れ目 (次も英字の語) なら、続けて半角の空白
                 if spaces.contains(&offset) && all_runs.get(k + 1).is_some_and(|(_, kind)| *kind == TokenKind::English) {
@@ -181,7 +192,7 @@ pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_b
             }
         }
     }
-    Some(Plan { english, pieces })
+    Some(Plan { english, pieces, case_alternates })
 }
 
 /// 記号の全角・半角の設定 (Windows 版の composition.rs の SymbolForms)
@@ -316,6 +327,12 @@ pub fn encode_plan(plan: &Plan) -> String {
         out.push('\n');
         out.push(tag);
         out.push_str(text);
+    }
+    // 大文字小文字のもう一方の形: "C" + 入れた形 + タブ + もう一方の形
+    for (shown, other) in &plan.case_alternates {
+        if !shown.contains(['\n', '\t']) && !other.contains(['\n', '\t']) {
+            out.push_str(&format!("\nC{shown}\t{other}"));
+        }
     }
     out
 }
