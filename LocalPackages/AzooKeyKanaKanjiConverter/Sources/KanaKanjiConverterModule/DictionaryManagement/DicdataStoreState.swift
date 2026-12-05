@@ -67,6 +67,20 @@ package final class DicdataStoreState {
         return true
     }
 
+    /// HaniWord (iPad): 辞書の変換の頭をつなぐ左の語の右の品詞 (新しく打ち始めた所のすぐ左が英字の語なら 名詞・一般)。nil なら文の頭 (BOS)
+    private(set) var leftContextRcid: Int?
+
+    /// 左の語の右の品詞を替える。替わったら真を返す (呼んだ側は、作りかけの格子を捨てる)
+    @discardableResult
+    func updateLeftContextRcid(_ rcid: Int?) -> Bool {
+        guard rcid != self.leftContextRcid else {
+            return false
+        }
+        self.leftContextRcid = rcid
+        self.staticConversionCacheEligibility = nil
+        return true
+    }
+
     /// 変換に出さない語と読みの組を替える。替わったら真を返す (呼んだ側は、作りかけの格子を捨てる)
     @discardableResult
     func updateSuppressedReadings(_ table: [String: Bool]) -> Bool {
@@ -253,7 +267,8 @@ package final class DicdataStoreState {
               self.dynamicUserShortcuts.isEmpty,
               self.domainIdentifiers.isEmpty,
               self.suppressedReadings.isEmpty,
-              self.valueOverrides.isEmpty else {
+              self.valueOverrides.isEmpty,
+              self.leftContextRcid == nil else {
             self.staticConversionCacheEligibility = false
             return false
         }

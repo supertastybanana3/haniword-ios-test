@@ -106,6 +106,16 @@ indirect enum RegisteredNode {
         RegisteredNode(data: DicdataElement.BOSData, registered: nil, totalValue: 0, range: .zero)
     }
 
+    /// HaniWord (iPad): 左の語の右の品詞 rcid からつなぐ始点ノード (新しく打ち始めた所のすぐ左が英字の語のとき。意味は文の頭のまま)
+    static func leftContextNode(rcid: Int) -> RegisteredNode {
+        RegisteredNode(
+            data: DicdataElement(word: "", ruby: "", lcid: CIDData.BOS.cid, rcid: rcid, mid: MIDData.BOS.mid, value: 0),
+            registered: nil,
+            totalValue: 0,
+            range: .zero
+        )
+    }
+
     /// 入力中、確定した部分を考慮した始点ノードを生成する関数
     /// - Returns: 始点ノードのデータ
     static func fromLastCandidate(_ candidate: Candidate) -> RegisteredNode {

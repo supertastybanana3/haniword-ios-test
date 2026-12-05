@@ -631,7 +631,8 @@ public final class DicdataStore {
             }
             let node = LatticeNode(data: element, range: range)
             if needBOS {
-                node.prevs.append(RegisteredNode.BOSNode())
+                // HaniWord (iPad): 左の語の品詞があれば、その右からつなぐ (KanaKanjiConverter.updateLeftContext)
+                node.prevs.append(state.leftContextRcid.map { RegisteredNode.leftContextNode(rcid: $0) } ?? RegisteredNode.BOSNode())
             }
             latticeNodes.append(node)
         }

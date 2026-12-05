@@ -1432,7 +1432,10 @@ final class InputManager {
         }
         var restInput = inputData
         restInput.prefixComplete(composingCount: .surfaceCount(frontCount))
+        // HaniWord: 後ろだけを変換するときも、文の頭でなく前のほうの最後の語の右からつなぐ (変換が済んだら、入力の左の字から決めた品詞に戻す)
+        self.kanaKanjiConverter.updateLeftContext(rcid: front.data.last?.rcid)
         let restResults = self.kanaKanjiConverter.requestCandidates(restInput, options: options).mainResults
+        self.kanaKanjiConverter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: self.getSurroundingText().leftText))
         guard let restBest = HaniWordCandidates.firstExactReading(restResults, reading: restInput.convertTarget) else {
             return nil
         }
@@ -1460,6 +1463,9 @@ final class InputManager {
             HaniWordAIStatus.shared.noteWeight(effort == .low ? Self.zenzXsmallWeightURL : Self.zenzSmallWeightURL)
         }
         let conversionStarted = Date()
+        // HaniWord: 英字の語のすぐ後ろから打ち始めた かな (英字の語を確定してから かな を新しく打つ形) を、文頭からでなく 名詞・一般 (1285) の右からつなぐ
+        // (確定した quiet の後ろに打った なへや を 文頭の 名部屋 にしない)。左の字の最後が半角の英字のときだけ。それ以外は今までどおり文頭から
+        self.kanaKanjiConverter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: self.getSurroundingText().leftText))
         var conversion = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
         if useAI || !zenzaiOn {
             HaniWordAIStatus.shared.observe(zenzaiEnabled: zenzaiOn, status: self.kanaKanjiConverter.zenzStatus, elapsed: Date().timeIntervalSince(conversionStarted))
