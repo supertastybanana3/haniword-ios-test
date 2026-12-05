@@ -480,6 +480,7 @@ jobs:
             -only-testing:KeyboardViewsTests/HaniWordShiftKeyTests \
             -only-testing:KeyboardViewsTests/HaniWordTrackpadTests \
             -only-testing:KeyboardViewsTests/HaniWordKeyFlickTests \
+            -only-testing:KeyboardViewsTests/HaniWordResultSelectionTests \
             -only-testing:AzooKeyUtilsTests/NativePadKeyFlickSnapshotTests \
             -only-testing:AzooKeyUtilsTests/HaniWordStaleMarkedTextTests \
             -only-testing:AzooKeyUtilsTests/HaniWordMarkedRangeTextViewTests \

@@ -119,12 +119,36 @@ public struct ResultModel {
         case .exact(let value):
             min(max(0, value), self.resultData.endIndex - 1)
         case .offset(let value):
-            if let selection {
-                min(max(0, selection + value), self.resultData.endIndex - 1)
-            } else {
-                0
-            }
+            // HaniWord: 次候補・前候補で順に進むときは、「直」「読」の印の候補を飛ばす (タップでだけ選べる。うっかり確定しない)
+            Self.stepping(from: self.selection, by: value, in: self.resultData)
         }
+    }
+
+    /// HaniWord: 順に進むときに飛ばす候補 (打ち間違いを直した候補・読み間違いの本来の形の候補)
+    static func skipsInSequence(_ candidate: any ResultViewItemData) -> Bool {
+        candidate.typoMark || candidate.misreadingNote != nil
+    }
+
+    /// selection から value 個 (正なら後ろ、負なら前) 進んだ位置。飛ばす候補は数えない。進めなければ今の位置 (無ければ頭)
+    static func stepping(from selection: Int?, by value: Int, in data: [ResultData]) -> Int {
+        guard !data.isEmpty else {
+            return 0
+        }
+        guard var current = selection else {
+            return data.firstIndex { !Self.skipsInSequence($0.candidate) } ?? 0
+        }
+        let direction = value >= 0 ? 1 : -1
+        for _ in 0 ..< abs(value) {
+            var next = current + direction
+            while data.indices.contains(next), Self.skipsInSequence(data[next].candidate) {
+                next += direction
+            }
+            guard data.indices.contains(next) else {
+                break
+            }
+            current = next
+        }
+        return min(max(0, current), data.endIndex - 1)
     }
 
     public func getSelectedCandidate() -> (any ResultViewItemData)? {

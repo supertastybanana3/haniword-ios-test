@@ -165,10 +165,13 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                                                 KeyboardFeedback<Extension>.click()
                                                 self.pressed(data)
                                             }, label: {
+                                                // HaniWord: 「直」「読」の印の候補は、候補の字の全体に細い下線 (空白では選ばれず、タップで選ぶ候補だと分かるように)
+                                                let marked = data.candidate.typoMark || data.candidate.misreadingNote != nil
                                                 HStack(alignment: .lastTextBaseline, spacing: 2) {
                                                     if usesNativePadStyle {
                                                         Text(Design.fonts.forceJapaneseFont(text: value))
                                                             .font(.system(size: nativePadCandidateFontSize).weight(theme.textFont.weight))
+                                                            .underline(marked, pattern: .solid, color: Color.secondary.opacity(0.6))
                                                     } else {
                                                         Text(
                                                             Design.fonts.forceJapaneseFont(
@@ -177,6 +180,7 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                                                                 userSizePrefrerence: Extension.SettingProvider.resultViewFontSize
                                                             )
                                                         )
+                                                        .underline(marked, pattern: .solid, color: Color.secondary.opacity(0.6))
                                                     }
                                                     // HaniWord: 隣のキーの打ち間違いを直した候補の印
                                                     if data.candidate.typoMark {
