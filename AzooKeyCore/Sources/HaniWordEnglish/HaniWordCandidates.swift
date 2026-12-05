@@ -70,6 +70,24 @@ public enum HaniWordCandidates {
         return [first] + Array(others[..<cut]) + predictions + Array(others[cut...])
     }
 
+    /// 半角カナの全文 (読みが打った読み全体に合い、表記に半角カナ ｦ〜ﾟ を含む候補) を、順を保って一覧の一番後ろへ (顔文字より後ろ)。
+    /// 1 番目は動かさない。全角カタカナ・ひらがなの全文の場所は替えない (2026-12-06 の決め: 半角カナは一番後ろでいい)
+    public static func movingHalfwidthKanaToEnd(_ candidates: [Candidate], reading: String) -> [Candidate] {
+        guard candidates.count > 2 else {
+            return candidates
+        }
+        let target = Self.katakana(reading)
+        let isHalfwidthFull: (Candidate) -> Bool = { candidate in
+            Self.reading(of: candidate) == target && candidate.text.unicodeScalars.contains { (0xFF66 ... 0xFF9F).contains($0.value) }
+        }
+        let rest = candidates.dropFirst()
+        let halfwidth = rest.filter(isHalfwidthFull)
+        guard !halfwidth.isEmpty else {
+            return candidates
+        }
+        return [candidates[0]] + rest.filter { !isHalfwidthFull($0) } + halfwidth
+    }
+
     /// 1 番目の候補の読みが打った読みと違えば (誤り直し・予測)、読みがちょうど同じ最初の候補を 1 番目に上げる。
     /// 上げた候補の前にあったものは 1 つずつ後ろへ (誤り直しの候補も 2 番目以降に残る)
     public static func preferExactReading(_ candidates: inout [Candidate], reading: String) {

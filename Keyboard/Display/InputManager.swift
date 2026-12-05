@@ -1511,6 +1511,8 @@ final class InputManager {
         // 頭の文節の候補 (ライブ変換で頭を確定するときの元) でも同じ
         conversion.mainResults = HaniWordKaomoji.movingToEnd(conversion.mainResults)
         conversion.firstClauseResults = HaniWordKaomoji.movingToEnd(conversion.firstClauseResults)
+        // HaniWord: 半角カナの全文 (打った読み全体を半角カナにした候補) は、一覧の本当の最後へ (顔文字より後ろ。1 番目は動かさない)
+        conversion.mainResults = HaniWordCandidates.movingHalfwidthKanaToEnd(conversion.mainResults, reading: inputData.convertTarget)
         let results = conversion
         if !useAI {
             self.draftResults = results.mainResults

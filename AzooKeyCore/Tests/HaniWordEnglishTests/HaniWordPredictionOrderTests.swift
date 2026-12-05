@@ -43,6 +43,34 @@ final class HaniWordPredictionOrderTests: XCTestCase {
         XCTAssertTrue(placed.indices.filter { isPrediction(placed[$0]) }.allSatisfy { $0 > thirdHead })
     }
 
+    /// 半角カナの全文は一番後ろ (顔文字より後ろ)。全角カタカナ・ひらがなの全文、顔文字と予測を回す決まりの置き場所は替わらない
+    func testHalfwidthKanaGoesLast() {
+        let list = [
+            candidate("山登り", "ヤマノボリ"),
+            candidate("山登り大会", "ヤマノボリタイカイ"),
+            candidate("ヤマノボリ", "ヤマノボリ"),
+            candidate("ﾔﾏﾉﾎﾞﾘ", "ヤマノボリ"),
+            candidate("山", "ヤマ"),
+            candidate("やまのぼり", "ヤマノボリ"),
+            candidate("山の", "ヤマノ"),
+            candidate("やま", "ヤマ"),
+            candidate("(^_^)", "ヤマノボリ"),
+        ]
+        // キーボードと同じ順: 予測を回す → 顔文字を下へ → 半角カナを最後へ
+        let before = HaniWordKaomoji.movingToEnd(HaniWordCandidates.placingPredictionsAfterHeads(list, reading: self.reading))
+        let placed = HaniWordCandidates.movingHalfwidthKanaToEnd(before, reading: self.reading)
+        XCTAssertEqual(placed.map(\.text), ["山登り", "ヤマノボリ", "山", "やまのぼり", "山の", "やま", "山登り大会", "(^_^)", "ﾔﾏﾉﾎﾞﾘ"])
+        XCTAssertEqual(placed.last?.text, "ﾔﾏﾉﾎﾞﾘ")
+        // 半角カナのほかの並びは、半角カナを回す前と同じ
+        XCTAssertEqual(placed.dropLast().map(\.text), before.filter { $0.text != "ﾔﾏﾉﾎﾞﾘ" }.map(\.text))
+        // 1 番目は動かさない (読みの違う 1 番目でも、半角カナの全文でも)
+        let firstHalf = [candidate("ﾔﾏﾉﾎﾞﾘ", "ヤマノボリ"), candidate("山登り", "ヤマノボリ"), candidate("山", "ヤマ")]
+        XCTAssertEqual(HaniWordCandidates.movingHalfwidthKanaToEnd(firstHalf, reading: self.reading).map(\.text), firstHalf.map(\.text))
+        // 半角カナでも読みが全文でない候補 (頭の文節) は動かさない
+        let headHalf = [candidate("山登り", "ヤマノボリ"), candidate("ﾔﾏ", "ヤマ"), candidate("山", "ヤマ")]
+        XCTAssertEqual(HaniWordCandidates.movingHalfwidthKanaToEnd(headHalf, reading: self.reading).map(\.text), headHalf.map(\.text))
+    }
+
     func testFirstStaysAndFewHeads() {
         // 1 番目が予測でも動かさない
         let first = [candidate("山登り大会", "ヤマノボリタイカイ"), candidate("山登り用品", "ヤマノボリヨウヒン"), candidate("山登り", "ヤマノボリ"), candidate("山", "ヤマ")]
