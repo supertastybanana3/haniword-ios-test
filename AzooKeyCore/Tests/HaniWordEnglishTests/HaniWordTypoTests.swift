@@ -434,6 +434,24 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertTrue(HaniWordTypo.alternatives(typed: "kawuta", touches: touched("kawuta", 4, "r"), model: model).contains { $0.typed == "kawura" })
     }
 
+    /// 「直」の候補の列を入力中の字にするとき、、。ー (打った列では , . -) はキーが入れる字に戻す (数字のあとの - と数字の間の . , は半角のまま)。
+    /// ・「」 はそのまま。どの替え方の列にも半角の , . - / [ ] が出ない
+    func testComposingKeepsJapaneseMarks() {
+        XCTAssertEqual(HaniWordTypo.composing("neko,inu.kame-").convertTarget, "ねこ、いぬ。かめー")
+        XCTAssertEqual(HaniWordTypo.composing("「neko」・inu").convertTarget, "「ねこ」・いぬ")
+        XCTAssertEqual(HaniWordTypo.composing("2.5to1,000to3-4").convertTarget, "2.5と1,000と3-4")
+        XCTAssertEqual(HaniWordTypo.composing("2,").convertTarget, "2、")
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        for typed in ["neko,inu.kame-", "「nko」・inu,", "kme,ntoki."] {
+            let alternatives = HaniWordTypo.alternatives(typed: typed, touches: [], model: model, limit: 200, insertion: true, punctuation: true)
+            XCTAssertFalse(alternatives.isEmpty, typed)
+            for alternative in alternatives {
+                let target = HaniWordTypo.composing(alternative.typed).convertTarget
+                XCTAssertFalse(target.contains { ",.-/[]".contains($0) }, "\(alternative.typed) \(target)")
+            }
+        }
+    }
+
     /// 打った 、 を隣の字のキー (m・k・l) の押し外しの元にする (頼んだときだけ)
     func testCommaKeyAlternatives() {
         let model = HaniWordSpatialModel.standard(landscape: false)

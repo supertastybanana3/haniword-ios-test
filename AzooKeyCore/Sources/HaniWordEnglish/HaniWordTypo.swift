@@ -329,23 +329,34 @@ public enum HaniWordTypo {
         Self.composing(typed).convertTarget
     }
 
+    /// 打った列で ASCII になっている、日本語の面のキーの字 (HaniWordAutoEnglish.typedKeys の逆)
+    static let japaneseKeyForms: [Character: String] = [",": "、", ".": "。", "-": "ー"]
+
     /// 打ったキーの列を、ふつうの入力と同じ形で入力中の字にする (記号のキーはふつうの入力と同じ記号の形に)。
-    /// - のキーは ー (数字のすぐ後ろは - のまま。2-3 など)
+    /// 打った列では 、。ー のキーが , . - になっているので、キーが入れる字 (、。ー) に戻す (数字のあとの - と、数字の間の . , は半角のまま。2-3・2.5・1,000)
     public static func composing(_ keys: String) -> ComposingText {
         var composing = ComposingText()
-        var previous: Character?
-        for key in keys.lowercased() {
+        let characters = Array(keys.lowercased())
+        let isDigit: (Character?) -> Bool = { $0.map { $0.isASCII && $0.isNumber } ?? false }
+        for (index, key) in characters.enumerated() {
             let text = String(key)
+            let previous = index > 0 ? characters[index - 1] : nil
+            let next = index + 1 < characters.count ? characters[index + 1] : nil
             let form: String
-            if key.isASCII && key.isLetter {
+            if key.isASCII && (key.isLetter || key.isNumber) {
                 form = text
-            } else if key == "-" {
-                form = previous.map { $0.isASCII && $0.isNumber } == true ? "-" : "ー"
+            } else if key == "-" && isDigit(previous) {
+                // 数字のあとの - (引き算・範囲) は半角のまま
+                form = "-"
+            } else if (key == "." || key == ",") && isDigit(previous) && isDigit(next) {
+                // 数字の間の . , (小数点・桁区切り) は半角のまま
+                form = text
+            } else if let japanese = Self.japaneseKeyForms[key] {
+                form = japanese
             } else {
                 form = HaniWordAutoEnglish.keySymbolForm(text)
             }
             composing.insertAtCursorPosition(form, inputStyle: .roman2kana)
-            previous = key
         }
         return composing
     }
