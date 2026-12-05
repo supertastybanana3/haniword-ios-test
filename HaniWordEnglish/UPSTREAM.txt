@@ -41,6 +41,12 @@ e49dc1664903f5ece9819a88ea920d65337d37ae  SCOWL_COPYRIGHT.txt
 4f3760430eecb68b7e6c9075ef1628db2118514f  数字のすぐ後ろの u・ug・um など (μ を u で打つ単位) を、並び全体がかなとして読めるなら単位にしない (枝 a/numunit)
 caadf104958e3578386af3f40d576d9f08b6dfdc  auto_english.rs (当てたあと)
 
+# さらに Windows 版の枝 a/caseparts の 2 つの commit を auto_english.rs に当てたもの (0357538 → 9007a45 の auto_english.rs の差分。patches/non_windows.patch と重ならない)
+52e5c891e251f7be6a9e91220291b08172ab6819  英語の文の続きで、句読点や / とつながったまま 1 つの英字の語になった並びにも、英字の部分ごとに決まった表記を当てる (canonical_case_parts)
+9007a4516973be9f9eb7e5c495160f77ee813ff2  英字の語が 2 つ以上ある並びでは、句読点の直前のふつうの英単語を表記直しの表の形にしない (前の commit の害の直し)
+76e78af1eb8dad3f88adeb7c44348adf3a903116  auto_english.rs (当てたあと)
+    52e5c89 の composition.rs の 1 行 (english_name_case の次に canonical_case_parts) は、iPad 版では src/ffi.rs の insertion_plan に同じ形で足した
+
 # 表を 1 つだけ Windows 版の後の commit の形に替えたもの
 0a6937fad0b8f24b71b92bb5fc0073963ede62e7  english_brands.txt に変換の AI のモデルの名前 zenz を足す (写した後の blob 45d91ccffaf90c55830edb6594f5603caff15639)。
     同じ commit の english_words_extra.tsv (かなの読みから英字の語への表) は、iPad 版にその表を引く道が無いので写していない

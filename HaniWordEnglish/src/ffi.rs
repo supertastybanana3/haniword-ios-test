@@ -144,7 +144,10 @@ pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_b
                     .or_else(|| all_runs.get(k + 1).filter(|(_, kind)| *kind == TokenKind::Romaji)
                         .and_then(|(after, _)| auto_english::initial_word_case(&text, after)));
                 // 英語の固有名詞の表 (einstein → Einstein) も
-                let fixed = fixed.map(str::to_string).or_else(|| auto_english::english_name_case(&text));
+                let fixed = fixed.map(str::to_string).or_else(|| auto_english::english_name_case(&text))
+                    // 英語の文の中で句読点や / とつながったまま 1 つの語になった並び (graphql/gitlab・powershell.) は、英字の部分ごとに表の表記に
+                    // (Windows 版の composition.rs と同じ。52e5c89・9007a45)
+                    .or_else(|| auto_english::canonical_case_parts(&text));
                 // かなのすぐ後ろの . に続く、小文字で打った拡張子 (siryou.pdf) は直さずに渡す
                 let kana_dot = k > 0 && all_runs[k - 1].1 == TokenKind::Romaji && auto_english::kana_dot_extension(&all_runs[k - 1].0, &text);
                 let fixed = if kana_dot { None } else { fixed };
