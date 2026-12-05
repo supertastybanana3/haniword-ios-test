@@ -2220,7 +2220,8 @@ extension InputManager {
         }
         var lookupOptions: ConvertRequestOptions?
         let converter = self.kanaKanjiConverter
-        return HaniWordHomophoneList.inserting(candidates, reading: inputData.convertTarget, margin: HaniWordHomophoneList.defaultMargin, alternatives: { element in
+        let spans = HaniWordHomophoneList.replacesSpans
+        return HaniWordHomophoneList.inserting(candidates, reading: inputData.convertTarget, margin: HaniWordHomophoneList.defaultMargin, spans: spans, alternatives: { element in
             if let hit = self.homophoneMemo[element.ruby] {
                 return hit
             }
@@ -2230,7 +2231,7 @@ extension InputManager {
                 lookupOptions = self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: false)
                 lookupOptions?.N_best = 20
             }
-            let found = lookupOptions.map { converter.dictionaryCoverCandidates(composing, options: $0, maxWords: 2) } ?? []
+            let found = lookupOptions.map { converter.dictionaryCoverCandidates(composing, options: $0, maxWords: spans ? 3 : 2) } ?? []
             if self.homophoneMemo.count >= 256 {
                 self.homophoneMemo.removeAll()
             }

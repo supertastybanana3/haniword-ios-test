@@ -144,4 +144,32 @@ final class HaniWordHomophoneListTests: XCTestCase {
         let nouns: [String: [[DicdataElement]]] = ["シタ": [[e("下", "シタ", 1285, value: -5.5)], [e("舌", "シタ", 1285, value: -6)]]]
         XCTAssertTrue(HaniWordHomophoneList.spotVariants(kana, alternatives: { nouns[$0.ruby] ?? [] }, pathValue: Self.sum, margin: 3.0).isEmpty)
     }
+
+    func testSpanReplacesTheContentWordWithItsAttachedWords() {
+        // 案 Z: 替える所を 自立語＋すぐ後ろの付属語 のまとまりにする。AI の切り方 (名詞＋動詞の接尾 して) のまま語だけ替えると連接が悪く線を越えるとき、
+        // まとまりの読みを 3 語まで (頭の語が漢字を含み、残りがかなだけ) で覆う辞書の並びに替える (自作の語の並び。道の点は値の和に、名詞の次の接尾の動詞の悪い連接を足した物)
+        let best = [e("池", "イケ", 1285, value: -6), e("で", "デ", 151, value: -1), e("感心", "カンシン", 1285, value: -8), e("して", "シテ", 883, value: -3)]
+        let path = { (data: [DicdataElement]) -> PValue in
+            var value = Self.sum(data)
+            for (a, b) in zip(data, data.dropFirst()) where a.lcid == 1283 && b.lcid == 883 {
+                value -= 10
+            }
+            return value
+        }
+        let words: [String: [[DicdataElement]]] = ["カンシン": [[e("関心", "カンシン", 1283, value: -8.5)]]]
+        let spans: [String: [[DicdataElement]]] = [
+            "カンシンシテ": [[e("関心", "カンシン", 1283, value: -8.5), e("し", "シ", 610, value: -1), e("て", "テ", 307, value: -1)],
+                           [e("寒", "カン", 1285, value: -8), e("心して", "シンシテ", 1285, value: -4)]],
+            "イケデ": [],
+        ]
+        // 語だけを替える形では、関心＋して の連接が悪く線 5 を越える
+        XCTAssertTrue(HaniWordHomophoneList.spotVariants(best, alternatives: { words[$0.ruby] ?? [] }, pathValue: path, margin: 5.0).isEmpty)
+        // まとまりで替える形では 関心＋し＋て。残りに漢字を含む分け方 (寒＋心して) は数えない
+        let found = HaniWordHomophoneList.spotVariants(best, alternatives: { spans[$0.ruby] ?? [] }, pathValue: path, margin: 5.0, spans: true)
+        XCTAssertEqual(found.map { $0.data.map(\.word).joined() }, ["池で関心して"])
+        XCTAssertEqual(found.first?.data.map(\.word), ["池", "で", "関心", "し", "て"])
+        let first = Candidate(text: "池で感心して", value: -18, composingCount: .inputCount(17), lastMid: MIDData.一般.mid, data: best)
+        let result = HaniWordHomophoneList.inserting([first], reading: "いけでかんしんして", margin: 5.0, spans: true, alternatives: { spans[$0.ruby] ?? [] }, pathValue: path)
+        XCTAssertEqual(result.added, ["池で関心して": "hmyz"])
+    }
 }
