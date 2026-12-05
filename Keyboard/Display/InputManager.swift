@@ -100,6 +100,8 @@ final class InputManager {
     private var okuriganaMemo: [String: DicdataElement?] = [:]
     /// HaniWord: 同音の字の選び直しで引いた、読み・表記 → 辞書の語
     private var collocMemo: [String: DicdataElement?] = [:]
+    /// HaniWord: 同音語の全文で引いた読みごとの同音語 (入力を終えるまで覚える。手が止まるたびの AI の清書で同じ読みを引き直さない)
+    private var homophoneMemo: [String: [DicdataElement]] = [:]
     /// HaniWord: 同音の語の組み合わせの表 (キーボードを出したときに裏で写像して読む。読み終わるまでは選び直さない)
     static let collocLoader = HaniWordColloc.Loader(url: HaniWordColloc.tableURL)
 
@@ -622,6 +624,7 @@ final class InputManager {
     @MainActor func stopComposition() {
         self.resetLiveStaging()
         self.insertionContext = nil
+        self.homophoneMemo.removeAll()
         self.resetTypoCandidate()
         self.resetModeK()
         self.composingText.stopComposition()
@@ -2303,24 +2306,29 @@ extension InputManager {
         }
     }
 
-    /// HaniWord: 同音語の全文を 1 番のすぐ後ろに (HaniWordHomophoneList)。同音語は辞書だけで引き、一覧を作るあいだだけ読みごとに覚える。
+    /// HaniWord: 同音語の全文を 1 番のすぐ後ろに (HaniWordHomophoneList)。同音語は辞書だけで引き、入力を終えるまで読みごとに覚える。
     /// 引くのは変換器の格子を替えない口 (dictionaryWordCandidates) なので、今の入力の格子は戻さなくてよい
     @MainActor private func insertingHomophoneVariants(_ candidates: [Candidate], inputData: ComposingText) -> [Candidate] {
         guard self.keyboardLanguage == .ja_JP, !self.modeKActive else {
             return candidates
         }
-        var lookupOptions = self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: false)
-        lookupOptions.N_best = 20
+        var lookupOptions: ConvertRequestOptions?
         let converter = self.kanaKanjiConverter
-        var memo: [String: [DicdataElement]] = [:]
         return HaniWordHomophoneList.inserting(candidates, reading: inputData.convertTarget, margin: HaniWordHomophoneList.defaultMargin, alternatives: { element in
-            if let hit = memo[element.ruby] {
+            if let hit = self.homophoneMemo[element.ruby] {
                 return hit
             }
             var composing = ComposingText()
             composing.insertAtCursorPosition(element.ruby.toHiragana(), inputStyle: .direct)
-            let found = converter.dictionaryWordCandidates(composing, options: lookupOptions)
-            memo[element.ruby] = found
+            if lookupOptions == nil {
+                lookupOptions = self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: false)
+                lookupOptions?.N_best = 20
+            }
+            let found = lookupOptions.map { converter.dictionaryWordCandidates(composing, options: $0) } ?? []
+            if self.homophoneMemo.count >= 256 {
+                self.homophoneMemo.removeAll()
+            }
+            self.homophoneMemo[element.ruby] = found
             return found
         }, pathValue: { converter.pathValue($0) }).candidates
     }
