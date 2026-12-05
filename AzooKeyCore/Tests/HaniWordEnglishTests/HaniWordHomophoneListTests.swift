@@ -172,4 +172,18 @@ final class HaniWordHomophoneListTests: XCTestCase {
         let result = HaniWordHomophoneList.inserting([first], reading: "いけでかんしんして", margin: 5.0, spans: true, alternatives: { spans[$0.ruby] ?? [] }, pathValue: path)
         XCTAssertEqual(result.added, ["池で関心して": "hmyz"])
     }
+
+    func testReplacementKeepsTheMajorPartOfSpeech() {
+        // 替えの頭の語の品詞の大きな分けは、元の自立語とそろえる (名詞 家 を同じ読みの動詞 言え に替えない。自作の語の並び)
+        let best = [e("家", "イエ", 1285, value: -6), e("で", "デ", 151, value: -1), e("休む", "ヤスム", 600, value: -7)]
+        let covers: [String: [[DicdataElement]]] = [
+            "イエ": [[e("言え", "イエ", 640, value: -6.2)], [e("癒え", "イエ", 650, value: -6.5)]],
+            "イエデ": [[e("言え", "イエ", 640, value: -6.2), e("で", "デ", 151, value: -1)]],
+        ]
+        XCTAssertTrue(HaniWordHomophoneList.spotVariants(best, alternatives: { covers[$0.ruby] ?? [] }, pathValue: Self.sum, margin: 3.0).isEmpty)
+        XCTAssertTrue(HaniWordHomophoneList.spotVariants(best, alternatives: { covers[$0.ruby] ?? [] }, pathValue: Self.sum, margin: 3.0, spans: true).isEmpty)
+        XCTAssertNotEqual(HaniWordHomophoneList.majorPOS(1285), HaniWordHomophoneList.majorPOS(640))
+        XCTAssertEqual(HaniWordHomophoneList.majorPOS(1283), HaniWordHomophoneList.majorPOS(1285))
+    }
 }
+
