@@ -115,16 +115,18 @@ final class HaniWordInsertionJoinTests: XCTestCase {
     /// 既定の辞書で: 語の途中はかな、助詞のあとの語・助詞とつながる形は今までどおり
     func testWithDefaultDictionary() {
         let (_, best, join) = Self.converter()
-        // 調べ: 左のかなだけ・つなげた列の 1 番目の語の並びと品詞の番号
-        for reading in ["ねこを", "ねこをたく", "とおくの", "とおくのうみ"] {
-            let c = best(reading)
-            print("HANIWORD_INSJOIN_DUMP \(reading) \(c?.text ?? "-") \(c.map { $0.data.map { "\($0.word)/\($0.lcid)/\($0.rcid)" }.joined(separator: " ") } ?? "-")")
+        // 調べ: 左のかなだけ・つなげた列の 1 番目の語の並びと品詞の番号 (落ちたときの文に入れる)
+        func dump(_ readings: [String]) -> String {
+            readings.map { reading in
+                let c = best(reading)
+                return "\(reading)=\(c?.text ?? "-")[\(c.map { $0.data.map { "\($0.word)/\($0.lcid)/\($0.rcid)" }.joined(separator: " ") } ?? "-")]"
+            }.joined(separator: " ")
         }
         XCTAssertEqual(join("き", "にわはゆ", "がまう"), "き")
         XCTAssertEqual(join("り", "このトランポ", "ンで"), "リ")
         XCTAssertEqual(join("わ", "くもがふわふ", ""), "わ")
-        XCTAssertNil(join("たく", "ねこを", ""))
-        XCTAssertNil(join("うみ", "とおくの", "へ"))
+        XCTAssertNil(join("たく", "ねこを", ""), dump(["ねこを", "ねこをたく"]))
+        XCTAssertNil(join("うみ", "とおくの", "へ"), dump(["とおくの", "とおくのうみ"]))
     }
 
     /// 調べ: 作った組で、辞書だけの変換の 1 番目が替わる数。inside は語の途中 (かなが正しい)、afterParticle は助詞などのあとの語 (漢字が正しい)。
