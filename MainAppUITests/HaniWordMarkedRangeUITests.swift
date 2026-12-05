@@ -645,7 +645,7 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
     private func dumpKeyboardArea(_ app: XCUIApplication, label: String) {
         let screen = app.frame
         print("HANIWORD_BAR \(label) screen=\(screen.size.width)x\(screen.size.height)")
-        for element in app.descendants(matching: .any).allElementsBoundByIndex.prefix(400) {
+        for element in app.cells.allElementsBoundByIndex.prefix(120) + app.buttons.allElementsBoundByIndex.prefix(60) {
             let frame = element.frame
             guard frame.minY > screen.height * 0.4, frame.width > 0, frame.width < screen.width else {
                 continue
@@ -711,11 +711,13 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
                 print("HANIWORD_BAR native_\(word.count) buttons=\(buttons.map(\.label).joined(separator: "|"))")
                 let names = ["候補", "展開", "candidate", "Candidate", "More", "more", "expand", "Expand", "chevron"]
                 if let expand = buttons.first(where: { button in names.contains { button.label.contains($0) } }) {
+                    // 開くと名前が替わる (Close more suggestions) ので、閉じるのは同じ所を押す
+                    let point = CGPoint(x: expand.frame.midX, y: expand.frame.midY)
                     expand.tap()
                     Thread.sleep(forTimeInterval: 1.0)
                     snapshot("\(scenario)_native_\(word.count)_open")
                     dumpKeyboardArea(app, label: "native_\(word.count)_open")
-                    expand.tap()
+                    tap(app, point)
                     Thread.sleep(forTimeInterval: 0.8)
                 }
                 pressReturn(app, .native)
