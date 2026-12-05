@@ -462,3 +462,108 @@ final class HaniWordTypoTests: XCTestCase {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 }
+
+// 調べ: 隣のキーの置き換えのうち、a・i・u・e・o どうしの置き換え (i と o・u と i) と、置き換えた字が次の字と合わさって読まれない綴り (w の後ろの u など) になる形
+final class HaniWordTypoProbeTests: XCTestCase {
+    private func convertFunction() -> (String) -> Candidate? {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_typo_probe", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let options = ConvertRequestOptions(
+            N_best: 10, requireJapanesePrediction: .autoMix, requireEnglishPrediction: .autoMix, keyboardLanguage: .ja_JP,
+            englishCandidateInRoman2KanaInput: true, fullWidthRomanCandidate: true, halfWidthKanaCandidate: true, learningType: .nothing,
+            maxMemoryCount: 0, memoryDirectoryURL: directory, sharedContainerURL: directory, textReplacer: .empty, specialCandidateProviders: [],
+            typoCorrectionMode: .disabled, metadata: .init(versionString: "HaniWord tests")
+        )
+        return { keys in
+            let composing = HaniWordTypo.composing(keys)
+            let results = converter.requestCandidates(composing, options: options).mainResults
+            return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+    }
+
+    /// 替えた列ごとの点 (choose と同じ確かめ: 読みがそのまま合う・英字が残らない)
+    private func gains(original: String, alternatives: [HaniWordTypoAlternative], convert: (String) -> Candidate?) -> [(alternative: HaniWordTypoAlternative, gain: Double, text: String)] {
+        guard let base = convert(original) else {
+            return []
+        }
+        return alternatives.compactMap { a in
+            guard let c = convert(a.typed), c.text != base.text,
+                  HaniWordCandidates.reading(of: c) == HaniWordCandidates.katakana(HaniWordTypo.romanReading(a.typed)),
+                  !c.text.contains(where: { $0.isASCII && $0.isLetter }) else {
+                return nil
+            }
+            return (a, Double(c.value) - Double(base.value) + a.spatial + a.timing, c.text)
+        }
+    }
+
+    private static func isCloseKeyPair(_ a: Character, _ b: Character) -> Bool {
+        "aiueo".contains(a) && "aiueo".contains(b)
+    }
+
+    func testCollapsingSpellings() {
+        let convert = self.convertFunction()
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        // w の後ろの u は う と読まれ、置き換えた字が消える (す → う)
+        XCTAssertEqual(HaniWordTypo.romanReading("mizuokewokawu"), "みずおけをかう")
+        for typed in ["mizuokewokasu", "hagoitawokasu"] {
+            let alternatives = HaniWordTypo.alternatives(typed: typed, touches: [], model: model)
+            let scored = self.gains(original: typed, alternatives: alternatives, convert: convert).sorted { $0.gain > $1.gain }
+            let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, convert: convert)
+            print("HANIWORD_TYPO_COLLAPSE \(typed) top=\(scored.prefix(4).map { "\($0.alternative.typed):\($0.text):\(String(format: "%.1f", $0.gain))" }) choice=\(choice.map { "\($0.alternative.typed) \($0.candidate.text)" } ?? "nil")")
+        }
+    }
+
+    func testCloseKeySubstitutions() {
+        let convert = self.convertFunction()
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        let words = [
+            "yuubinkyoku", "reizouko", "kabocha", "dokodemo", "hanabitaikai", "kamakirinotamago", "yasainosarada", "hikoukigumo", "hotarugari",
+            "momijigari", "kagamibiraki", "tamagoyaki", "kemurinomukou", "mikanbatake", "tenkiyohou", "sakanaya", "kurumaisu", "reizoukonoue",
+            "yuubinkyokumade", "kanazuchi", "usagigoya", "mimizuku", "hagoita", "omochaya", "fuurin", "kumadeiti", "yukidaruma", "shimenawa",
+            "mizuoke", "kobushi",
+        ]
+        // (語, 置き換えた位置, 字が 1 字だけのかなか, 正しい列の点, ほかの最良の点〈と型〉)
+        var errorRows: [(fix: Double?, other: Double?, lone: Bool)] = []
+        var correctRows: [(best: Double?, close: Bool)] = []
+        for word in words {
+            let characters = Array(word)
+            // 正しく打った列 (真ん中を押した): 置き換えのうち点の最良と、それが a・i・u・e・o どうしか
+            let scored = self.gains(original: word, alternatives: HaniWordTypo.alternatives(typed: word, touches: [], model: model), convert: convert)
+            let best = scored.max { $0.gain < $1.gain }
+            correctRows.append((best?.gain, best.map { $0.alternative.kind == .substitution && Self.isCloseKeyPair($0.alternative.from, $0.alternative.to) } ?? false))
+            for k in characters.indices {
+                for (from, to) in [("o", "i"), ("i", "o"), ("i", "u"), ("u", "i")] as [(Character, Character)] where characters[k] == from {
+                    var typedChars = characters
+                    typedChars[k] = to
+                    let typed = String(typedChars)
+                    guard typed != word else {
+                        continue
+                    }
+                    // その打鍵だけ、正しいキーとの境目の手前 (0.45) を押した
+                    var touches: [HaniWordTouchPoint?] = typedChars.map { _ in HaniWordTouchPoint.zero }
+                    if let o = HaniWordKeyLayout.offset(from: to, to: from) {
+                        let length = (o.dx * o.dx + o.dy * o.dy).squareRoot()
+                        touches[k] = HaniWordTouchPoint(dx: o.dx / length * 0.45, dy: o.dy / length * 0.45)
+                    }
+                    let lone = k == 0 || "aiueon".contains(characters[k - 1])
+                    let all = self.gains(original: typed, alternatives: HaniWordTypo.alternatives(typed: typed, touches: touches, model: model), convert: convert)
+                    let fix = all.first { $0.alternative.typed == word }?.gain
+                    let other = all.filter { $0.alternative.typed != word }.map(\.gain).max()
+                    errorRows.append((fix, other, lone))
+                    // 記録は語の番号と位置だけ (替えた列は出さない)
+                    print("HANIWORD_TYPO_CLOSE w\(words.firstIndex(of: word) ?? -1) k\(k) \(from)->\(to) lone=\(lone) fix=\(fix.map { String(format: "%.1f", $0) } ?? "-") other=\(other.map { String(format: "%.1f", $0) } ?? "-")")
+                }
+            }
+        }
+        for line in [6.0, 8.0, 10.0, 12.0, 14.0] {
+            for excludeLone in [false, true] {
+                let rows = errorRows.filter { !excludeLone || !$0.lone }
+                let fixed = rows.filter { r in (r.fix ?? -.infinity) >= line && (r.fix ?? -.infinity) >= (r.other ?? -.infinity) }.count
+                let wrong = rows.filter { r in (r.other ?? -.infinity) >= line && (r.other ?? -.infinity) > (r.fix ?? -.infinity) }.count
+                let falsePositive = correctRows.filter { ($0.best ?? -.infinity) >= line && $0.close }.count
+                print("HANIWORD_TYPO_CLOSE_LINE \(line) exclude_lone=\(excludeLone) cases=\(rows.count) fixed=\(fixed) wrong=\(wrong) correct_inputs=\(correctRows.count) close_false=\(falsePositive)")
+            }
+        }
+    }
+}
