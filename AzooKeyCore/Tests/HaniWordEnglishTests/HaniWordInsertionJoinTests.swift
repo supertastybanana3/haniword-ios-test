@@ -26,12 +26,14 @@ final class HaniWordInsertionJoinTests: XCTestCase {
     /// 決まりの道 (変換は作り物): 左のかなが別の字になる・左のまま続く・助詞とつながる・右が漢字など
     func testRulesWithStubConversion() {
         let table: [String: HaniWordInsertionJoin.Converted] = [
-            "にわはゆき": .init(text: "庭は雪", lastLeftID: 1851),
-            "にわはゆ": .init(text: "庭は湯", lastLeftID: 1851),
-            "くもがふわふわ": .init(text: "くもがふわふわ", lastLeftID: 1281),
-            "ねこをたく": .init(text: "猫を炊く", lastLeftID: 700),
-            "ねこを": .init(text: "猫を", lastLeftID: 200),
-            "とおくのうみ": .init(text: "とおくの海", lastLeftID: 1851),
+            "にわはゆき": .init(text: "庭は雪", lastRightID: 1851),
+            "にわはゆ": .init(text: "庭は湯", lastRightID: 1851),
+            "くもがふわふわ": .init(text: "くもがふわふわ", lastRightID: 1281),
+            "ねこをたく": .init(text: "猫を炊く", lastRightID: 700),
+            "ねこを": .init(text: "猫を", lastRightID: 200),
+            "とおくのうみ": .init(text: "とおくの海", lastRightID: 1851),
+            "ちいさなむら": .init(text: "小さな村", lastRightID: 1851),
+            "ちいさな": .init(text: "小さな", lastRightID: 1315),
         ]
         let convert: (String) -> HaniWordInsertionJoin.Converted? = { table[$0] }
         // 語の途中 (左のかなが別の字になる): 読みはかなのまま
@@ -40,6 +42,8 @@ final class HaniWordInsertionJoinTests: XCTestCase {
         XCTAssertEqual(HaniWordInsertionJoin.insertedKana(reading: "わ", left: "くもがふわふ", right: "", convert: convert), "わ")
         // 左のまま始まって後ろが漢字: 今までどおり
         XCTAssertNil(HaniWordInsertionJoin.insertedKana(reading: "うみ", left: "とおくの", right: "へ", convert: convert))
+        // 左のかなだけの変換の終わりが連体詞: 今までどおり
+        XCTAssertNil(HaniWordInsertionJoin.insertedKana(reading: "むら", left: "ちいさな", right: "をみた", convert: convert))
         // 助詞と読みがつながる: 今までどおり
         XCTAssertNil(HaniWordInsertionJoin.insertedKana(reading: "たく", left: "ねこを", right: "", convert: convert))
         // カタカナの語の途中で右もカタカナ: 変換せずにカタカナ
@@ -106,7 +110,7 @@ final class HaniWordInsertionJoinTests: XCTestCase {
         let best: (String) -> Candidate? = { HaniWordInsertionJoin.dictionaryBest(results($0), reading: $0) }
         let join: (String, String, String) -> String? = { reading, left, right in
             HaniWordInsertionJoin.insertedKana(reading: reading, left: left, right: right) { text in
-                best(text).flatMap { c in c.data.last.map { HaniWordInsertionJoin.Converted(text: c.text, lastLeftID: $0.lcid) } }
+                best(text).flatMap { c in c.data.last.map { HaniWordInsertionJoin.Converted(text: c.text, lastRightID: $0.rcid) } }
             }
         }
         return (first, best, join)
@@ -127,6 +131,7 @@ final class HaniWordInsertionJoinTests: XCTestCase {
         XCTAssertEqual(join("わ", "くもがふわふ", ""), "わ")
         XCTAssertNil(join("たく", "ねこを", ""), dump(["ねこを", "ねこをたく"]))
         XCTAssertNil(join("うみ", "とおくの", "へ"), dump(["とおくの", "とおくのうみ"]))
+        XCTAssertNil(join("むら", "ちいさな", "をみた"), dump(["ちいさな", "ちいさなむら"]))
     }
 
     /// 調べ: 作った組で、辞書だけの変換の 1 番目が替わる数。inside は語の途中 (かなが正しい)、afterParticle は助詞などのあとの語 (漢字が正しい)。

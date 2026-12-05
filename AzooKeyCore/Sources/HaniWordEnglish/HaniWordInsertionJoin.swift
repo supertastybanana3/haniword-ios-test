@@ -7,8 +7,8 @@
 //  空か左と同じ字の種類のかなで始まる (語の途中に差し込んだ形。漢字の送り仮名・1 字の助詞のあと・右が漢字の所は今までどおり)。
 //  - カタカナ: 右もカタカナなら、読みをカタカナで出す。右がカタカナでなければ、左のかなと読みをつなげて引き、左のまま始まって後ろがカタカナなら、それを出す
 //  - ひらがな: 左のかなと読みをつなげて引き、左のかなのまま始まって後ろがひらがななら、それを出す。後ろに漢字が出るなら今までどおり。
-//    左のかなが別の字になったなら、語の途中とみて読みをかなで出す。ただし左のかなだけの変換の終わりが助詞・助動詞なら、助詞と読みがつながって
-//    別の語になった形なので今までどおり
+//    左のかなが別の字になったなら、語の途中とみて読みをかなで出す。ただし左のかなだけの変換の終わりが助詞・助動詞・連体詞なら、そこが語の切れ目
+//    なので今までどおり
 //
 
 import Foundation
@@ -22,21 +22,23 @@ public enum HaniWordInsertionJoin {
     public static let minTail = 2
     /// 右の文脈は最初の改行より前の、頭から 20 字まで
     public static let rightMaxCharacters = 20
-    /// 助詞・助動詞の左の品詞の番号の範囲 (変換器の品詞の表)
-    public static let particleLeftIDs = 147 ... 549
+    /// 助詞・助動詞の品詞の番号の範囲 (変換器の品詞の表)
+    public static let particleIDs = 147 ... 549
+    /// 連体詞の品詞の番号
+    public static let adnominalID = 1315
 
     public enum Script: Equatable, Sendable {
         case hiragana, katakana
     }
 
-    /// 辞書だけの変換の 1 番目 (読み全体に合う物)。表記と、終わりの語の左の品詞の番号
+    /// 辞書だけの変換の 1 番目 (読み全体に合う物)。表記と、終わりの語の右の品詞の番号 (語の終わりの品詞。助詞と 1 語になった語 (遠くの) は助詞の側)
     public struct Converted: Equatable, Sendable {
         public var text: String
-        public var lastLeftID: Int
+        public var lastRightID: Int
 
-        public init(text: String, lastLeftID: Int) {
+        public init(text: String, lastRightID: Int) {
             self.text = text
-            self.lastLeftID = lastLeftID
+            self.lastRightID = lastRightID
         }
     }
 
@@ -121,8 +123,9 @@ public enum HaniWordInsertionJoin {
         guard script == .hiragana else {
             return nil
         }
-        // 左のかなだけの変換の終わりが助詞・助動詞なら、助詞と読みがつながって別の語になった形なので、つなげない
-        if let tailBest = convert(tailReading), Self.particleLeftIDs.contains(tailBest.lastLeftID) {
+        // 左のかなだけの変換の終わりが助詞・助動詞・連体詞なら、そこが語の切れ目で読みは次の語の頭 (助詞と読みがつながって別の語になった形も)
+        // なので、つなげない。終わりの品詞は右の品詞で見る (Windows 版は左の品詞。助詞と 1 語になった語 (遠くの) と連体詞 (小さな) を足した)
+        if let tailBest = convert(tailReading), Self.particleIDs.contains(tailBest.lastRightID) || tailBest.lastRightID == Self.adnominalID {
             return nil
         }
         return reading
