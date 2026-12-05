@@ -284,21 +284,22 @@ final class HaniWordStageDumpTests: XCTestCase {
             let started = Date()
             var lookupOptions = self.options(zenz: nil, left: "")
             lookupOptions.N_best = 20
-            var memo: [String: [DicdataElement]] = [:]
+            var memo: [String: [[DicdataElement]]] = [:]
             let result = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, alternatives: { element in
                 if let hit = memo[element.ruby] {
                     return hit
                 }
                 var composing = ComposingText()
                 composing.insertAtCursorPosition(Self.hiragana(element.ruby), inputStyle: .direct)
-                let found = converter.dictionaryWordCandidates(composing, options: lookupOptions)
+                let found = converter.dictionaryCoverCandidates(composing, options: lookupOptions, maxWords: 2)
                 memo[element.ruby] = found
                 return found
             }, pathValue: { converter.pathValue($0) })
             self.homophoneMilliseconds.append(Date().timeIntervalSince(started) * 1000)
             list = result.candidates
-            for text in result.added {
-                tags[text] = "hm"
+            // 印: Windows と同じ形にそろえた形 (2 語で覆う・かなだけの元の語は替えない・一覧の後ろから移す) は hmx、2 語は y、移した物は p を足す
+            for (text, tag) in result.added {
+                tags[text] = "hmx" + tag.dropFirst(2)
             }
         }
         HaniWordEmojiCandidates.promote(&list, reading: reading)
@@ -418,7 +419,8 @@ final class HaniWordStageDumpTests: XCTestCase {
             throw XCTSkip("no input")
         }
         let variant = environment["HANIWORD_STAGEDUMP_VARIANT"] ?? "dict"
-        self.homophoneMargin = environment["HANIWORD_STAGEDUMP_HM"].flatMap { Float($0) }
+        // 線: x2・x3・x5 (Windows と同じ形にそろえた形。x を除いた数が線)
+        self.homophoneMargin = environment["HANIWORD_STAGEDUMP_HM"].flatMap { Float($0.drop { $0 == "x" }) }
         let zenz: URL? = variant == "ai" ? Self.zenzWeight : nil
         if variant == "ai" && zenz == nil {
             XCTFail("no zenz weight")

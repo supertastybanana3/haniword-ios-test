@@ -102,14 +102,14 @@ final class HaniWordListDumpTests: XCTestCase {
         if let margin = self.homophoneMargin, self.lastZenzOn {
             var lookupOptions = self.options(zenz: nil, left: "")
             lookupOptions.N_best = 20
-            var memo: [String: [DicdataElement]] = [:]
+            var memo: [String: [[DicdataElement]]] = [:]
             list = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, alternatives: { element in
                 if let hit = memo[element.ruby] {
                     return hit
                 }
                 var composing = ComposingText()
                 composing.insertAtCursorPosition(Self.hiragana(element.ruby), inputStyle: .direct)
-                let found = converter.dictionaryWordCandidates(composing, options: lookupOptions)
+                let found = converter.dictionaryCoverCandidates(composing, options: lookupOptions, maxWords: 2)
                 memo[element.ruby] = found
                 return found
             }, pathValue: { converter.pathValue($0) }).candidates
@@ -205,7 +205,7 @@ final class HaniWordListDumpTests: XCTestCase {
         }
         print("HANIWORD_LISTDUMP_START inputs=\(inputs.count) ai=\(Self.zenzWeight != nil)")
         var lines: [String] = []
-        let margins: [Float?] = [nil] + (ProcessInfo.processInfo.environment["HANIWORD_LISTDUMP_HM"] ?? "").split(separator: ",").compactMap { Float($0) }
+        let margins: [Float?] = [nil] + (ProcessInfo.processInfo.environment["HANIWORD_LISTDUMP_HM"] ?? "").split(separator: ",").compactMap { Float($0.drop { $0 == "x" }) }
         for margin in margins {
         self.homophoneMargin = margin
         for (variant, zenz) in variants {
@@ -224,7 +224,7 @@ final class HaniWordListDumpTests: XCTestCase {
                 HaniWordAutoEnglish.forgetContext()
                 converter.stopComposition()
                 let (english, composing) = self.type(input.keys)
-                var row: [String: Any] = ["id": input.id, "variant": variant, "keys": input.keys, "english": english.englishActive, "hm": margin.map { String($0) } ?? "off"]
+                var row: [String: Any] = ["id": input.id, "variant": variant, "keys": input.keys, "english": english.englishActive, "hm": margin.map { "x" + String($0) } ?? "off"]
                 row["top"] = self.snapshot(converter, english: english, input: composing, zenz: zenz, left: "")
                 // 頭の文節を確定して先へ進む流れ: 正しい文の頭に合う頭の候補 (読みの長い順) を選び、残りを左の文脈つきで変換し直す (2 段まで)
                 if let gold = input.gold {
