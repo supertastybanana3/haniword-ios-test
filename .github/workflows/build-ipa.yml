@@ -135,8 +135,8 @@ jobs:
           echo "--- HaniWord domain dictionaries in appex ---"
           find "$APPEX" -path "*HaniWordDomains*" -name "domains.txt" -exec cat {} \;
           n=$(find "$APPEX" -path "*HaniWordDomains*" -name "domain_*.louds" | wc -l)
-          echo "dictionaries (12 domains + 10 always-on + 1 dialect + 1 slang): $n"
-          [ "$n" -eq 24 ] || { echo "ERROR: expected 24 dictionaries in Keyboard.appex, found $n"; exit 1; }
+          echo "dictionaries (12 domains + 11 always-on + 1 dialect + 1 slang): $n"
+          [ "$n" -eq 25 ] || { echo "ERROR: expected 25 dictionaries in Keyboard.appex, found $n"; exit 1; }
           for f in always.txt dialects.txt slang.txt reading_suppress.tsv value_adjustments.tsv misreading_candidates.tsv LICENSE.txt LICENSE_extra.txt LICENSE_dialect.txt LICENSE_slang.txt; do
             [ "$(find "$APPEX" -path "*HaniWordDomains*" -name "$f" | wc -l)" -ge 1 ] || { echo "ERROR: $f is not in Keyboard.appex"; exit 1; }
           done

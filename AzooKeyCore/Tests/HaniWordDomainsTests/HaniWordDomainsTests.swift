@@ -31,7 +31,7 @@ final class HaniWordDomainsTests: XCTestCase {
     ]
 
     static let expectedAlways = [
-        "core_forms", "core_interjections", "core_misreadings", "core_names", "core_phrases", "core_products", "core_rare_kanji", "core_reading_fixes", "core_roles", "core_words",
+        "core_forms", "core_interjections", "core_ipad_words", "core_misreadings", "core_names", "core_phrases", "core_products", "core_rare_kanji", "core_reading_fixes", "core_roles", "core_words",
     ]
 
     /// いつも読む追加辞書の語 (感動詞・製品名・役割語の表は、かなやカタカナのままで本体の辞書だけでも出る語ばかりなので、例は置かない)
@@ -501,6 +501,21 @@ final class HaniWordDomainsTests: XCTestCase {
             readings.count, none, domainsFirst, domains, allFirst, all
         ))
         XCTAssertLessThan(loudsBytes.values.reduce(0, +), 8 << 20)
+    }
+
+    /// iPad 版だけの追加の語 (core_ipad_words。かなの ぜんず で英字の zenz を出す。値を低くしてあるので 1 番目には出さず、文の中でも選ばない)
+    func testIPadWordsAppearButNotFirst() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordIPadWords")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        XCTAssertFalse(self.appears(converter, "ぜんず", "zenz", memory: memory), "本体の辞書だけで出る")
+        self.apply(converter, directory: dir)
+        let main = self.mainResults(converter, "ぜんず", memory: memory).map(\.text)
+        let index = try XCTUnwrap(main.firstIndex(of: "zenz"), "zenz が一覧に無い")
+        print("HANIWORD_IPAD_WORDS zenz_index=\(index) of=\(main.count)")
+        XCTAssertGreaterThanOrEqual(index, 3)
+        XCTAssertFalse(self.mainResults(converter, "ぜんずのはなし", memory: memory).prefix(5).contains { $0.text.contains("zenz") })
     }
 
     /// 読み間違いの「もしかして」と読みのゆれの表 (Dictionaries/misreading_candidates.tsv、Windows 版の 0.1.0 の表のまま) を読めて、

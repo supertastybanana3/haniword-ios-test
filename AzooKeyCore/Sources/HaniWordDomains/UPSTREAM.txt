@@ -64,6 +64,12 @@ Dictionaries/ の中身
   並び: いつも読む追加辞書 + オンの分野 + 選んだ方言 + オンのくだけた言葉
   core_misreadings の語には isReadingCorrection、core_rare_kanji の語には isRareSpelling の印を付ける
 
+iPad 版だけの追加の語 (domain_core_ipad_words.*、いつも読む追加辞書)
+  この置き場の 1 つ上の core_ipad_words.tsv (列は Windows 版の extra_dictionaries/*.tsv と同じ) を、国語の分野辞書と同じ道具 (d591351 の
+  tools/domain/build_domain.py、--chid は iPad 版の本体の辞書の charID.chid) で --always core_ipad_words として書き出した (1 語・4 ノード)。
+  入れた語: zenz (読み ゼンズ、値 -25)。Windows 版では english_words_extra.tsv (かなの読みから英字の語への表。0a6937f) で一覧の末尾に足す語で、
+  iPad 版にはその表を引く道が無いので、値を低くした辞書の語にした (1 番目には出ない)
+
 読み間違いの「もしかして」と読みのゆれの表 (Dictionaries/misreading_candidates.tsv)
   出どころ: HaniWord for Windows の commit 5c37c60b024ab058600d71af69ca6bab053527e1 (HaniWord 0.1.0。0.1.1 も同じ) の misreading_candidates.tsv (手を加えない。
   blob cb310e73b8ef3092f964dc7b34f55660c0984475、784 行)。出典と許諾は表の頭の行と LICENSE_extra.txt (「よくある誤用の表」と「読み間違いの「もしかして」」の項)。
