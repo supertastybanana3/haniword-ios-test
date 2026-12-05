@@ -654,25 +654,62 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         }
     }
 
+    /// iPhone の下の帯の地球儀 (キーボードの枠の左下) を押す
+    private func tapPhoneGlobe(_ app: XCUIApplication, keyboard: CGRect) {
+        tap(app, CGPoint(x: keyboard.minX + keyboard.width * 0.104, y: keyboard.minY + keyboard.height * 0.893))
+        Thread.sleep(forTimeInterval: 1.2)
+    }
+
+    /// 今のキーボードが純正の日本語 (ローマ字) か (a で下線の「あ」が出る。確かめたあと消す)
+    private func isNativeJapanese(_ app: XCUIApplication) -> Bool {
+        let key = app.keyboards.keys["a"]
+        guard key.exists else {
+            return false
+        }
+        key.tap()
+        let after = stableState(app)
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
+        _ = stableState(app)
+        return after.markedText == "あ"
+    }
+
     /// 手で起こす job (bar_metrics、環境変数 HANIWORD_BAR_METRICS=1) のときだけ: 純正の日本語 (ローマ字) キーボードと HaniWord で自作の語を打ち、
-    /// 候補欄と広げた欄を撮る。純正はキーボードのあたりの要素の枠も記録に出す
+    /// 候補欄と広げた欄を撮る。純正はキーボードのあたりの要素の枠も記録に出す。
+    /// iPhone: 地球儀は下の帯 (キーボードの枠の左下)、HaniWord は 12 キーのかなの面 (白い板の 4 段 × 3 を拾い、各行の頭の字だけで打つ)
     func test10_BarMetrics() throws {
         guard ProcessInfo.processInfo.environment["HANIWORD_BAR_METRICS"] == "1" else {
             throw XCTSkip("寸法の測りのときだけ")
         }
         let scenario = "bar"
-        let words = ["kyouha", "asitanoasamoharerusouda"]
         let app = launch(mode: "uikit", cursor: 0)
-        if ensureNativeJapaneseKeyboard(app, scenario: scenario) {
-            for word in words {
+        let deadline = Date().addingTimeInterval(15)
+        while Date() < deadline, stableState(app).keyboard.height < 100 {
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        Thread.sleep(forTimeInterval: 1.0)
+        dismissKeyboardTips(app, scenario: scenario)
+        let keyboard = stableState(app).keyboard
+        print("HANIWORD_BAR screen=\(app.frame.size.width)x\(app.frame.size.height) keyboard=\(keyboard)")
+        // 純正の日本語 (ローマ字) へ
+        var native = false
+        for attempt in 0 ..< 6 {
+            if isNativeJapanese(app) {
+                native = true
+                break
+            }
+            snapshot("\(scenario)_switch\(attempt)")
+            tapPhoneGlobe(app, keyboard: stableState(app).keyboard)
+            dismissKeyboardTips(app, scenario: scenario)
+        }
+        if native {
+            for word in ["kyouha", "asitanoasamoharerusouda"] {
                 typeWord(app, .native, word)
                 Thread.sleep(forTimeInterval: 1.5)
                 snapshot("\(scenario)_native_\(word.count)")
                 dumpKeyboardArea(app, label: "native_\(word.count)")
-                // 広げるボタン: キーボードのあたりのボタンの名前を出し、候補を広げる名前のものを押す
-                let names = ["候補", "展開", "candidate", "Candidate", "More", "more", "expand", "Expand", "chevron"]
                 let buttons = app.descendants(matching: .button).allElementsBoundByIndex.filter { $0.frame.minY > app.frame.height * 0.4 }
                 print("HANIWORD_BAR native_\(word.count) buttons=\(buttons.map(\.label).joined(separator: "|"))")
+                let names = ["候補", "展開", "candidate", "Candidate", "More", "more", "expand", "Expand", "chevron"]
                 if let expand = buttons.first(where: { button in names.contains { button.label.contains($0) } }) {
                     expand.tap()
                     Thread.sleep(forTimeInterval: 1.0)
@@ -684,19 +721,44 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
                 pressReturn(app, .native)
             }
         } else {
-            snapshot("\(scenario)_nonative")
             print("HANIWORD_BAR no native keyboard")
         }
-        if let keys = ensureHaniWordKeyboard(app, scenario: scenario) {
-            for word in words {
-                typeWord(app, .haniword(keys), word)
-                Thread.sleep(forTimeInterval: 2.0)
-                snapshot("\(scenario)_haniword_\(word.count)")
-                pressReturn(app, .haniword(keys))
+        // HaniWord (純正でも英語でもないキーボード) へ
+        var rows: [[KeyBox]] = []
+        for attempt in 0 ..< 6 {
+            let current = stableState(app).keyboard
+            if !app.keyboards.keys["a"].exists, current.height > 100 {
+                rows = detectKeyRows(app, keyboard: current)
+                if rows.count >= 3, rows.prefix(3).allSatisfy({ $0.count == 3 }) {
+                    break
+                }
             }
-        } else {
+            snapshot("\(scenario)_hw_switch\(attempt)")
+            tapPhoneGlobe(app, keyboard: current)
+        }
+        guard rows.count >= 3, rows.prefix(3).allSatisfy({ $0.count == 3 }) else {
             snapshot("\(scenario)_nohaniword")
-            print("HANIWORD_BAR no HaniWord keyboard keys")
+            print("HANIWORD_BAR no HaniWord kana keys rows=\(rows.map(\.count))")
+            return
+        }
+        let kana: [Character: CGPoint] = [
+            "あ": rows[0][0].center, "か": rows[0][1].center, "さ": rows[0][2].center,
+            "た": rows[1][0].center, "な": rows[1][1].center, "は": rows[1][2].center,
+            "ま": rows[2][0].center, "や": rows[2][1].center, "ら": rows[2][2].center,
+        ]
+        let current = stableState(app).keyboard
+        let enter = CGPoint(x: current.minX + current.width * 0.9, y: (rows[2][0].center.y + (rows.count > 3 ? rows[3][0].center.y : rows[2][0].center.y + 60)) / 2)
+        for word in ["さかな", "やまなかたかはまさかなか"] {
+            for character in word {
+                if let point = kana[character] {
+                    tap(app, point)
+                    Thread.sleep(forTimeInterval: 0.45)
+                }
+            }
+            Thread.sleep(forTimeInterval: 2.0)
+            snapshot("\(scenario)_haniword_\(word.count)")
+            tap(app, enter)
+            Thread.sleep(forTimeInterval: 0.6)
         }
     }
 }
