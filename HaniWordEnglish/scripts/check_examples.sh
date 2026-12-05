@@ -34,6 +34,8 @@ expect=(
   "4ugai	4うがい"
   "907u	907う"
   "35ug	35ug"
+  # 句読点や / とつながったまま 1 つの英字の語になった並びも、英字の部分ごとに決まった表記 (Windows 版 52e5c89・9007a45)
+  "kinouhagraphql/gitlabwotukatta	きのうはGraphQL/GitLabをつかった"
   # 記号の形 (! ? ~ は全角、ほかは半角)
   "sugoi!	すごい！"
   "honntou?	ほんとう？"

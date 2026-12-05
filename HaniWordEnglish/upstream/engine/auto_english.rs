@@ -2459,6 +2459,45 @@ fn with_english_names<T>(f: impl FnOnce(&[(String, String)]) -> T) -> T {
     })
 }
 
+/// 2026-12-05: 英語の文の中では、句読点や / を含んだまま 1 つの英字の語になる並び (sentence_word。graphql/gitlab・webassembly)・powershell.) があり、
+/// 並び全体では表に無いので、決まった表記 (GraphQL・WebAssembly・PowerShell) が当たらず小文字のまま確定していた。英字の部分ごとに canonical_case を当てる。
+/// メール・URL・ファイルの名前・パス・識別子 (@・://・英数字の前の .・頭の / ~・\・_ を含む) は打ったまま。語の中の ' - は語の字に数える (don't・wi-fi)。
+/// 直した所が無ければ None
+pub fn canonical_case_parts(text: &str) -> Option<String> {
+    canonical_case_parts_with(text, canonical_case, |w| words().set.contains(w))
+}
+
+/// canonical_case_parts の中身。lookup は小文字の語の決まった表記、ordinary はふつうの英単語 (英単語の表にある語) か (試験ではここに表を渡す)。
+/// 2026-12-05: 英字の語が 2 つ以上ある並び (英文の途中の our blue notion. のような並び) では、ふつうの英単語は表の表記にしない
+/// (前は表記直しの表にある語 (notion・python・ram) を、英文の中で句読点の直前に来たときだけ大文字にしていた。句読点の無い英文の並びは表を当てない)。
+/// 英字の語が 1 つだけの並び (語 + 句読点) は、句読点の無い語と同じく表の表記にする
+fn canonical_case_parts_with<'a>(text: &str, lookup: impl Fn(&str) -> Option<&'a str>, ordinary: impl Fn(&str) -> bool) -> Option<String> {
+    if !text.is_ascii() || !text.bytes().any(|b| b.is_ascii_punctuation()) { return None; }
+    let several = text.split(|c: char| !(c.is_ascii_alphabetic() || c == '\'' || c == '-')).filter(|p| p.bytes().any(|b| b.is_ascii_alphabetic())).count() > 1;
+    let bytes = text.as_bytes();
+    if text.contains('@') || text.contains("://") || text.contains('_') || text.contains('\\') || text.starts_with(['/', '~'])
+        || bytes.windows(2).any(|w| w[0] == b'.' && w[1].is_ascii_alphanumeric()) { return None; }
+    let mut out = String::with_capacity(text.len());
+    let mut changed = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        if !bytes[i].is_ascii_alphabetic() {
+            out.push(bytes[i] as char);
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && (bytes[i].is_ascii_alphabetic()
+            || (matches!(bytes[i], b'\'' | b'-') && bytes.get(i + 1).is_some_and(u8::is_ascii_alphabetic))) { i += 1; }
+        let word = &text[start..i];
+        match if several && ordinary(word) { None } else { lookup(word) } {
+            Some(form) if form != word => { out.push_str(form); changed = true; }
+            _ => out.push_str(word),
+        }
+    }
+    changed.then_some(out)
+}
+
 /// 英語の固有名詞の表の表記 (einstein → Einstein)。小文字だけの語
 pub fn english_name_case(w: &str) -> Option<String> {
     if !w.bytes().all(|b| b.is_ascii_lowercase()) { return None; }
@@ -6159,6 +6198,32 @@ mod tests {
         assert_eq!(show("caféde"), "[caféde]");
     }
 
+    /// 2026-12-05: 英語の文の中で句読点や / とつながったまま 1 つの語になった並びは、英字の部分ごとに表の表記に (自作の例。表は試験の中で渡す)
+    #[test]
+    fn canonical_case_parts_inside_punctuated_sentence_words() {
+        let table = |w: &str| match w { "graphql" => Some("GraphQL"), "gitlab" => Some("GitLab"), "webassembly" => Some("WebAssembly"), "powershell" => Some("PowerShell"), _ => None };
+        let parts = |t: &str| canonical_case_parts_with(t, table, |_| false);
+        assert_eq!(parts("graphql/gitlab").as_deref(), Some("GraphQL/GitLab"));
+        assert_eq!(parts("(webassembly,").as_deref(), Some("(WebAssembly,"));
+        assert_eq!(parts("powershell.").as_deref(), Some("PowerShell."));
+        // 句読点の無い語 (表記直しの表の道に任せる)・表に無い語・メール・URL・ファイルの名前・パス・識別子・語の中の ' は替えない
+        assert_eq!(parts("gitlab"), None);
+        assert_eq!(parts("lemon/orange"), None);
+        assert_eq!(parts("gitlab.io"), None);
+        assert_eq!(parts("help@gitlab.io"), None);
+        assert_eq!(parts("ftp://gitlab"), None);
+        assert_eq!(parts("/usr/gitlab"), None);
+        assert_eq!(parts("my_gitlab"), None);
+        assert_eq!(parts("notes.md"), None);
+        assert_eq!(parts("graphql's"), None);
+        // 2026-12-05: 英字の語が 2 つ以上の並びでは、ふつうの英単語は表の表記にしない。1 語だけの並びは句読点の無い語と同じく替える (自作の語)
+        let table2 = |w: &str| match w { "trevlin" => Some("Trevlin"), "gitlab" => Some("GitLab"), _ => None };
+        let parts2 = |t: &str| canonical_case_parts_with(t, table2, |w| w == "trevlin");
+        assert_eq!(parts2("blue trevlin, plumbo."), None);
+        assert_eq!(parts2("trevlin,").as_deref(), Some("Trevlin,"));
+        assert_eq!(parts2("trevlin/gitlab").as_deref(), Some("trevlin/GitLab"));
+    }
+
     #[test]
     fn english_sentence_words() {
         set_test_words(&["google", "test", "hello", "windows", "home", "game", "sushi", "python", "ken", "anki", "shop", "check", "think", "github", "youtube", "type", "main", "push", "chat", "two", "able", "tests", "login"]);
@@ -7287,6 +7352,33 @@ mod probe_tests {
     }
 
     /// 2026-10-20: 試験用の打鍵の組を、配布物の表 (AZK_WORDS_DIR) で区切って書き出す (AZK_SEGMENT_PROBE を指定したときだけ。1 行 1 入力)
+    /// 2026-12-05 (a/caseparts の測り): 入力ごとに、打ち終えの区切りの英字の語のうち、前の表記の直し (canonical_case・english_name_case) が当たらず
+    /// canonical_case_parts で替わる語を書き出す (AZK_CASE_PARTS_PROBE に 1 行 1 入力。<path>.out.tsv に 強さ<TAB>行<TAB>語<TAB>直した形、
+    /// 強さごとの終わりに #<TAB>強さ<TAB>words<TAB>英字の語の数)。英文の強さ 0 (ふつう) と 2 (直前が英語) の両方で
+    #[test]
+    fn case_parts_probe() {
+        let Ok(path) = std::env::var("AZK_CASE_PARTS_PROBE") else { return };
+        let lines: Vec<String> = std::fs::read_to_string(&path).unwrap().lines().map(|l| l.split('\t').next().unwrap_or("").trim().to_string()).collect();
+        let mut out = String::new();
+        for strength in [0, 2] {
+            SENTENCE.set(strength);
+            let mut words = 0;
+            for (n, raw) in lines.iter().enumerate() {
+                if raw.is_empty() || raw.starts_with('#') { continue; }
+                for t in segment_finishing(raw).iter().filter(|t| t.kind == TokenKind::English) {
+                    words += 1;
+                    let before = canonical_case(&t.raw).map(str::to_string).or_else(|| english_name_case(&t.raw));
+                    if before.is_none() {
+                        if let Some(form) = canonical_case_parts(&t.raw) { out.push_str(&format!("{strength}\t{}\t{}\t{form}\n", n + 1, t.raw)); }
+                    }
+                }
+            }
+            out.push_str(&format!("#\t{strength}\twords\t{words}\n"));
+        }
+        SENTENCE.set(0);
+        std::fs::write(format!("{path}.out.tsv"), out).unwrap();
+    }
+
     #[test]
     fn segmentation_probe() {
         let Ok(path) = std::env::var("AZK_SEGMENT_PROBE") else { return };
