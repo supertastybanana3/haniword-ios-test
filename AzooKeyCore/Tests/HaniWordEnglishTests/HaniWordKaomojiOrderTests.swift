@@ -29,3 +29,14 @@ final class HaniWordKaomojiOrderTests: XCTestCase {
         XCTAssertEqual(HaniWordCandidates.firstExactReading(sentences, reading: "あせと")?.text, "汗と")
     }
 }
+
+/// 新しく打ち始めた所のすぐ左の字から決める、辞書の変換の頭の左の品詞 (英字なら 名詞・一般、ほかは文の頭)
+final class HaniWordLeftContextRuleTests: XCTestCase {
+    func testLeftContextFromLeftText() {
+        XCTAssertEqual(HaniWordCandidates.leftContextRcid(leftText: "きょうはSlack"), CIDData.一般名詞.cid)
+        XCTAssertEqual(HaniWordCandidates.leftContextRcid(leftText: "x"), CIDData.一般名詞.cid)
+        for text in ["", "Slack ", "Slack\n", "きょうは", "東京", "123", "Slack。", "Ｓｌａｃｋ"] {
+            XCTAssertNil(HaniWordCandidates.leftContextRcid(leftText: text), text)
+        }
+    }
+}
