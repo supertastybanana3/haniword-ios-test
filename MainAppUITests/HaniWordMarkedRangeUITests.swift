@@ -58,9 +58,9 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
 
     // MARK: - 道具
 
-    private func launch(mode: String, cursor: Int, tapOffset: Int? = nil, live: Bool? = nil) -> XCUIApplication {
+    private func launch(mode: String, cursor: Int, tapOffset: Int? = nil, live: Bool? = nil, document: String = HaniWordMarkedRangeUITests.document) -> XCUIApplication {
         let app = XCUIApplication()
-        var arguments = ["-HaniWordTextProbe", mode, "-HaniWordTextProbeText", Self.document.replacingOccurrences(of: "\n", with: "⏎"), "-HaniWordTextProbeCursor", "\(cursor)"]
+        var arguments = ["-HaniWordTextProbe", mode, "-HaniWordTextProbeText", document.replacingOccurrences(of: "\n", with: "⏎"), "-HaniWordTextProbeCursor", "\(cursor)"]
         if let tapOffset {
             arguments += ["-HaniWordTextProbeTapOffset", "\(tapOffset)"]
         }
@@ -579,6 +579,34 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         XCTAssertNil(committed2.marked, "\(scenario): 2 語目の確定のあとに下線が残る \(committed2.raw)")
         XCTAssertTrue(committed2.text.hasSuffix(tail), "\(scenario): 2 語目で後ろの字が変わった \(committed2.raw)")
         print("HANIWORD_E2E \(scenario) history \(history(app).replacingOccurrences(of: "\n", with: " | "))")
+        app.terminate()
+    }
+
+    /// かなで書いた語の途中に 1 字差し込むと、打っている途中の仮表示はかなのまま (辞書だけの変換。左右の文脈は入力を始めたときに読む)
+    func test10_UIKitInsideKanaWord() {
+        let scenario = "inside_kana"
+        let document = "にわはゆがまう。"
+        let at = "にわはゆ".utf16.count
+        var app = launch(mode: "uikit", cursor: at, tapOffset: at, live: true, document: document)
+        var found = ensureHaniWordKeyboard(app, scenario: scenario)
+        if found == nil {
+            app.terminate()
+            addKeyboardInSettings(scenario: scenario)
+            app = launch(mode: "uikit", cursor: at, tapOffset: at, live: true, document: document)
+            found = ensureHaniWordKeyboard(app, scenario: scenario)
+        }
+        guard let keys = found else {
+            snapshot("\(scenario)_nokeyboard")
+            XCTFail("\(scenario): HaniWord のキーボードに切り替えられない")
+            return
+        }
+        log(scenario, "ready", stableState(app))
+        typeWord(app, .haniword(keys), "ki")
+        let typed = stableState(app)
+        log(scenario, "typed", typed)
+        snapshot("\(scenario)_typed")
+        XCTAssertEqual(typed.markedText, "き", "\(scenario): 語の途中の仮表示がかなでない \(typed.raw)")
+        XCTAssertTrue(typed.text.hasSuffix("がまう。"), "\(scenario): 後ろの字が変わった \(typed.raw)")
         app.terminate()
     }
 

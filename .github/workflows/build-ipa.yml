@@ -15,6 +15,10 @@ on:
         description: "IPA を作らず、本物のキーボード（拡張）を入れた iPad のシミュレーターで、文の途中に打ったときの下線の範囲を見る (HaniWordMarkedRangeUITests)"
         type: boolean
         default: false
+      e2e_only:
+        description: "marked_e2e で流す試験の名前 (空なら HaniWordMarkedRangeUITests の全部。例: test10_UIKitInsideKanaWord)"
+        type: string
+        default: ""
       snapshot_runner:
         description: "job の runner（macOS arm64 が混んでいるときは macos-15-intel）。IPA を作るときも使う"
         type: string
@@ -579,13 +583,15 @@ jobs:
 
       - name: Type into the probe field with the real keyboard
         timeout-minutes: 50
+        env:
+          E2E_ONLY: ${{ inputs.e2e_only }}
         run: |
           mkdir -p snapshots
           XCTESTRUN=$(find build_e2e/Build/Products -name "*.xctestrun" | head -1)
           echo "$XCTESTRUN"
           TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
             -destination "platform=iOS Simulator,id=$UDID" \
-            -only-testing:azooKeyUITests/HaniWordMarkedRangeUITests \
+            -only-testing:azooKeyUITests/HaniWordMarkedRangeUITests${E2E_ONLY:+/$E2E_ONLY} \
             -resultBundlePath e2e.xcresult > e2e_test.log 2>&1 || echo "xcodebuild test failed"
           grep -E "HANIWORD_E2E|error:|Test Case|\*\* TEST" e2e_test.log | head -400
           xcrun simctl spawn "$UDID" defaults read -g AppleKeyboards || true
