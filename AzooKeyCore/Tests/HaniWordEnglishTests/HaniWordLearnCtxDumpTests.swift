@@ -4,6 +4,7 @@
 //  暗号にして置いた組 (欄: 番号・種類・出どころ・左の表記・左の読み・正解・読み・ローマ字) を、学習の種類はキーボードの既定 (入力と出力)、
 //  覚えた物が空の置き場で変換し、行ごとの id と一覧の先頭 5 つ (shown) を JSONL に書き出す (leftpos_dump と同じ形)。
 //  - ローマ字の欄がある行: キーボードと同じ順に 1 字ずつ打ち (打つたびに変換)、場 dict (辞書だけ) と ai (AI の清書) を書く
+//    形の名前に t7 を含めば、同じローマ字を一度に入れて 1 回だけ変換した一覧も場 once に書く
 //  - ローマ字の欄が空の行: 読みを、場 dict は一度に入れて変換し、場 inc は短い頭から 1 字ずつ打ち足して (打つたびに変換) 最後の一覧を書く
 //  入力は HANIWORD_LEFTPOS_INPUT、書き出す先は HANIWORD_LEFTPOS_OUTPUT、形は HANIWORD_LEFTPOS_MODE (カンマで並べると順に流す)。
 //  形の名前: t7on を含めば型 7 の案 1 (文頭の下限 −3.5) を入れる (ほかは切)。_noai で終われば AI を流さない。記録には数だけを出す
@@ -163,6 +164,16 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                 }
                 let dictList = self.arranged(converter.requestCandidates(composing, options: plain).mainResults, composing: composing)
                 write("dict", line(id, dictList, composing))
+                if modeName.contains("t7") {
+                    // 型 7 の形では、同じローマ字を一度に入れて 1 回だけ変換した一覧も書く (場 once。英字の打ち分けは通さない)
+                    converter.stopComposition()
+                    var once = ComposingText()
+                    once.insertAtCursorPosition(keys.map { HaniWordAutoEnglish.keySymbolForm(String($0)) }.joined(), inputStyle: .roman2kana)
+                    let onceList = self.arranged(converter.requestCandidates(once, options: plain).mainResults, composing: once)
+                    write("once", line(id, onceList, once))
+                    if onceList.first?.text != dictList.first?.text { counts["\(kind)_oncediff", default: 0] += 1 }
+                    converter.stopComposition()
+                }
                 counts["\(kind)_n", default: 0] += 1
                 if dictList.first?.text == gold { counts["\(kind)_dict", default: 0] += 1 }
                 if let learnPolicy {
