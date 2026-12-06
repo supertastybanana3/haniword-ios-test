@@ -222,5 +222,15 @@ final class HaniWordHomophoneListTests: XCTestCase {
         XCTAssertEqual(direct.added, ["本を帰す": "hm"])
         XCTAssertFalse(asked.contains(true))
     }
+
+    func testReplacementHeadStartsWithKanji() {
+        // 替えの頭の語は漢字で始まる物だけ (かなで始まる い＋漢字 の型の語に替えない。自作の語の並び)
+        let best = [e("荷物", "ニモツ", 1285, value: -6), e("を", "ヲ", 158, value: -1), e("移送", "イソウ", 1283, value: -8), e("し", "シ", 610, value: -1),
+                    e("た", "タ", 435, value: -1)]
+        let words: [String: [[DicdataElement]]] = ["イソウ": [[e("い送", "イソウ", 1283, value: -8.1)], [e("位相", "イソウ", 1285, value: -8.6)]]]
+        let found = HaniWordHomophoneList.spotVariants(best, alternatives: { words[$0.ruby] ?? [] }, pathValue: Self.sum, margin: 3.0)
+        XCTAssertEqual(found.map { $0.data.map(\.word).joined() }, ["荷物を位相した"])
+        XCTAssertTrue(HaniWordHomophoneList.startsWithKanji("位相") && !HaniWordHomophoneList.startsWithKanji("い送"))
+    }
 }
 

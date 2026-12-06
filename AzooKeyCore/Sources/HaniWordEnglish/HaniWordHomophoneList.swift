@@ -27,6 +27,11 @@ public enum HaniWordHomophoneList {
         return (11...52).contains(c) || (561...867).contains(c) || c == 1281 || c == 1282 || [1283, 1284, 1285, 1287, 1314].contains(c)
     }
 
+    /// 漢字 (々 を含む) で始まるか
+    public static func startsWithKanji(_ word: String) -> Bool {
+        word.unicodeScalars.first.map { Self.hasKanji(String($0)) } ?? false
+    }
+
     /// 漢字 (々 を含む) を 1 字以上含むか
     public static func hasKanji(_ word: String) -> Bool {
         word.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) || $0.value == 0x3005 }
@@ -72,9 +77,9 @@ public enum HaniWordHomophoneList {
             var seen: Set<String> = [element.word]
             var scored: [Variant] = []
             for sequence in alternatives(element) {
-                // 頭の語は漢字を含み、元の自立語と表記が違い、品詞の大きな分け (名詞・動詞・形容詞・副詞など) が同じ。残りはかなだけ
-                // (品詞をそろえないと、名詞を同じ読みの動詞に替えた全文 (家 → 言え の型) が入った。Windows 版と同じ決まり)
-                guard let head = sequence.first, sequence.count <= (spans ? 3 : 2), sequence.map(\.ruby).joined() == element.ruby, Self.hasKanji(head.word),
+                // 頭の語は漢字で始まり、元の自立語と表記が違い、品詞の大きな分け (名詞・動詞・形容詞・副詞など) が同じ。残りはかなだけ
+                // (品詞をそろえないと、名詞を同じ読みの動詞に替えた全文 (家 → 言え の型) が入った。かなで始まる頭の語 (い＋漢字 の型) も入った。Windows 版と同じ決まり)
+                guard let head = sequence.first, sequence.count <= (spans ? 3 : 2), sequence.map(\.ruby).joined() == element.ruby, Self.startsWithKanji(head.word),
                       head.word != word0.word, Self.majorPOS(head.lcid) == Self.majorPOS(word0.lcid),
                       sequence.dropFirst().allSatisfy({ !Self.hasKanji($0.word) }) else {
                     continue
