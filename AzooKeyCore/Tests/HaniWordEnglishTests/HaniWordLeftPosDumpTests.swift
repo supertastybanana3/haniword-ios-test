@@ -67,8 +67,13 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
         )
         var scenes: [String: [String]] = ["dict": [], "ai": [], "space": [], "ai_left": [], "space_left": []]
         let encoder = JSONEncoder()
+        var currentTarget = ""
+        var currentStyles = ""
         func line(_ id: String, _ list: [Candidate]) -> String {
-            let object: [String: AnyEncodable] = ["id": AnyEncodable(id), "shown": AnyEncodable(list.prefix(5).map(\.text))]
+            // 1 番目の候補の語の並び (表記・読み・品詞・印) と、入力中の字・入力の形 (r ローマ字かな・d そのまま) も書く (調べの見分け用)
+            let data = list.first?.data.map { "\($0.word)|\($0.ruby)|\($0.lcid)|\($0.metadata.rawValue)" } ?? []
+            let object: [String: AnyEncodable] = ["id": AnyEncodable(id), "shown": AnyEncodable(list.prefix(5).map(\.text)), "data": AnyEncodable(data),
+                                                  "target": AnyEncodable(currentTarget), "styles": AnyEncodable(currentStyles)]
             return (try? encoder.encode(object)).map { String(decoding: $0, as: UTF8.self) } ?? ""
         }
         var counts: [String: Int] = [:]
@@ -108,6 +113,8 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
                 }
                 _ = converter.requestCandidates(composing, options: plain)
             }
+            currentTarget = composing.convertTarget
+            currentStyles = String(composing.input.map { $0.inputStyle == .direct ? "d" : "r" })
             var dictList = converter.requestCandidates(composing, options: plain).mainResults
             if mode == "after", let start, let bosFirst = HaniWordCandidates.firstExactReading(dictList, reading: composing.convertTarget)?.data.first {
                 // キーボードの requestCandidatesFromLeftWord と同じ: 文頭からの結果と、左の品詞からつないだ結果を見分けで選ぶ
