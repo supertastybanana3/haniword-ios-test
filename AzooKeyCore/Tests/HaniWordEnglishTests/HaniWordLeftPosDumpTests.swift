@@ -65,7 +65,8 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             readingCorrectionIdentifiers: HaniWordDomainDictionaries.readingCorrectionIdentifiers(),
             rareSpellingIdentifiers: HaniWordDomainDictionaries.rareSpellingIdentifiers()
         )
-        var scenes: [String: [String]] = ["dict": [], "ai": [], "space": [], "ai_left": [], "space_left": [], "dict_kl": [], "ai_kl": [], "space_kl": []]
+        var scenes: [String: [String]] = ["dict": [], "ai": [], "space": [], "ai_left": [], "space_left": [], "dict_kl": [], "ai_kl": [], "space_kl": [],
+                                          "dict_case_none": [], "dict_case_old": [], "dict_case_new": []]
         let encoder = JSONEncoder()
         var currentTarget = ""
         var currentStyles = ""
@@ -132,6 +133,16 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
                 HaniWordCandidates.preferExactReading(&dictList, reading: composing.convertTarget)
             }
             scenes["dict"]?.append(line(id, dictList))
+            // 調べ (#20): 大文字小文字のもう一方の形を置かない・前の形 (全文を 2 番目、3 番以内にあれば動かさない)・今の形 (語だけを 2 番目より後ろ)
+            scenes["dict_case_none"]?.append(line(id, dictList))
+            scenes["dict_case_old"]?.append(line(id, Self.oldCaseAlternate(dictList, alternates: english.caseAlternates)))
+            var caseNew = dictList
+            if let head = dictList.first, let data = HaniWordCaseAlternate.wordOnly(data: head.data, text: head.text, alternates: english.caseAlternates) {
+                let alternate = Candidate(text: data.map(\.word).joined(), value: head.value, composingCount: .surfaceCount(data.map(\.ruby).joined().count),
+                                          lastMid: data.last?.mid ?? head.lastMid, data: data)
+                caseNew = HaniWordCaseAlternate.placing(dictList, alternate: alternate, homophones: [], keepSecond: false, text: \.text)
+            }
+            scenes["dict_case_new"]?.append(line(id, caseNew))
             // 設定「かなで打った所を英字に変えた候補を自動で選ぶ」がオフ (既定) のときの並べ方
             let klDict = HaniWordKanaLatin.keepingRewritesOutOfFirst(dictList, composing: composing)
             scenes["dict_kl"]?.append(line(id, klDict))
@@ -174,6 +185,36 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
         }
         // 記録には数だけ (種類ごとの正解の数)
         print("HANIWORD_LEFTPOS_DUMP_SUMMARY mode=\(mode) \(counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
+    }
+}
+
+extension HaniWordLeftPosDumpTests {
+    /// 調べ (#20): 前の形 (b3aff8f の前)。1 番の中の入れた英字の語 (前後に英字の付かない 1 語) をもう一方の形にした全文を 2 番目に。3 番以内にあれば動かさない
+    static func oldCaseAlternate(_ candidates: [Candidate], alternates: [HaniWordAutoEnglish.CaseAlternate]) -> [Candidate] {
+        guard let head = candidates.first else {
+            return candidates
+        }
+        for alternate in alternates {
+            var searchStart = head.text.startIndex
+            while let range = head.text.range(of: alternate.shown, range: searchStart ..< head.text.endIndex) {
+                let before = range.lowerBound > head.text.startIndex ? head.text[head.text.index(before: range.lowerBound)] : nil
+                let after = range.upperBound < head.text.endIndex ? head.text[range.upperBound] : nil
+                let letter: (Character?) -> Bool = { c in c.map { $0.isASCII && $0.isLetter } ?? false }
+                if !letter(before) && !letter(after) {
+                    let text = String(head.text[..<range.lowerBound]) + alternate.other + String(head.text[range.upperBound...])
+                    var variant = head
+                    variant.text = text
+                    if let index = candidates.firstIndex(where: { $0.text == text }), index <= 2 {
+                        return candidates
+                    }
+                    var result = candidates.filter { $0.text != text }
+                    result.insert(variant, at: min(1, result.count))
+                    return result
+                }
+                searchStart = head.text.index(after: range.lowerBound)
+            }
+        }
+        return candidates
     }
 }
 
