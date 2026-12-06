@@ -2314,9 +2314,10 @@ extension InputManager {
         }
         var lookupOptions: ConvertRequestOptions?
         let converter = self.kanaKanjiConverter
-        let spans = HaniWordHomophoneList.replacesSpans
-        return HaniWordHomophoneList.inserting(candidates, reading: inputData.convertTarget, margin: HaniWordHomophoneList.defaultMargin, spans: spans, alternatives: { element in
-            if let hit = self.homophoneMemo[element.ruby] {
+        let lookup = { (element: DicdataElement, spans: Bool) -> [[DicdataElement]] in
+            let maxWords = spans ? 3 : 2
+            let key = "\(element.ruby)\t\(maxWords)"
+            if let hit = self.homophoneMemo[key] {
                 return hit
             }
             var composing = ComposingText()
@@ -2325,13 +2326,22 @@ extension InputManager {
                 lookupOptions = self.getConvertRequestOptions(inputStylePreference: .direct, useZenzai: false)
                 lookupOptions?.N_best = 20
             }
-            let found = lookupOptions.map { converter.dictionaryCoverCandidates(composing, options: $0, maxWords: spans ? 3 : 2) } ?? []
+            let found = lookupOptions.map { converter.dictionaryCoverCandidates(composing, options: $0, maxWords: maxWords) } ?? []
             if self.homophoneMemo.count >= 256 {
                 self.homophoneMemo.removeAll()
             }
-            self.homophoneMemo[element.ruby] = found
+            self.homophoneMemo[key] = found
             return found
-        }, pathValue: { converter.pathValue($0) }).candidates
+        }
+        let reading = inputData.convertTarget
+        let margin = HaniWordHomophoneList.defaultMargin
+        if !HaniWordHomophoneList.replacesSpans && HaniWordHomophoneList.fallsBackToSpans {
+            return HaniWordHomophoneList.insertingWithFallback(candidates, reading: reading, margin: margin, alternatives: lookup,
+                                                               pathValue: { converter.pathValue($0) }).candidates
+        }
+        let spans = HaniWordHomophoneList.replacesSpans
+        return HaniWordHomophoneList.inserting(candidates, reading: reading, margin: margin, spans: spans, alternatives: { lookup($0, spans) },
+                                               pathValue: { converter.pathValue($0) }).candidates
     }
 
     @MainActor func okuriganaLookup(ruby: String, word: String, lcid: Int, rcid: Int) -> DicdataElement? {

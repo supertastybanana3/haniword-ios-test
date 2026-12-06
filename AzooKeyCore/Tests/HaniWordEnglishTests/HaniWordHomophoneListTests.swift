@@ -185,5 +185,42 @@ final class HaniWordHomophoneListTests: XCTestCase {
         XCTAssertNotEqual(HaniWordHomophoneList.majorPOS(1285), HaniWordHomophoneList.majorPOS(640))
         XCTAssertEqual(HaniWordHomophoneList.majorPOS(1283), HaniWordHomophoneList.majorPOS(1285))
     }
+
+    func testFallsBackToSpansOnlyWhenWordsFindNothing() {
+        // 語だけを替える形を先にかけ、何も出なかったときだけ、まとまりで替える形をかける (自作の語の並び)
+        let best = [e("池", "イケ", 1285, value: -6), e("で", "デ", 151, value: -1), e("感心", "カンシン", 1285, value: -8), e("して", "シテ", 883, value: -3)]
+        let path = { (data: [DicdataElement]) -> PValue in
+            var value = Self.sum(data)
+            for (a, b) in zip(data, data.dropFirst()) where a.lcid == 1283 && b.lcid == 883 {
+                value -= 10
+            }
+            return value
+        }
+        let words: [String: [[DicdataElement]]] = ["カンシン": [[e("関心", "カンシン", 1283, value: -8.5)]]]
+        let spans: [String: [[DicdataElement]]] = [
+            "カンシンシテ": [[e("関心", "カンシン", 1283, value: -8.5), e("し", "シ", 610, value: -1), e("て", "テ", 307, value: -1)]],
+        ]
+        var asked: [Bool] = []
+        let lookup = { (element: DicdataElement, useSpans: Bool) -> [[DicdataElement]] in
+            asked.append(useSpans)
+            return (useSpans ? spans : words)[element.ruby] ?? []
+        }
+        let first = Candidate(text: "池で感心して", value: -18, composingCount: .inputCount(17), lastMid: MIDData.一般.mid, data: best)
+        let fallback = HaniWordHomophoneList.insertingWithFallback([first], reading: "いけでかんしんして", margin: 5.0, alternatives: lookup, pathValue: path)
+        XCTAssertTrue(fallback.usedSpans)
+        XCTAssertEqual(fallback.added, ["池で関心して": "hmyz"])
+        XCTAssertTrue(asked.contains(true))
+        // 語だけの形で出れば、まとまりの形は引かない
+        asked = []
+        let plain = [e("本", "ホン", 1285, value: -6), e("を", "ヲ", 300, value: -1), e("返す", "カエス", 600, value: -9)]
+        let plainFirst = Candidate(text: "本を返す", value: -16, composingCount: .inputCount(10), lastMid: MIDData.一般.mid, data: plain)
+        let table: [String: [[DicdataElement]]] = ["カエス": [[e("帰す", "カエス", 600, value: -9.5)]]]
+        let direct = HaniWordHomophoneList.insertingWithFallback([plainFirst], reading: "ほんをかえす", margin: 5.0,
+                                                                 alternatives: { element, useSpans in asked.append(useSpans); return table[element.ruby] ?? [] },
+                                                                 pathValue: Self.sum)
+        XCTAssertFalse(direct.usedSpans)
+        XCTAssertEqual(direct.added, ["本を帰す": "hm"])
+        XCTAssertFalse(asked.contains(true))
+    }
 }
 
