@@ -73,3 +73,7 @@ aa9bf0bc72a512d4a0bb69037eca8c8f036bffca  auto_english.rs (当てたあと。uni
 
 # iPad 版で upstream/engine/auto_english.rs に足した関数 (patches/non_windows.patch の 2 つ目の切れ。Windows 版には無い)
 known_latin_word: 英字の語が表・覚えた語にあるか (打ち間違いの候補で、英字に決まった所に 1 字足すかを決める。ffi.rs の hw_english_known_word)
+
+# さらに Windows 版の枝 f/arrowkana の commit を auto_english.rs に当てたもの (patches/non_windows.patch と重ならない)
+a241b35  かなのすぐ後ろで打った矢印の近道 (zh・zj・zk・zl) を矢印の綴りとして読む
+4e87ae3d1230d7fa8d9f80b27b65e1aa66615cfe  auto_english.rs (当てたあと)
