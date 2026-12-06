@@ -1386,6 +1386,22 @@ fn extend_coined_word_in(run: &str, tokens: Vec<Token>) -> Vec<Token> {
     extend_coined_word(run, tokens, floors)
 }
 
+/// 矢印の近道の綴り (ローマ字の表の zh・zj・zk・zl。小文字で打ったものだけ)
+fn is_arrow_spelling(pair: &[u8]) -> bool {
+    matches!(pair, b"zh" | b"zj" | b"zk" | b"zl")
+}
+
+/// lower の z の位置 (z) を含む 4 字以上の語が、英単語の表・文脈用の表・社名と製品名の表・表記直しの表・英語の固有名詞の表のどれかにあるか。
+/// 区切りの値に入らない表の語 (固有名詞の表の fernandez・文脈用の表の読める語) も、z のあとの h・j・k・l を矢印の綴りにしないため
+fn z_inside_listed_word(lower: &str, z: usize) -> bool {
+    let n = lower.len();
+    let listed = |w: &str| is_word(w) || words().context.contains(w) || words().brands.contains(w) || canonical_case(w).is_some() || english_name_case(w).is_some();
+    (z.saturating_sub(29)..=z).any(|a| ((z + 1).max(a + 4)..=n.min(a + 30)).any(|e| lower.is_char_boundary(a) && listed(&lower[a..e])))
+}
+
+/// 音の切れ目のすぐ後ろの矢印の近道の値 (1/100 単位)。表の英単語 (100) と表に無い語の規則 (200〜) の間
+const ARROW_COST: i64 = 120;
+
 /// 英字だけの連続 1 つを区切る (読めない文字の印つき。英単語へのまとめ直しはまだ)
 fn segment_run_raw(run: &str, style: Style) -> (Vec<Token>, Vec<bool>) {
     let lower = run.to_ascii_lowercase();
@@ -1474,6 +1490,19 @@ fn segment_run_raw(run: &str, style: Style) -> (Vec<Token>, Vec<bool>) {
             for syl in SMALL_KANA {
                 if run.as_bytes()[i..].starts_with(syl.as_bytes()) {
                     relax(i + syl.len(), if joined_small_kana[i] { 0 } else { 2 }, TokenKind::Romaji, &mut cost, &mut from);
+                }
+            }
+            // 矢印の近道 (zh・zj・zk・zl = ← ↓ ↑ →) を、かなの音の切れ目 (母音・ん のすぐ後ろ) ではローマ字の綴りとして読む。
+            // z のすぐ後ろに h・j・k・l が来るかなの綴りは無いので、残る読みは z で終わる・z をまたぐ英字の語か矢印だけ。
+            // 値は表の英単語 (100) より高く、表に無い語の規則 (200〜)・子音の並びの英字 (300)・読めない字 (300) より安い。
+            // どれかの表の 4 字以上の語がその z を含むとき (z_inside_listed_word: quartz + か・hangzhou・zloty) は使わず、今までどおりに読む。
+            // 並びの頭は segment_plain_run が決める (zlib・zh だけの並びは今までどおり)。英字の語・促音の z・読めない字のすぐ後ろでも使わない
+            if i > 0 && !after_english && i + 2 <= n && is_arrow_spelling(&run.as_bytes()[i..i + 2]) {
+                let before = lower.as_bytes()[i - 1];
+                // ん は、n 1 つ (前の区切りが n だけ) か nn。な行の音 (n + 母音) は母音で終わるので母音の側
+                let after_n = before == b'n' && (from[i][0].0 + 1 == i || (i >= 2 && lower.as_bytes()[i - 2] == b'n'));
+                if (is_vowel(before) || after_n) && !z_inside_listed_word(&lower, i) {
+                    relax_fine(i + 2, ARROW_COST, TokenKind::Romaji, &mut cost, &mut from);
                 }
             }
             // 促音 (kk → っk) と撥音 (n + 子音 → ん)
@@ -4689,7 +4718,7 @@ fn segment_plain_run_after_slash(run: &str, style: Style, before: &[Token], afte
 /// segment_plain の英字の並び 1 つ (前に記号・空白・数字があるか、入力の頭)。
 /// 2026-10-31: 並びの頭の zh・zj・zk・zl は矢印 (← ↓ ↑ →) の綴りのまま、後ろを打ち進めても英字の語に入れない
 /// (前は zhkousin が [zh] + こうしん になり、打った時点で見えていた ← が zh に戻っていた)。並びが表の英単語で始まるとき (zlib) は今までどおり。
-/// 語の途中 (英字・かなのあと: xzk・korezh) は今までどおり
+/// 英字・読めない字のあと (xzk) は今までどおり。かなのあと (korezh) は segment_run_raw が矢印の綴りとして読む
 fn segment_plain_run(run: &str, style: Style, before: &[Token], after_long_vowel: bool) -> Vec<Token> {
     let lower = run.to_ascii_lowercase();
     let arrow = run.len() > 2 && matches!(&run.as_bytes()[..2], b"zh" | b"zj" | b"zk" | b"zl")
@@ -4813,6 +4842,13 @@ pub fn vowel_repairs(typed: &str, finishing: bool) -> Vec<(usize, char)> {
             for v in ['a', 'i', 'u', 'e', 'o'] {
                 if native_romaji_readable(&format!("{}{v}", t.raw), false) { out.push((at + 1, v)); }
             }
+        }
+        // かなのあとの矢印の綴り (zh・zj・zk) の 2 字目が後ろとつないで音として読めるとき (ka + zk + u = kaz[o]ku) は、z のあとの母音の抜けの候補も
+        // 今までどおり出す (矢印の綴りを 1 つの区切りにする前は、z が読めない子音 1 字で候補が出ていた。選ぶかは変換サーバーの採点)。l は かな の頭にしない
+        let arrow_then_kana = t.kind == TokenKind::Romaji && is_arrow_spelling(t.raw.as_bytes()) && !t.raw.ends_with('l') && k > 0 && kana(k - 1)
+            && tokens.get(k + 1).is_some_and(|next| next.kind == TokenKind::Romaji && is_syllable(&format!("{}{}", &t.raw[1..], next.raw)));
+        if arrow_then_kana {
+            out.extend(['a', 'i', 'u', 'e', 'o'].into_iter().map(|v| (at + 1, v)));
         }
         at += t.raw.len();
     }
@@ -6168,7 +6204,7 @@ mod tests {
     }
 
     /// 2026-10-31: 入力の頭・記号や数字のあとで打った zh・zl などは矢印のまま。後ろを打ち進めても [zh] に戻さない (← こうしん)。
-    /// 語の途中 (英字・かなのあと) の z + h は今までどおり
+    /// 英字・読めない字のあとの z + h は今までどおり (かなのあとは arrows_after_kana_are_arrows)
     #[test]
     fn arrows_at_the_head_stay_arrows() {
         set_test_words(&["google", "test", "hello", "windows", "home", "game", "sushi", "python", "ken", "anki", "shop", "check", "think", "github", "youtube", "type", "main", "push", "chat", "two", "able", "tests", "login"]);
@@ -6177,7 +6213,41 @@ mod tests {
             assert!(tokens.iter().all(|t| t.kind == TokenKind::Romaji), "{raw}: {tokens:?}");
         }
         assert_eq!(show("zh"), "zh");
-        assert_eq!(show("korezhkousin"), "kore[zh]kousin");
+        assert_eq!(show("xzk"), "xzk");
+    }
+
+    /// かなのすぐ後ろ (母音・ん のあと) の zh・zj・zk・zl も矢印の綴り (ローマ字の側の 1 つの区切り)。前は子音の並びの英字 [zl] になり、
+    /// 単独では出る矢印が、かなに続けて打つと zl のまま残っていた。表の語がその z を含むときは今までどおり
+    #[test]
+    fn arrows_after_kana_are_arrows() {
+        set_test_words(&["google", "test", "hello", "windows", "home", "game", "sushi", "python", "ken", "anki", "shop", "check", "think", "github", "youtube", "type", "main", "push", "chat", "two", "able", "tests", "login"]);
+        let finishing = |raw: &str| { FINISHING.set(true); let shown = show(raw); FINISHING.set(false); shown };
+        let arrow = |raw: &str| segment_with(raw, STANDARD).iter().any(|t| t.kind == TokenKind::Romaji && is_arrow_spelling(t.raw.as_bytes()));
+        // 打っている途中も、打ち終えたときも、後ろを打ち進めても同じ (どの区切りもローマ字の側)
+        for raw in ["migizl", "uezk", "sitazj", "nisizh", "honnzl", "kanzl", "korezhkousin", "ekizlmati", "migizlakarui"] {
+            assert_eq!(show(raw), raw, "{raw}");
+            assert_eq!(finishing(raw), raw, "{raw} (finishing)");
+            assert!(arrow(raw), "{raw}");
+        }
+        // 矢印は 1 つの区切り (z だけが読めない子音として残らない。母音の抜けの直しの候補にしない)
+        let tokens = segment_with("migizl", STANDARD);
+        assert_eq!(tokens.last().map(|t| (t.raw.as_str(), t.kind.clone())), Some(("zl", TokenKind::Romaji)));
+        assert_eq!(vowel_repairs("migizlsusumu", true), vec![]);
+        assert_eq!(vowel_repairs("migizkmodoru", true), vec![]);
+        // 矢印の 2 字目が後ろの母音と音になる形 (zk + u) は、z のあとの母音の抜けの候補を今までどおり出す
+        assert_eq!(vowel_repairs("mikazkuda", true).iter().map(|&(at, _)| at).collect::<HashSet<_>>(), [5].into_iter().collect());
+        // どれかの表の語がその z を含むとき (z で終わる語 + は行・か行、z をまたぐ語) は矢印の綴りにしない (固有名詞の表は区切りの値に入らない)
+        set_test_english_names(&["Sanchez", "Suzhou", "Kinzhal"]);
+        for raw in ["sanchezha", "sanchezkara", "konosanchezha", "suzhou", "suzhouni", "kinzhalwo"] {
+            assert!(!arrow(raw), "{raw}: {}", show(raw));
+        }
+        // 表に無ければ矢印 (同じ並びを表なしで)
+        set_test_english_names(&["Einstein"]);
+        assert!(arrow("suzhouni"));
+        // 英字の語・読めない字・促音の z のすぐ後ろは今までどおり (矢印にしない)
+        for raw in ["githubzl", "xzk", "mizzle", "testzh"] {
+            assert!(!arrow(raw), "{raw}: {}", show(raw));
+        }
         assert_eq!(show("xzk"), "xzk");
     }
 
