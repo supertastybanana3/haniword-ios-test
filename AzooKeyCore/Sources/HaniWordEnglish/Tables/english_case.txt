@@ -15,6 +15,9 @@ HaniWord
 ~Word
 ~Excel
 ~Chrome
+~Fable
+~Opus
+~Sonnet
 Kubernetes
 Docker
 Supabase
