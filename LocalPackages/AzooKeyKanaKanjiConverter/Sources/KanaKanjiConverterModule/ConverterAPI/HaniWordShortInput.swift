@@ -1,8 +1,10 @@
 //
 //  HaniWordShortInput.swift
 //  HaniWord (2026-12-06、試し。どれも既定は切ったまま): 短い入力で、単漢字・送り仮名のない形・語幹・カタカナの 1 字が、ふつうの表記より上に出る型の直しのつまみ。
-//  - headRelax: 文頭 → 動詞・形容詞 (自立) の基本形 のつながりの値に下限を付ける。入力が短いときだけ (読み 5 字まで全部、9 字で 0)。
-//    命令形・未然形・連用形・付属語には触らない (文頭に立ちにくい形を下げる文法の値はそのまま)
+//  - headRelax: 入力の全体が「動詞・形容詞 (自立) の基本形 1 語 (＋助詞・助動詞)」と読める短い入力で、その候補を、文頭 → 頭の語 のつながりの値に
+//    下限を付けた値で 1 番目の候補と比べ、越えれば 1 番目に置く。格子の値は替えず、変換の結果の候補を並べる所だけで当てる
+//    (格子の値で当てると、打ち足しで使い回される節に短い入力のときの値が残り、長い文の頭や打ち足した形で名詞がかな・動詞に替わった)。
+//    読みが headMaxLength 字まで・AI を使わない変換だけ。命令形・未然形・連用形・付属語で始まる候補は上げない
 //  - okuriRule: 同じ読みに、漢字だけの字 W と W＋送り仮名 の両方があるとき、W＋送り仮名 の品詞と値で W を下げる (表を持たない)
 //      1. W＋送り仮名 が動詞・形容詞の基本形: W を「W＋送り仮名 の値 − okuriVerbGap」まで (W が固有名詞なら − okuriProperGap まで)
 //      2. W＋送り仮名 が名詞: W のほうがはっきり高く (okuriKeepMargin 以上)、よく使う語 (okuriKeepValue 以上) なら触らない。ほかは W を okuriNounDrop 下げる
@@ -12,12 +14,13 @@
 //
 
 import Foundation
+import SwiftUtils
 
 public enum HaniWordShortInput {
     nonisolated(unsafe) public static var headRelax = false
-    nonisolated(unsafe) public static var headFloor: PValue = -3.0
-    nonisolated(unsafe) public static var headFullLength = 5
-    nonisolated(unsafe) public static var headZeroLength = 9
+    nonisolated(unsafe) public static var headFloor: PValue = -3.5
+    /// headRelax をかける入力の読みの字数の上限
+    nonisolated(unsafe) public static var headMaxLength = 6
     nonisolated(unsafe) public static var okuriRule = false
     /// okuriRule の 3 つの場合のうち使うもの (1・2・3)
     nonisolated(unsafe) public static var okuriCases: Set<Int> = [1, 2, 3]
@@ -33,9 +36,6 @@ public enum HaniWordShortInput {
     nonisolated(unsafe) public static var singleKatakana = false
     nonisolated(unsafe) public static var singleKatakanaValue: PValue = -20
 
-    /// いま変換している入力の読みの字数 (requestCandidates の頭で置く)
-    nonisolated(unsafe) static var inputLength = 0
-
     // 品詞の番号 (IPADIC の left-id の並び)
     static let verbBasic: Set<Int> = [563, 573, 583, 592, 599, 612, 619, 628, 637, 639, 645, 651, 657, 663, 669, 679, 680, 695, 696, 711, 712, 723, 731, 738, 746, 754, 762, 772, 773, 792, 802, 803, 817, 818, 819, 836, 841, 846, 851, 856, 857, 863]
     static let adjectiveBasic: Set<Int> = [19, 20, 37, 43, 52]
@@ -46,27 +46,21 @@ public enum HaniWordShortInput {
     static let properNouns: ClosedRange<Int> = 1288 ... 1294
 
     @inline(__always) static var adjustsConnection: Bool {
-        headRelax || stemTail
+        stemTail
     }
 
-    /// つながりの値の直し (headRelax・stemTail)
+    /// つながりの値の直し (stemTail)
     static func connectionValue(_ former: Int, _ latter: Int, _ value: PValue) -> PValue {
         var value = value
-        if headRelax, former == CIDData.BOS.cid, value < headFloor, verbBasic.contains(latter) || adjectiveBasic.contains(latter) {
-            let weight: PValue
-            if inputLength <= headFullLength {
-                weight = 1
-            } else if inputLength >= headZeroLength {
-                weight = 0
-            } else {
-                weight = PValue(headZeroLength - inputLength) / PValue(headZeroLength - headFullLength)
-            }
-            value += weight * (headFloor - value)
-        }
         if stemTail, stems.contains(former), latter == CIDData.EOS.cid || finalParticles.contains(latter) {
             value -= stemTailDrop
         }
         return value
+    }
+
+    /// 動詞・形容詞 (自立) の基本形の品詞か
+    static func isBasicPredicate(_ cid: Int) -> Bool {
+        verbBasic.contains(cid) || adjectiveBasic.contains(cid)
     }
 
     private static func isKanjiOnly(_ word: String) -> Bool {
@@ -139,5 +133,58 @@ public enum HaniWordShortInput {
             }
         }
         elements.append(contentsOf: added)
+    }
+}
+
+extension KanaKanjiConverter {
+    /// 語の並びから数え直した道の値 (文頭 → 頭の語・となりどうし・最後の語 → 文末 のつながりの値と語の値の和)。relaxHead が真なら文頭のつながりに下限
+    func haniwordPathValue(_ candidate: Candidate, relaxHead: Bool) -> PValue {
+        guard let first = candidate.data.first else {
+            return candidate.value
+        }
+        var head = self.haniwordConnectionValue(CIDData.BOS.cid, first.lcid)
+        if relaxHead {
+            head = max(head, HaniWordShortInput.headFloor)
+        }
+        return head + self.haniwordHeadlessValue(candidate)
+    }
+
+    /// headRelax: 短い入力で、入力の全体を覆う「動詞・形容詞の基本形 1 語 (＋助詞・助動詞)」の候補のうち、文頭のつながりに下限を付けた道の値が
+    /// いちばん高いものが、1 番目の候補の道の値 (下限なし) を越えるなら 1 番目に置く (ほかの順は変えない)。
+    /// 1 番目がすでにその形のとき・1 番目が打った読みと違う読みの候補のときは何もしない
+    func haniwordRelaxingShortHead(_ candidates: [Candidate], reading: String) -> [Candidate] {
+        guard HaniWordShortInput.headRelax, candidates.count > 1 else {
+            return candidates
+        }
+        let ruby = reading.toKatakana()
+        guard ruby.count <= HaniWordShortInput.headMaxLength else {
+            return candidates
+        }
+        func isTarget(_ candidate: Candidate) -> Bool {
+            guard let first = candidate.data.first, HaniWordShortInput.isBasicPredicate(first.lcid), candidate.data.map(\.ruby).joined() == ruby else {
+                return false
+            }
+            return candidate.data.dropFirst().allSatisfy { HaniWordLoneWord.isFunction($0.lcid) }
+        }
+        let top = candidates[0]
+        guard top.data.map(\.ruby).joined() == ruby, !isTarget(top) else {
+            return candidates
+        }
+        var bestIndex: Int? = nil
+        var bestValue = self.haniwordPathValue(top, relaxHead: false)
+        for (index, candidate) in candidates.enumerated().dropFirst() where isTarget(candidate) {
+            let value = self.haniwordPathValue(candidate, relaxHead: true)
+            if value > bestValue {
+                bestValue = value
+                bestIndex = index
+            }
+        }
+        guard let bestIndex else {
+            return candidates
+        }
+        var result = candidates
+        let moved = result.remove(at: bestIndex)
+        result.insert(moved, at: 0)
+        return result
     }
 }
