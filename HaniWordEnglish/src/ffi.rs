@@ -70,6 +70,8 @@ pub unsafe extern "C" fn hw_english_init(resource_dir: *const c_char, data_dir: 
         if ok.is_ok() {
             READY.store(true, Ordering::Release);
         }
+        // 英語の句を分ける次の語の表 (next_words/next_en.hwn) も、キーボードを開いたときに裏で開いておく (打ち終えのときに待たせない)
+        let _ = catch_unwind(|| crate::engine::next_word::spell_tables().len());
     });
 }
 
@@ -566,6 +568,42 @@ fn latin_commit_text(text: &str) -> bool {
 pub unsafe extern "C" fn hw_english_known_word(word: *const c_char) -> bool {
     let Some(word) = text_arg(word) else { return false };
     guarded(false, || auto_english::known_latin_word(word))
+}
+
+/// 打ち終えの区切りで空白を入れて確定した text (打った列 raw) を、確定の直後の「取り消す」で空白なしに戻すとき、
+/// この IME の間は分けない英字の並び (英語の句の並び・製品名の綴り。小文字)。1 行に 1 つ。空白を入れていなければ NULL。返り値は hw_english_free で放す
+/// (Windows 版の composition.rs の UndoAutocorrect と同じく undo_for_spaces で決める)
+///
+/// # Safety
+/// text・raw は NUL で終わる UTF-8 の文字列
+#[no_mangle]
+pub unsafe extern "C" fn hw_english_spaced_phrase_runs(text: *const c_char, raw: *const c_char) -> *mut c_char {
+    let (Some(text), Some(raw)) = (text_arg(text), text_arg(raw)) else { return std::ptr::null_mut() };
+    guarded(std::ptr::null_mut(), || {
+        if !text.contains(' ') {
+            return std::ptr::null_mut();
+        }
+        let (_, spaces) = auto_english::segment_finishing_with_spaces(raw);
+        let products = auto_english::finishing_products(raw);
+        if spaces.is_empty() && products.is_empty() {
+            return std::ptr::null_mut();
+        }
+        let (_, runs) = auto_english::undo_for_spaces(text, raw, &spaces, &products);
+        if runs.is_empty() {
+            return std::ptr::null_mut();
+        }
+        CString::new(runs.join("\n")).map_or(std::ptr::null_mut(), CString::into_raw)
+    })
+}
+
+/// 空白を入れた英語の句・製品名を、確定の直後の「取り消す」で空白なしに戻した。この IME の間は同じ並びを分けない (decline_phrase)
+///
+/// # Safety
+/// run は NUL で終わる UTF-8 の文字列
+#[no_mangle]
+pub unsafe extern "C" fn hw_english_decline_phrase(run: *const c_char) {
+    let Some(run) = text_arg(run) else { return };
+    guarded((), || auto_english::decline_phrase(run));
 }
 
 /// iPad の日本語の面・数字と記号の面のキーで打った字の形 (! → ！、( → ( など。設定 fullwidth_symbols に従う)。返り値は hw_english_free で放す

@@ -346,14 +346,37 @@ pub fn suggest_from(tables: &[Table], prev: &str, typed: &str, n: usize) -> Vec<
 const LANGUAGE_FILES: &[(&str, &[&str])] = shared::NEXT_WORD_LANGUAGE_FILES;
 
 /// ファイルを読み取り専用で写像する (閉じない。プロセスが終わるまで使う)
-/// (Windows でないときは、読んだ中身を手放さずに持つ。大きさの決まりは同じ)
-#[cfg(not(windows))]
+/// (Windows でも unix でもないときは、読んだ中身を手放さずに持つ。大きさの決まりは同じ)
+#[cfg(not(any(windows, unix)))]
 fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
     let size = std::fs::metadata(path).ok()?.len() as i64;
     if size <= 64 || size > MAX_TABLE_BYTES {
         return None;
     }
     Some(Box::leak(std::fs::read(path).ok()?.into_boxed_slice()))
+}
+
+/// iPad 版の手直し (UPSTREAM.txt): unix (iOS・Linux) では mmap で読み取り専用に写像する。表は 20MB ほどあり、まるごと読むと
+/// キーボードの拡張のメモリの上限に響く。写像なら触った所だけがメモリに乗る。写像できなければ前の形 (読んで持つ) に戻る
+#[cfg(unix)]
+fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
+    use std::os::unix::io::AsRawFd;
+    extern "C" {
+        fn mmap(addr: *mut std::ffi::c_void, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> *mut std::ffi::c_void;
+    }
+    const PROT_READ: i32 = 1;
+    const MAP_PRIVATE: i32 = 2;
+    let file = std::fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len() as i64;
+    if size <= 64 || size > MAX_TABLE_BYTES {
+        return None;
+    }
+    let ptr = unsafe { mmap(std::ptr::null_mut(), size as usize, PROT_READ, MAP_PRIVATE, file.as_raw_fd(), 0) };
+    if ptr.is_null() || ptr as isize == -1 {
+        return Some(Box::leak(std::fs::read(path).ok()?.into_boxed_slice()));
+    }
+    // 写像は fd を閉じても残る (file はここで閉じる)
+    Some(unsafe { std::slice::from_raw_parts(ptr as *const u8, size as usize) })
 }
 
 #[cfg(windows)]

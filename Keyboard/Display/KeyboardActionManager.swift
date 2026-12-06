@@ -381,6 +381,8 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             if let candidate = variableStates.resultModel.getSelectedCandidate() {
                 self.notifyComplete(candidate, variableStates: variableStates)
             } else {
+                // HaniWord: Enter でも、打ち終えたときの区切りで英字を入れ直してから確定する (空白なしで打った英語の句・製品名に空白。Windows 版の Enter と同じ)
+                _ = self.inputManager.finishAutoEnglish()
                 let actions = self.inputManager.enter(requireSetResult: requireSetResult)
                 self.registerActions(actions, variableStates: variableStates)
                 // HaniWord: 確定の直後は、候補欄の「取り消す」で確定した字を消して入力中に戻せる (Windows 版の Ctrl+BackSpace の UndoCommit)
