@@ -115,4 +115,33 @@ final class HaniWordLearningLiftTests: XCTestCase {
         HaniWordLearningLift.clearWithheld()
         XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([common, chosen], reading: "こうかを").first?.text, "効果を")
     }
+
+    /// 同じ字の候補をまとめるとき: 残すほう (値の高いほう) に学習の印が無く、もう一方にあれば、中身は印のあるほう・値は高いほう。字と値は替わらない
+    func testMergingSameTextKeepsLearnedMark() {
+        let saved = HaniWordLearningLift.enabled
+        defer { HaniWordLearningLift.enabled = saved }
+        HaniWordLearningLift.enabled = true
+        let noun = DicdataElement(word: "港", ruby: "ミナト", cid: 1285, mid: 4, value: -9)
+        let particle = DicdataElement(word: "を", ruby: "ヲ", cid: 200, mid: 4, value: -2)
+        var joined = DicdataElement(word: "港を", ruby: "ミナトヲ", lcid: 1285, rcid: 1285, mid: 4, value: -11.5)
+        joined.metadata = .isLearned
+        let path = Candidate(text: "港を", value: -12, composingCount: .surfaceCount(4), lastMid: 4, data: [noun, particle])
+        let learned = Candidate(text: "港を", value: -12.5, composingCount: .surfaceCount(4), lastMid: 4, data: [joined])
+        for merged in [HaniWordLearningLift.mergingSameText(path, learned), HaniWordLearningLift.mergingSameText(learned, path)] {
+            XCTAssertEqual(merged.text, "港を")
+            XCTAssertEqual(merged.value, path.value)
+            XCTAssertTrue(merged.data.contains { $0.metadata.contains(.isLearned) })
+        }
+        // 学習の候補のほうが値が高ければ、そのまま学習の候補
+        let strong = Candidate(text: "港を", value: -11, composingCount: .surfaceCount(4), lastMid: 4, data: [joined])
+        XCTAssertEqual(HaniWordLearningLift.mergingSameText(path, strong), strong)
+        // 読みが違う候補どうし (同じ字でも) は、中身を入れ替えない
+        var other = DicdataElement(word: "港を", ruby: "コウヲ", lcid: 1285, rcid: 1285, mid: 4, value: -13)
+        other.metadata = .isLearned
+        let otherReading = Candidate(text: "港を", value: -13, composingCount: .surfaceCount(3), lastMid: 4, data: [other])
+        XCTAssertEqual(HaniWordLearningLift.mergingSameText(path, otherReading), path)
+        // 抑えないとき (前の形) は今までどおり値の高いほう
+        HaniWordLearningLift.enabled = false
+        XCTAssertEqual(HaniWordLearningLift.mergingSameText(path, learned), path)
+    }
 }

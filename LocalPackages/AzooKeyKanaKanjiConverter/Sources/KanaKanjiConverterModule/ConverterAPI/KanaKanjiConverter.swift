@@ -667,9 +667,8 @@ public final class KanaKanjiConverter {
         textIndex.reserveCapacity(candidates.underestimatedCount)
         for candidate in candidates where !candidate.text.isEmpty && !seenCandidates.contains(candidate.text) {
             if let index = textIndex[candidate.text] {
-                if result[index].value < candidate.value || result[index].rubyCount < candidate.rubyCount {
-                    result[index] = candidate
-                }
+                // HaniWord: 残すほうの決め方は今までどおり (値の高いほう・読みの長いほう)。残すほうに学習の印が無く、もう一方にあれば、中身は印のあるほうに (値は残すほうの値)
+                result[index] = HaniWordLearningLift.mergingSameText(result[index], candidate)
             } else {
                 textIndex[candidate.text] = result.endIndex
                 result.append(candidate)

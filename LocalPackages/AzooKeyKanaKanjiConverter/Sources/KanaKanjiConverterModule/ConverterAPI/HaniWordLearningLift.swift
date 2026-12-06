@@ -58,6 +58,29 @@ public enum HaniWordLearningLift {
         withheld.removeAll()
     }
 
+    /// 同じ字の 2 つの候補をまとめるときに残す候補。どちらを残すかは今までどおり (candidate のほうが値が高いか読みが長ければ candidate、でなければ kept)。
+    /// 学習の点を辞書の値＋持ち上げまでに抑えてからは、学習の要素の候補が、同じ字の辞書の道の候補にわずかに負けることがある
+    /// (となりとつないだ要素は左右の品詞が道と違い、つながりの値が違うため)。そのままだと字と順位は同じでも学習の印が消え、印を見る所
+    /// (最後に使った日の更新・AI の確かめの優先) が効かなくなる。残すほうに学習の印が無く、もう一方にあって読みが同じなら、
+    /// 中身 (語の並び) は印のあるほうにし、値は残すほうの値にする (字と順位は替わらない)
+    static func mergingSameText(_ kept: Candidate, _ candidate: Candidate) -> Candidate {
+        let takesNew = kept.value < candidate.value || kept.rubyCount < candidate.rubyCount
+        let winner = takesNew ? candidate : kept
+        guard enabled else {
+            return winner
+        }
+        let loser = takesNew ? kept : candidate
+        func hasLearned(_ c: Candidate) -> Bool {
+            c.data.contains { $0.metadata.contains(.isLearned) }
+        }
+        guard !hasLearned(winner), hasLearned(loser), winner.data.map(\.ruby).joined() == loser.data.map(\.ruby).joined() else {
+            return winner
+        }
+        var marked = loser
+        marked.value = winner.value
+        return marked
+    }
+
     /// 入力の全体 (reading、ひらがなかカタカナ) が学習の要素の読みとちょうど同じとき、その要素の字の候補を、同じ並びの打ち直しの点で比べ直す。
     /// 1 番目の候補の値を越えるなら 1 番目に、越えなければ 2 番目に置く (その読みで選んだ語が一覧の奥に沈まないように。ほかの候補の順は変えない)。
     /// 別の文の一部として出るときは格子の点のまま

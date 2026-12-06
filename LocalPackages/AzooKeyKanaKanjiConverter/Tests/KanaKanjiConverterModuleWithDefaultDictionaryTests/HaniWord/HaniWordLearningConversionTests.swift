@@ -174,4 +174,20 @@ final class HaniWordLearningConversionTests: XCTestCase {
         let learnedComposed = try XCTUnwrap(composedResult.mainResults.flatMap(\.data).first { $0.word == "空を" && $0.metadata.contains(.isLearned) })
         XCTAssertFalse(learnedComposed.metadata.contains(.isFromUserDictionary))
     }
+
+    /// 実際の覚え方 (2 つの文節を 1 回で確定。変換器が語・文節の二つ組・全体を覚える) のあと、同じ読みの変換で、
+    /// 確定した字の候補が一覧に残り、その語の並びに学習の印が付いている (学習の点を抑えても、印は同じ字の辞書の道に負けて消えない)
+    func testLearnedMarkSurvivesForRealTwoClauseLearning() throws {
+        let dir = try self.temporaryDirectory("HaniWordTwoClause")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let before = converter.requestCandidates(composing("みなとをでる"), options: options(memory: dir))
+        let chosen = try XCTUnwrap(before.mainResults.first { $0.text == "港を出る" })
+        XCTAssertFalse(chosen.data.contains { $0.metadata.contains(.isLearned) })
+        converter.updateLearningData(chosen)
+        converter.stopComposition()
+        let after = converter.requestCandidates(composing("みなとをでる"), options: options(memory: dir))
+        let learned = try XCTUnwrap(after.mainResults.first { $0.text == "港を出る" })
+        XCTAssertTrue(learned.data.contains { $0.metadata.contains(.isLearned) })
+    }
 }
