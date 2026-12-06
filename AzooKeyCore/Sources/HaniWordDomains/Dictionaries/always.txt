@@ -3,6 +3,8 @@ core_forms
 core_interjections
 core_ipad_words
 core_misreadings
+core_mozc
+core_mozcprefix
 core_names
 core_phrases
 core_products
