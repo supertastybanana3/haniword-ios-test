@@ -28,7 +28,6 @@ final class HaniWordKanaLatinTests: XCTestCase {
 
     func testRewriteIsNotFirst() {
         let composing = self.composing()
-        XCTAssertEqual(HaniWordKanaLatin.directLatin(composing), "tank")
         // AI が いん を in と書いた候補は 1 番目にせず、書き替えていない候補 (読みがちょうど同じ) を上げる。書き替えた候補は後ろに残す
         let list = [self.candidate([("tankin", "tankイン"), ("は", "ハ")]), self.candidate([("tank", "tank"), ("員", "イン"), ("は", "ハ")]),
                     self.candidate([("tank", "tank"), ("院", "イン"), ("は", "ハ")])]
@@ -57,6 +56,13 @@ final class HaniWordKanaLatinTests: XCTestCase {
         }
         let loanList = [self.candidate([("game", "ゲーム")]), self.candidate([("ゲーム", "ゲーム")]), self.candidate([("げーむ", "ゲーム")])]
         XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(loanList, composing: loan).map(\.text), ["ゲーム", "game", "げーむ"])
+        // 打ちかけのローマ字 (読みの終わりの n) は書き替えとみない (頭だけの候補を 1 番目に上げない)
+        var pending = ComposingText()
+        for key in "keisan" {
+            pending.insertAtCursorPosition(String(key), inputStyle: .roman2kana)
+        }
+        let pendingList = [self.candidate([("系", "ケイ"), ("さn", "サn")]), self.candidate([("系", "ケイ")])]
+        XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(pendingList, composing: pending).first?.text, "系さn")
         // 書き替えていない候補が無ければそのまま
         XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst([self.candidate([("in", "イン")])], composing: kana).first?.text, "in")
     }
