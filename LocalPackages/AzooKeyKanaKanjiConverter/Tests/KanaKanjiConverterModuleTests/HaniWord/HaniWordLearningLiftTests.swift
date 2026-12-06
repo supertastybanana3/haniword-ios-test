@@ -105,6 +105,10 @@ final class HaniWordLearningLiftTests: XCTestCase {
         let chosen = Candidate(text: "硬貨を", value: -15, composingCount: .surfaceCount(4), lastMid: 4, data: [elements[0].element])
         // 同じ並びの打ち直し: −15 ＋ (4 − 1) が 1 番目の −14 を越えるので 1 番目に
         XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([common, chosen], reading: "こうかを").first?.text, "硬貨を")
+        // 1 番目の値を越えないときは 2 番目に (一覧の奥に沈めない)
+        let strong = Candidate(text: "効果を", value: -5, composingCount: .surfaceCount(4), lastMid: 4, data: [commonElement])
+        let filler = Candidate(text: "高価を", value: -13, composingCount: .surfaceCount(4), lastMid: 4, data: [DicdataElement(word: "高価を", ruby: "コウカヲ", cid: 1285, mid: 4, value: -13)])
+        XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([strong, filler, chosen], reading: "こうかを").map(\.text), ["効果を", "硬貨を", "高価を"])
         // 入力がもっと長いとき (別の文の一部) は替えない
         XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([common, chosen], reading: "こうかをみる").first?.text, "効果を")
         // 学習を忘れたあとは替えない

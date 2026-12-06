@@ -8,8 +8,8 @@
 //    (まれな語ほど辞書の値が低いので、1 回では別の文に勝てず、選び続ければ勝つ。値の近い同音語は 1 回で替わる)
 //  - 同じ字の語が無い学習の要素 (となりとつないだ要素・文節の並び): 辞書の語だけで切り分けられるなら、切り分けた道の値 ＋ 持ち上げまでに抑える
 //    (12-05 の形では固定の点のままで、語＋助詞 を 1 回確定すると、別の文の同じ読みの並びに割り込んだ)
-//  - 入力の全体が学習の要素の読みとちょうど同じとき (同じ並びの打ち直し) は exactLift。格子の点には入れず (格子の節は打ち足しても使い回される)、
-//    候補を並べるとき (promotingExactLearned) に差を足す
+//  - 入力の全体が学習の要素の読みとちょうど同じとき (同じ並びの打ち直し) は、今までの学習の点のまま (exactLift で上限を付けられる)。
+//    格子の点には入れず (格子の節は打ち足しても使い回される)、候補を並べるとき (promotingExactLearned) に差を足す
 //  辞書の語で切り分けられない要素 (利用者が新しく作った語) は今の点のまま。
 //  回数は確定の仕方ごとの単位で数える (ふつう 2・弱め 1・強め 3。Strength)
 //
@@ -29,9 +29,10 @@ public enum HaniWordLearningLift {
     /// 上限に届く回数 (ふつうの確定の回数で数える)
     nonisolated(unsafe) public static var selectionsToMax: Float = 4
 
-    /// 2026-12-06: 入力の全体が学習の要素の読みとちょうど同じとき (同じ並びの打ち直し) の持ち上げ。格子の点には入れず (格子の節は打ち足しても使い回されるため)、
-    /// 候補を並べるとき (promotingExactLearned) に、格子で使った持ち上げとの差を足す
-    nonisolated(unsafe) public static var exactLift: Float = 4.0
+    /// 2026-12-06: 入力の全体が学習の要素の読みとちょうど同じとき (同じ並びの打ち直し) の持ち上げの上限。既定は上限なし = 今までの azooKey の学習の点のまま
+    /// (その読みでその語を選んだのだから、同じ読みを打ち直したときは値の差によらず今までどおり出す)。格子の点には入れず (格子の節は打ち足しても
+    /// 使い回されるため)、候補を並べるとき (promotingExactLearned) に、格子で使った点との差を足す
+    nonisolated(unsafe) public static var exactLift: Float = .infinity
     /// 2026-12-06: 同じ字の語が辞書に無い学習の要素 (となりとつないだ要素) も、辞書の語で切り分けた道の値＋持ち上げまでに抑えるか
     nonisolated(unsafe) public static var capsComposedElements = true
 
@@ -57,8 +58,9 @@ public enum HaniWordLearningLift {
         withheld.removeAll()
     }
 
-    /// 入力の全体 (reading、ひらがなかカタカナ) が学習の要素の読みとちょうど同じとき、その要素の字の候補を、同じ並びの打ち直しの持ち上げで比べ直し、
-    /// 1 番目の候補の値を越えるなら 1 番目に置く (ほかの候補の順は変えない)。別の文の一部として出るときは格子の点 (文脈なしの持ち上げ) のまま
+    /// 入力の全体 (reading、ひらがなかカタカナ) が学習の要素の読みとちょうど同じとき、その要素の字の候補を、同じ並びの打ち直しの点で比べ直す。
+    /// 1 番目の候補の値を越えるなら 1 番目に、越えなければ 2 番目に置く (その読みで選んだ語が一覧の奥に沈まないように。ほかの候補の順は変えない)。
+    /// 別の文の一部として出るときは格子の点のまま
     public static func promotingExactLearned(_ candidates: [Candidate], reading: String) -> [Candidate] {
         guard enabled, candidates.count > 1, let top = candidates.first else {
             return candidates
@@ -70,14 +72,15 @@ public enum HaniWordLearningLift {
         guard !table.isEmpty else {
             return candidates
         }
+        let topValue = top.value + PValue(table[ruby + "\t" + top.text] ?? 0)
         var bestIndex: Int? = nil
-        var bestValue = top.value + PValue(table[ruby + "\t" + top.text] ?? 0)
+        var bestValue: PValue = 0
         for (index, candidate) in candidates.enumerated().dropFirst() {
             guard let amount = table[ruby + "\t" + candidate.text], candidate.data.map(\.ruby).joined() == ruby else {
                 continue
             }
             let value = candidate.value + PValue(amount)
-            if value > bestValue {
+            if bestIndex == nil || value > bestValue {
                 bestValue = value
                 bestIndex = index
             }
@@ -85,9 +88,13 @@ public enum HaniWordLearningLift {
         guard let bestIndex else {
             return candidates
         }
+        let target = bestValue > topValue ? 0 : 1
+        guard bestIndex > target else {
+            return candidates
+        }
         var result = candidates
         let moved = result.remove(at: bestIndex)
-        result.insert(moved, at: 0)
+        result.insert(moved, at: target)
         return result
     }
 
