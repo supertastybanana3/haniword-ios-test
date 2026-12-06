@@ -79,7 +79,7 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             let plain = self.options(zenz: nil, left: left)
             // 直しの後: 左の品詞 ((A) 左の表記を確定したとみて、左の読みを辞書だけで引いた表記の合う候補の最後の語。(B) と 1285 は決まりどおり)
             var start: Int? = nil
-            if mode == "after" {
+            if mode == "after", !left.isEmpty {
                 let leftReading = row[4]
                 var leftComposing = ComposingText()
                 leftComposing.insertAtCursorPosition(leftReading, inputStyle: .direct)
