@@ -16,6 +16,9 @@ public enum HaniWordHomophoneList {
     /// 替える所を「自立語＋すぐ後ろの付属語 (自立語でない語・かなだけの語) 2 つまで」のまとまりにし、その読みを 3 語までで覆う並びから同音語を取るか (案 Z)。
     /// AI が 自立語＋付属語 を辞書の道と違う切り方にしたとき (名詞＋動詞の接尾 して)、語だけを替えると連接が悪く線を越えた
     public static let replacesSpans = false
+    /// 語だけを替える形で同音語の全文が 1 つも出なかったときだけ、まとまりで替える形 (案 Z) を試すか (replacesSpans が切れているとき)。
+    /// 語だけの形とまとまりの形は拾う文が違う (語だけの形は 自習の時間 の型、まとまりの形は 名詞＋動詞の接尾 の切り方の型)
+    public static let fallsBackToSpans = false
 
     /// 同音語を探す自立語か (品詞は IPADIC の left-id.def の並び): 形容詞・自立 (11…52)・動詞・自立 (561…867)・副詞 (1281・1282)・
     /// 名詞のサ変接続・ナイ形容詞語幹・一般・形容動詞語幹・副詞可能 (1283・1284・1285・1287・1314)。固有名詞・数・接尾・代名詞・非自立・助詞・助動詞・記号は見ない
@@ -162,5 +165,18 @@ public enum HaniWordHomophoneList {
         }
         out.insert(contentsOf: made, at: 1)
         return (out, tags)
+    }
+
+    /// 語だけを替える形 (spans なし) を先にかけ、同音語の全文が 1 つも出なかったときだけ、まとまりで替える形をかける。
+    /// alternatives には語 (まとまりなら 1 つにした語) と、まとまりの形か (覆う並びは 3 語まで) を渡す。usedSpans はまとまりの形で足したか
+    public static func insertingWithFallback(_ candidates: [Candidate], reading: String, margin: Float,
+                                             alternatives: (DicdataElement, Bool) -> [[DicdataElement]],
+                                             pathValue: ([DicdataElement]) -> PValue) -> (candidates: [Candidate], added: [String: String], usedSpans: Bool) {
+        let words = Self.inserting(candidates, reading: reading, margin: margin, spans: false, alternatives: { alternatives($0, false) }, pathValue: pathValue)
+        guard words.added.isEmpty else {
+            return (words.candidates, words.added, false)
+        }
+        let spans = Self.inserting(candidates, reading: reading, margin: margin, spans: true, alternatives: { alternatives($0, true) }, pathValue: pathValue)
+        return (spans.candidates, spans.added, !spans.added.isEmpty)
     }
 }
