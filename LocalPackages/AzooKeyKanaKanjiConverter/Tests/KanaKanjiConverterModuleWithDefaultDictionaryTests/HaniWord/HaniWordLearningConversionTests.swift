@@ -159,19 +159,19 @@ final class HaniWordLearningConversionTests: XCTestCase {
         let learnedNew = try XCTUnwrap(newResult.mainResults.flatMap(\.data).first { $0.word == "雲猫堂" && $0.metadata.contains(.isLearned) })
         XCTAssertTrue(learnedNew.metadata.contains(.isFromUserDictionary))
 
-        // つないだ要素は、変換器が確定を覚えるときと同じ形 (頭の語の左の品詞・最後の語の右の品詞) で作る。
-        // 学習の点は「辞書の語で切り分けた道の値＋持ち上げ」までなので、右の品詞が名詞のままだと文末へのつながりの値が辞書の道と違い、
-        // 同じ字の辞書の道の候補より値が低くなって、同じ字の候補をまとめるときに辞書の道のほうが残る (印の付いた要素が一覧に出ない)
-        let plain = converter.requestCandidates(composing("そらを"), options: options(memory: dir))
-        let parts = try XCTUnwrap(plain.mainResults.first { $0.text == "空を" && $0.data.count >= 2 }?.data)
+        // 辞書の語を助詞でつないだ要素。「空を」は本体の辞書に 1 語で載っていて (つないだ要素にならない)、2 語の道が無いので、辞書に 1 語では無い「港を」(港 ＋ を) で見る。
+        // 変換器が確定を覚えるときと同じ形 (頭の語の左の品詞・最後の語の右の品詞) で作る。右の品詞が名詞のままだと文末へのつながりの値が辞書の道と違ってしまう
+        converter.stopComposition()
+        let plain = converter.requestCandidates(composing("みなとを"), options: options(memory: dir))
+        let parts = try XCTUnwrap(plain.mainResults.first { $0.text == "港を" && $0.data.count >= 2 }?.data)
         let head = try XCTUnwrap(parts.first)
         let tail = try XCTUnwrap(parts.last)
         converter.stopComposition()
-        let composed = DicdataElement(word: "空を", ruby: "ソラヲ", lcid: head.lcid, rcid: tail.rcid, mid: tail.mid, value: -10)
-        converter.updateLearningData(Candidate(text: composed.word, value: -10, composingCount: .inputCount(3), lastMid: MIDData.一般.mid, data: [composed]))
+        let composed = DicdataElement(word: "港を", ruby: "ミナトヲ", lcid: head.lcid, rcid: tail.rcid, mid: tail.mid, value: -10)
+        converter.updateLearningData(Candidate(text: composed.word, value: -10, composingCount: .inputCount(4), lastMid: MIDData.一般.mid, data: [composed]))
         converter.stopComposition()
-        let composedResult = converter.requestCandidates(composing("そらを"), options: options(memory: dir))
-        let learnedComposed = try XCTUnwrap(composedResult.mainResults.flatMap(\.data).first { $0.word == "空を" && $0.metadata.contains(.isLearned) })
+        let composedResult = converter.requestCandidates(composing("みなとを"), options: options(memory: dir))
+        let learnedComposed = try XCTUnwrap(composedResult.mainResults.flatMap(\.data).first { $0.word == "港を" && $0.metadata.contains(.isLearned) })
         XCTAssertFalse(learnedComposed.metadata.contains(.isFromUserDictionary))
     }
 
