@@ -228,6 +228,11 @@ final class HaniWordDomainsTests: XCTestCase {
             HaniWordDomainDictionaries.parseValueOverrides("# 説明\nくつわ\t轡\t-14.5\nカタ\t型\t-3\nたか\t高\t5\nやす\t安\tx\n"),
             ["クツワ\t轡": -14.5, "カタ\t型": -3]
         )
+        // 4 つ目の列 (左の品詞の番号) があれば、その品詞の語だけの鍵に。数でない・範囲の外の番号の行は外す
+        XCTAssertEqual(
+            HaniWordDomainDictionaries.parseValueOverrides("つ\tつ\t-9\t370\nうつ\t打\t-25\t738\nほ\t穂\t-9\tx\nほ\t帆\t-9\t10000\n"),
+            ["ツ\tつ\t370": -9, "ウツ\t打\t738": -25]
+        )
     }
 
     /// いつも読む追加辞書の語は、設定によらず (分野を全部オフにしても) 候補に出る。
