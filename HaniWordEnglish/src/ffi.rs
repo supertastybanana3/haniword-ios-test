@@ -144,9 +144,14 @@ pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_b
                 // 決まった表記に直す (github → GitHub)。普通の英単語と同じ綴りの名前 (windows・zoom) は、和文にすき間なくつながっているときだけ
                 // すぐ前が数字 (半角・全角) なら、単位の表の語は単位の形 (数字 + gb → GB・mah → mAh) にし、和文につながるときだけ直す表の形は当てない
                 // (Windows 版の composition.rs の english_run_forms と同じ。2d03ffa)
-                let after_number = k > 0 && all_runs[k - 1].1 == TokenKind::Romaji
-                    && all_runs[k - 1].0.chars().next_back().is_some_and(|c| c.is_ascii_digit() || ('０'..='９').contains(&c));
-                let glued = glued_to_japanese(&all_runs, k) && !after_number;
+                let digit = |c: char| c.is_ascii_digit() || ('０'..='９').contains(&c);
+                let after_number = k > 0 && all_runs[k - 1].1 == TokenKind::Romaji && all_runs[k - 1].0.chars().next_back().is_some_and(digit);
+                // 数字＋半角の空白 1 つのすぐ後ろ (3 zoom) も、和文につながるときだけ直す表の形は当てずに打ったまま (単位の形は空白なしのときだけ)
+                let after_number_space = k > 0 && all_runs[k - 1].1 == TokenKind::Romaji && {
+                    let mut before = all_runs[k - 1].0.chars().rev();
+                    before.next() == Some(' ') && before.next().is_some_and(digit)
+                };
+                let glued = glued_to_japanese(&all_runs, k) && !after_number && !after_number_space;
                 let unit = after_number.then(|| auto_english::unit_case_after_number(&text)).flatten();
                 let fixed = unit.or_else(|| canonical_case(&text)).or_else(|| glued.then(|| auto_english::japanese_context_case(&text)).flatten())
                     // 英字 1 字＋語 (jri-gu → Jリーグ・xziku → x軸) の字は、表の多い形に
