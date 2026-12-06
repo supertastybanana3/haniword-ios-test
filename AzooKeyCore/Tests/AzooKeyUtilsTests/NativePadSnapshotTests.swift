@@ -16,11 +16,25 @@ final class NativePadSnapshotTests: XCTestCase {
     /// キーボードの上に残す本文の代わりの白い余白（pt）
     private let topMargin: CGFloat = 40
 
+    /// 候補欄を描くための候補
+    private struct CandidateMock: ResultViewItemData {
+        let inputable = true
+        let text: String
+        var label: ResultViewItemLabelStyle { .text(text) }
+        #if DEBUG
+        func getDebugInformation() -> String { text }
+        #endif
+    }
+
+    /// 候補欄に並べる自作の候補 (同じ読みの語)
+    private static let sampleCandidates: [any ResultViewItemData] = ["天気", "転機", "電気", "伝記", "天機", "てんき", "テンキ", "転記", "店気", "添記"].map { CandidateMock(text: $0) }
+
     private func render(
         tab: KeyboardTab.ExistentialTab,
         style: UIUserInterfaceStyle,
         name: String,
         orientation: KeyboardOrientation = .vertical,
+        expandedResults: Bool = false,
         configure: (VariableStates) -> Void = { _ in }
     ) async throws {
         let width = orientation == .vertical ? portraitWidth : landscapeWidth
@@ -38,10 +52,17 @@ final class NativePadSnapshotTests: XCTestCase {
         let totalHeight = keyboardHeight + topMargin
         let root = VStack(spacing: 0) {
             Spacer(minLength: 0)
-            KeyboardView<AzooKeyKeyboardViewExtension>(defaultTab: tab)
-                .themeEnvironment(AzooKeySpecificTheme.nativePad)
-                .environment(\.showMessage, false)
-                .environmentObject(states)
+            if expandedResults {
+                // 候補を広げた一覧 (KeyboardView の中の広げた形と同じ部品)
+                ExpandedResultView<AzooKeyKeyboardViewExtension>(isResultViewExpanded: .constant(true))
+                    .themeEnvironment(AzooKeySpecificTheme.nativePad)
+                    .environmentObject(states)
+            } else {
+                KeyboardView<AzooKeyKeyboardViewExtension>(defaultTab: tab)
+                    .themeEnvironment(AzooKeySpecificTheme.nativePad)
+                    .environment(\.showMessage, false)
+                    .environmentObject(states)
+            }
         }
         .frame(width: width, height: totalHeight)
         .background(style == .dark ? Color.black : Color.white)
@@ -68,10 +89,17 @@ final class NativePadSnapshotTests: XCTestCase {
         let image = UIGraphicsImageRenderer(bounds: controller.view.bounds, format: format).image { _ in
             _ = controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         }
+        // 候補欄の写しは層から描く形も残す (横に送る一覧の中身は層から描くと出る)
+        let layerImage = expandedResults || states.resultModel.displayState != .nothing ? UIGraphicsImageRenderer(bounds: controller.view.bounds, format: format).image { context in
+            controller.view.layer.render(in: context.cgContext)
+        } : nil
         window.isHidden = true
         window.rootViewController = nil
 
         try save(try XCTUnwrap(image.pngData()), name: name)
+        if let layerImage {
+            try save(try XCTUnwrap(layerImage.pngData()), name: name + "_layer")
+        }
 
         // 窓に載せずに描く形も残す（UIKit の部品は描かれない）
         let renderer = ImageRenderer(content: root.environment(\.colorScheme, style == .dark ? .dark : .light))
@@ -110,6 +138,19 @@ final class NativePadSnapshotTests: XCTestCase {
         try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_shift") { states in
             states.boolStates.isShifted = true
         }
+        // 候補欄: 変換の候補 (広げるボタンつき)・予測 (タブバーのボタンつき)・広げた一覧
+        try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_results") { states in
+            states.resultModel.setResults(Self.sampleCandidates)
+        }
+        try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_predictions") { states in
+            states.resultModel.setPredictionResults(Self.sampleCandidates)
+        }
+        try await render(tab: .qwerty_abc, style: .light, name: "pad_abc_results") { states in
+            states.resultModel.setResults(Self.sampleCandidates)
+        }
+        try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_expanded", expandedResults: true) { states in
+            states.resultModel.setResults(Self.sampleCandidates)
+        }
     }
 
     func testRenderNativePadKeyboardsLandscape() async throws {
@@ -118,5 +159,14 @@ final class NativePadSnapshotTests: XCTestCase {
         try await render(tab: .qwerty_abc, style: .light, name: "padL_abc_light", orientation: .horizontal)
         try await render(tab: .qwerty_numbers, style: .light, name: "padL_numbers_light", orientation: .horizontal)
         try await render(tab: .qwerty_symbols, style: .light, name: "padL_symbols_light", orientation: .horizontal)
+        try await render(tab: .qwerty_hira, style: .light, name: "padL_hira_results", orientation: .horizontal) { states in
+            states.resultModel.setResults(Self.sampleCandidates)
+        }
+        try await render(tab: .qwerty_hira, style: .light, name: "padL_hira_predictions", orientation: .horizontal) { states in
+            states.resultModel.setPredictionResults(Self.sampleCandidates)
+        }
+        try await render(tab: .qwerty_hira, style: .light, name: "padL_hira_expanded", orientation: .horizontal, expandedResults: true) { states in
+            states.resultModel.setResults(Self.sampleCandidates)
+        }
     }
 }
