@@ -99,6 +99,19 @@ public extension KeyboardSettingKey where Self == HaniWordRightContextSetting {
     static var haniwordRightContext: Self { .init() }
 }
 
+/// かなで打った所 (英字の打ち分けがローマ字かなとして読んだ所) を英字にするか: AI の清書や変換が英字に書き替えた候補を、1 番目・ライブ変換・次候補の 1 番目に選ぶか。
+/// 既定はオフ (書き替えた候補は一覧の後ろに残す)。英字の打ち分けで英字に決まった所 (表の英単語・打った英字) は、この設定によらず今までどおり
+public struct HaniWordKanaToLatinSetting: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "かなで打った所を英字にする"
+    public static let explanation: LocalizedStringKey = "オンにすると、かなとして打った所（いん → in、げーむ → game など）を英字に変えた候補を、1 番目やライブ変換に選びます。オフのときは、その候補を一覧の後ろに出します。英字として打った語は、この設定によらず英字のままです。"
+    public static let defaultValue = false
+    public static let key: String = "haniword_kana_to_latin"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordKanaToLatinSetting {
+    static var haniwordKanaToLatin: Self { .init() }
+}
+
 public struct HaniWordModeKContextSetting: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "切り替えた入力で左の字を渡す"
     public static let explanation: LocalizedStringKey = "日本語の配列の 1 段目の左のキーで切り替えた入力で、入力欄の左の字と、同じ入力の中の前のかたまりの表記を変換に渡します。オフにすると渡しません（前の形）。"
