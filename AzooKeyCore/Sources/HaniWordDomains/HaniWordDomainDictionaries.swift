@@ -135,8 +135,8 @@ public enum HaniWordDomainDictionaries {
         return parseValueOverrides(text)
     }()
 
-    /// value_adjustments.tsv の中身を読む (1 行 = 読み (ひらがなかカタカナ)<TAB>表記<TAB>値。# で始まる行は説明)。
-    /// 値は有限で -60〜0 のときだけ (Windows 版の setup_domain_dictionaries の読み方と同じ)
+    /// value_adjustments.tsv の中身を読む (1 行 = 読み (ひらがなかカタカナ)<TAB>表記<TAB>値[<TAB>左の品詞の番号]。# で始まる行は説明)。
+    /// 値は有限で -60〜0 のときだけ (Windows 版の setup_domain_dictionaries の読み方と同じ)。4 つ目の列 (0〜9999 の数) があれば、その品詞の語だけに当てる
     public static func parseValueOverrides(_ text: String) -> [String: Double] {
         var table: [String: Double] = [:]
         for line in text.split(whereSeparator: \.isNewline) where !line.hasPrefix("#") {
@@ -148,7 +148,14 @@ public enum HaniWordDomainDictionaries {
             let katakana = String(String.UnicodeScalarView(parts[0].unicodeScalars.map {
                 (0x3041 ... 0x3096).contains($0.value) ? Unicode.Scalar($0.value + 0x60)! : $0
             }))
-            table[katakana + "\t" + parts[1]] = value
+            if parts.count >= 4, !parts[3].isEmpty {
+                guard let cid = Int(parts[3].trimmingCharacters(in: .whitespaces)), (0 ... 9999).contains(cid) else {
+                    continue
+                }
+                table[katakana + "\t" + parts[1] + "\t" + String(cid)] = value
+            } else {
+                table[katakana + "\t" + parts[1]] = value
+            }
         }
         return table
     }
