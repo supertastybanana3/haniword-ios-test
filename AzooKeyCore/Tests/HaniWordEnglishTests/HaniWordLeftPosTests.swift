@@ -125,6 +125,14 @@ final class HaniWordLeftPosTests: XCTestCase {
                                                                 reading: self.roman(keys).convertTarget)?.text, left + keys)
             converter.stopComposition()
         }
+        // 頭が助詞で、続きが動詞・形容詞: 助詞だけの頭の文節に意味の連接を払わせない・動詞の活用の行の控え (変換器の RegisteredNode・ConjugationRowBackoff) で直る組
+        XCTAssertEqual(self.leftWordFirst(converter, left: "試合", keys: "nikatimasu", options: options), "に勝ちます")
+        XCTAssertEqual(self.leftWordFirst(converter, left: "冬", keys: "hasamui", options: options), "は寒い")
+        // 前から合っていた組は替わらない
+        XCTAssertEqual(self.leftWordFirst(converter, left: "返事", keys: "womatu", options: options), "を待つ")
+        XCTAssertEqual(self.leftWordFirst(converter, left: "川", keys: "deoyogu", options: options), "で泳ぐ")
+        XCTAssertEqual(self.leftWordFirst(converter, left: "今度", keys: "haitatu", options: options), "配達")
+        XCTAssertEqual(self.leftWordFirst(converter, left: "駅", keys: "toutyaku", options: options), "到着")
         // 文の区切りのあとは今までどおり文頭から
         XCTAssertEqual(self.leftWordFirst(converter, left: "紙。", keys: "nikaku", options: options),
                        HaniWordCandidates.firstExactReading(converter.requestCandidates(self.roman("nikaku"), options: options).mainResults, reading: "にかく")?.text)
