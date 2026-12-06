@@ -159,7 +159,15 @@ final class HaniWordLearningConversionTests: XCTestCase {
         let learnedNew = try XCTUnwrap(newResult.mainResults.flatMap(\.data).first { $0.word == "雲猫堂" && $0.metadata.contains(.isLearned) })
         XCTAssertTrue(learnedNew.metadata.contains(.isFromUserDictionary))
 
-        let composed = DicdataElement(word: "空を", ruby: "ソラヲ", cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: -10)
+        // つないだ要素は、変換器が確定を覚えるときと同じ形 (頭の語の左の品詞・最後の語の右の品詞) で作る。
+        // 学習の点は「辞書の語で切り分けた道の値＋持ち上げ」までなので、右の品詞が名詞のままだと文末へのつながりの値が辞書の道と違い、
+        // 同じ字の辞書の道の候補より値が低くなって、同じ字の候補をまとめるときに辞書の道のほうが残る (印の付いた要素が一覧に出ない)
+        let plain = converter.requestCandidates(composing("そらを"), options: options(memory: dir))
+        let parts = try XCTUnwrap(plain.mainResults.first { $0.text == "空を" && $0.data.count >= 2 }?.data)
+        let head = try XCTUnwrap(parts.first)
+        let tail = try XCTUnwrap(parts.last)
+        converter.stopComposition()
+        let composed = DicdataElement(word: "空を", ruby: "ソラヲ", lcid: head.lcid, rcid: tail.rcid, mid: tail.mid, value: -10)
         converter.updateLearningData(Candidate(text: composed.word, value: -10, composingCount: .inputCount(3), lastMid: MIDData.一般.mid, data: [composed]))
         converter.stopComposition()
         let composedResult = converter.requestCandidates(composing("そらを"), options: options(memory: dir))
