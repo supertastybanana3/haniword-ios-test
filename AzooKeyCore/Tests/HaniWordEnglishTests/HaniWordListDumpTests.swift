@@ -154,18 +154,11 @@ final class HaniWordListDumpTests: XCTestCase {
                           data: [DicdataElement(word: form, ruby: ruby, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -20)])
             }
         }
-        if let head = list.first, let found = HaniWordCaseAlternate.alternateText(head: head.text, alternates: english.caseAlternates) {
-            var alternate = head
-            alternate.text = found.text
-            alternate.data = head.data.map { element in
-                guard element.word == found.shown else {
-                    return element
-                }
-                var replaced = element
-                replaced.word = found.other
-                return replaced
-            }
-            list = HaniWordCaseAlternate.placing(list, alternate: alternate, keepSecond: false, text: \.text)
+        if let head = list.first, let data = HaniWordCaseAlternate.wordOnly(data: head.data, text: head.text, alternates: english.caseAlternates) {
+            let alternate = Candidate(text: data.map(\.word).joined(), value: head.value, composingCount: .surfaceCount(data.map(\.ruby).joined().count),
+                                      lastMid: data.last?.mid ?? head.lastMid, data: data)
+            let homophones = Set((self.homophoneDebug["added"] as? [String: String])?.keys.map { $0 } ?? [])
+            list = HaniWordCaseAlternate.placing(list, alternate: alternate, homophones: homophones, keepSecond: false, text: \.text)
         }
         note("5_misreading_case", list)
         list = HaniWordKaomoji.movingToEnd(list)

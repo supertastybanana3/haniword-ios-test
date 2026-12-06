@@ -249,22 +249,16 @@ final class HaniWordStageDumpTests: XCTestCase {
         }
     }
 
-    private static func placingCaseAlternate(_ candidates: [Candidate], english: HaniWordAutoEnglish, keepSecond: Bool) -> [Candidate] {
+    /// キーボードの placingCaseAlternate と同じ (語だけの候補を、同音語の全文 (印 hm の候補) のすぐ後ろに)
+    private static func placingCaseAlternate(_ candidates: [Candidate], english: HaniWordAutoEnglish, keepSecond: Bool, tags: [String: String]) -> [Candidate] {
         guard let head = candidates.first, !english.caseAlternates.isEmpty,
-              let found = HaniWordCaseAlternate.alternateText(head: head.text, alternates: english.caseAlternates) else {
+              let data = HaniWordCaseAlternate.wordOnly(data: head.data, text: head.text, alternates: english.caseAlternates) else {
             return candidates
         }
-        var alternate = head
-        alternate.text = found.text
-        alternate.data = head.data.map { element in
-            guard element.word == found.shown else {
-                return element
-            }
-            var replaced = element
-            replaced.word = found.other
-            return replaced
-        }
-        return HaniWordCaseAlternate.placing(candidates, alternate: alternate, keepSecond: keepSecond, text: \.text)
+        let alternate = Candidate(text: data.map(\.word).joined(), value: head.value, composingCount: .surfaceCount(data.map(\.ruby).joined().count),
+                                  lastMid: data.last?.mid ?? head.lastMid, data: data)
+        let homophones = Set(tags.filter { $0.value.hasPrefix("hm") }.keys)
+        return HaniWordCaseAlternate.placing(candidates, alternate: alternate, homophones: homophones, keepSecond: keepSecond, text: \.text)
     }
 
     /// キーボードの setResult の並べ直し (16c3076 の順。学習の語の繰り上げ・語の途中の差し込みは、学習なし・差し込みなしなので除く)。
@@ -341,7 +335,7 @@ final class HaniWordStageDumpTests: XCTestCase {
                 tags[candidate.text] = tags[candidate.text] ?? "mis"
             }
         }
-        list = Self.placingCaseAlternate(list, english: english, keepSecond: false)
+        list = Self.placingCaseAlternate(list, english: english, keepSecond: false, tags: tags)
         list = HaniWordKaomoji.movingToEnd(list)
         list = HaniWordCandidates.movingHalfwidthKanaToEnd(list, reading: reading)
         return list
@@ -373,7 +367,7 @@ final class HaniWordStageDumpTests: XCTestCase {
         if aiSecond, let aiBest {
             tags[aiBest.text] = "ai"
         }
-        return (HaniWordKaomoji.movingToEnd(Self.placingCaseAlternate(mixedAI, english: english, keepSecond: aiSecond)), refine)
+        return (HaniWordKaomoji.movingToEnd(Self.placingCaseAlternate(mixedAI, english: english, keepSecond: aiSecond, tags: tags)), refine)
     }
 
     /// 出どころの印 (並べ直しの段の印のほか、変換器が足す読み全体のかな: kana (ひらがな・カタカナ)・hwkana (半角))
