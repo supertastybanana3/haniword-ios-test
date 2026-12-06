@@ -146,8 +146,11 @@ extension Kana2Kanji {
     /// 「お + 3個」のような継ぎはぎになっていた。接頭詞 (形容詞接続 557・動詞接続 559・名詞接続 560) で終わる語のすぐ後ろには置かない。
     /// 数に付く接頭詞 (数接続 558: 第・約・計 など) の後ろ、数字を打った読み (3コ)、漢数字の語 (三個) は今までどおり。
     /// AI の答えで縛る格子 (FullInputProcessingWithPrefixConstraint) には入れない (答えの表記を作れなくしないため)
+    /// HaniWord: 切るときは false (前後を比べる試験用)
+    nonisolated(unsafe) static var blocksKanaNumeralAfterPrefix = true
+
     static func isKanaNumeralAfterPrefix(left: DicdataElement, right: DicdataElement) -> Bool {
-        guard left.rcid == 557 || left.rcid == 559 || left.rcid == 560 else {
+        guard Self.blocksKanaNumeralAfterPrefix, left.rcid == 557 || left.rcid == 559 || left.rcid == 560 else {
             return false
         }
         guard let head = right.word.unicodeScalars.first, head.value >= 0x30 && head.value <= 0x39 else {
