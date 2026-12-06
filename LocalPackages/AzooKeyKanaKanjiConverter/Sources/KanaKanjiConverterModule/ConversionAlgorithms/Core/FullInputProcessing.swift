@@ -114,6 +114,10 @@ extension Kana2Kanji {
             if self.dicdataStore.shouldBeRemoved(data: nextnode.data) {
                 continue
             }
+            // HaniWord: 接頭詞 (お・ご など) のすぐ後ろに、かなで打った数字の語 (サンコ → 3個) をつながない
+            if Self.isKanaNumeralAfterPrefix(left: node.data, right: nextnode.data) {
+                continue
+            }
             // クラスの連続確率を計算する。
             let ccValue: PValue = ccLatter.get(nextnode.data.lcid)
             // nodeの持っている全てのprevnodeに対して
@@ -135,5 +139,21 @@ extension Kana2Kanji {
                 nextnode.prevs.insert(newnode, at: lastindex)
             }
         }
+    }
+
+    /// HaniWord: かなで打った読みが、数字で始まる表記の語 (サンコ → 3個・ニマイ → 2枚) になるつながりのうち、数の言い方として成り立たないものか。
+    /// 辞書の数字で始まる語は品詞が固有名詞で、接頭詞の お・ご のすぐ後ろにも安くつながるため、辞書に無い語の読み (お・ご で始まるカタカナ語など) が
+    /// 「お + 3個」のような継ぎはぎになっていた。接頭詞 (形容詞接続 557・動詞接続 559・名詞接続 560) で終わる語のすぐ後ろには置かない。
+    /// 数に付く接頭詞 (数接続 558: 第・約・計 など) の後ろ、数字を打った読み (3コ)、漢数字の語 (三個) は今までどおり。
+    /// AI の答えで縛る格子 (FullInputProcessingWithPrefixConstraint) には入れない (答えの表記を作れなくしないため)
+    static func isKanaNumeralAfterPrefix(left: DicdataElement, right: DicdataElement) -> Bool {
+        guard left.rcid == 557 || left.rcid == 559 || left.rcid == 560 else {
+            return false
+        }
+        guard let head = right.word.unicodeScalars.first, head.value >= 0x30 && head.value <= 0x39 else {
+            return false
+        }
+        // 読みに数字 (半角・全角) があれば、数字を打った所なので当てない
+        return !right.ruby.unicodeScalars.contains(where: { ($0.value >= 0x30 && $0.value <= 0x39) || ($0.value >= 0xFF10 && $0.value <= 0xFF19) })
     }
 }
