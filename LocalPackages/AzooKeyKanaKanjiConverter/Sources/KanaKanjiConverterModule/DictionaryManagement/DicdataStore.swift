@@ -734,14 +734,19 @@ public final class DicdataStore {
     /// 持ち上げは学習の回数 (azooKey の学習の点から戻す) で決まる。今の点のほうが低ければそのまま。
     /// 2026-12-06: 同じ字の語が無い学習の要素 (となりとつないだ要素・文節の並び) も、辞書の語だけで切り分けられるなら、
     /// 切り分けた道の値 (語の値とつながりの値の和) ＋ 持ち上げまでに抑える (前は固定の点のままで、別の文の同じ読みの並びに割り込んだ)。
-    /// 辞書の語で切り分けられない要素 (利用者が新しく作った語) は今の点のまま。
+    /// 辞書の語で切り分けられない要素と、内容語だけを並べた要素 (どちらも利用者が新しく作った語) は今の点のまま。
     /// 入力の全体がその要素の読みとちょうど同じとき (同じ並びの打ち直し) の持ち上げとの差は、候補を並べるとき (HaniWordLearningLift.promotingExactLearned) のために覚える
     func capLearnedValues(_ elements: inout [(element: DicdataElement, endIndex: Lattice.LatticeIndex)], state: DicdataStoreState) {
         guard !self.checkingComposedWords else {
             return
         }
+        // 抑えるのは、辞書の語を助詞・助動詞でつないだ要素 (文節のつながりの学習。isComposedOfDictionaryWords) だけ。
+        // 内容語だけを並べた要素 (利用者が新しく作った語。markNewLearnedWords がユーザ辞書の印を付けるもの) は今の点のまま:
+        // 切り分けた道の値は語の数だけ低く、そこまで下げると格子から外れて (shouldBeRemoved)、作った語が候補に出なくなる
         Self.capLearnedValues(&elements) { ruby, word in
-            self.composedDictionaryValue(ruby: ruby, word: word, state: state)
+            self.isComposedOfDictionaryWords(ruby: ruby, word: word, state: state)
+                ? self.composedDictionaryValue(ruby: ruby, word: word, state: state)
+                : nil
         }
     }
 
