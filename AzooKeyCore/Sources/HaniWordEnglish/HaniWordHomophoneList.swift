@@ -10,15 +10,17 @@ import KanaKanjiConverterModule
 
 public enum HaniWordHomophoneList {
     /// 足す線 (1 番の並びと替えた並びの、辞書の道の点の差がこれより大きい所には足さない)
-    public static let defaultMargin: Float = 3.0
+    /// 2026-12-06 の数え (決まり 30・33、AI ありの一覧): 線 5 で off より ops395 良 5・悪 0、short300 良 4・悪 0
+    public static let defaultMargin: Float = 5.0
     /// 辞書だけの一覧 (打つあいだ・AI を使わない設定) にもかけるか。辞書だけの一覧は格子の全文の候補が並ぶので、今は AI ありの一覧だけ
     public static let appliesToDictionaryOnly = false
     /// 替える所を「自立語＋すぐ後ろの付属語 (自立語でない語・かなだけの語) 2 つまで」のまとまりにし、その読みを 3 語までで覆う並びから同音語を取るか (案 Z)。
-    /// AI が 自立語＋付属語 を辞書の道と違う切り方にしたとき (名詞＋動詞の接尾 して)、語だけを替えると連接が悪く線を越えた
+    /// AI が 自立語＋付属語 を辞書の道と違う切り方にしたとき (名詞＋動詞の接尾 して)、語だけを替えると連接が悪く線を越えた。
+    /// true にすると語だけの形を使わず、いつもまとまりの形。既定は切り、fallsBackToSpans で 語だけの形のあとに まとまりの形 (数えた形 xzk5)
     public static let replacesSpans = false
     /// 語だけを替える形で同音語の全文が 1 つも出なかったときだけ、まとまりで替える形 (案 Z) を試すか (replacesSpans が切れているとき)。
     /// 語だけの形とまとまりの形は拾う文が違う (語だけの形は 自習の時間 の型、まとまりの形は 名詞＋動詞の接尾 の切り方の型)
-    public static let fallsBackToSpans = false
+    public static let fallsBackToSpans = true
 
     /// 同音語を探す自立語か (品詞は IPADIC の left-id.def の並び): 形容詞・自立 (11…52)・動詞・自立 (561…867)・副詞 (1281・1282)・
     /// 名詞のサ変接続・ナイ形容詞語幹・一般・形容動詞語幹・副詞可能 (1283・1284・1285・1287・1314)。固有名詞・数・接尾・代名詞・非自立・助詞・助動詞・記号は見ない
