@@ -13,8 +13,20 @@ final class HaniWordLeftPosTests: XCTestCase {
     func testStartRcid() {
         let noTail: (String) -> Int? = { _ in nil }
         // 文の区切り・空は文頭から
-        for text in ["", "雨だ。", "本当？", "そう!", "一行目\n"] {
+        for text in ["", "雨だ。", "本当？", "そう!", "一行目\n", "一行目\r\n"] {
             XCTAssertNil(HaniWordLeftPos.startRcid(leftText: text, committed: nil, tailRcid: noTail), text)
+        }
+        // 開きかっこ・空白・中黒など、文や句の始まりになる記号のあとも文頭から (覚えた語や かな の並びより先に見る)
+        for text in ["彼は「", "題は『", "注（", "memo (", "【", "“", "雨 ", "雨　", "雨 \t", "赤・", "例：", "※", " ", "　", "「 "] {
+            XCTAssertNil(HaniWordLeftPos.startRcid(leftText: text, committed: (text, 1283), tailRcid: { _ in 999 }), text)
+        }
+        // 終わりの空白の前が半角の英字・数字なら、今までどおり英字の決まり (1285。英字の語のあとに空白を入れて打つ形)
+        for text in ["Zoom ", "Zoom  ", "Zoom　", "v2 "] {
+            XCTAssertEqual(HaniWordLeftPos.startRcid(leftText: text, committed: nil, tailRcid: noTail), CIDData.一般名詞.cid, text)
+        }
+        // 閉じかっこのあとは今までどおり左からつなぐ (「〜」が のように助詞が続く)
+        for text in ["「雨」", "『本』", "（注）", "(memo)"] {
+            XCTAssertEqual(HaniWordLeftPos.startRcid(leftText: text, committed: nil, tailRcid: noTail), CIDData.一般名詞.cid, text)
         }
         // 漢字・カタカナ・英字・数字で終わる左は 名詞・一般
         for text in ["紙", "カメラ", "Slack", "3"] {
@@ -98,6 +110,21 @@ final class HaniWordLeftPosTests: XCTestCase {
         XCTAssertEqual(self.leftWordFirst(converter, left: "駅", keys: "maenomise", options: options), "前の店")
         XCTAssertEqual(self.leftWordFirst(converter, left: "今日", keys: "tenkigaii", options: options), "天気がいい")
         XCTAssertEqual(self.leftWordFirst(converter, left: "明日", keys: "gakkou", options: options), "学校")
+        // 閉じかっこのあとは今までどおり左からつなぐ (頭が助詞の続き)
+        XCTAssertEqual(self.leftWordFirst(converter, left: "「紙」", keys: "nikaku", options: options), "に書く")
+        // 英字の語＋空白のあとは、空白の無いときと同じく左からつなぐ。日本語＋空白のあとは文頭から
+        XCTAssertEqual(self.leftWordFirst(converter, left: "Zoom ", keys: "demiru", options: options),
+                       self.leftWordFirst(converter, left: "Zoom", keys: "demiru", options: options))
+        XCTAssertEqual(self.leftWordFirst(converter, left: "雨　", keys: "nomimono", options: options),
+                       HaniWordCandidates.firstExactReading(converter.requestCandidates(self.roman("nomimono"), options: options).mainResults, reading: "のみもの")?.text)
+        converter.stopComposition()
+        // 開きかっこのあとは文頭から (頭の の・に を左からつながない)
+        for (left, keys) in [("「", "nomimono"), ("『", "norimono"), ("（", "notihodo")] {
+            XCTAssertEqual(self.leftWordFirst(converter, left: left, keys: keys, options: options),
+                           HaniWordCandidates.firstExactReading(converter.requestCandidates(self.roman(keys), options: options).mainResults,
+                                                                reading: self.roman(keys).convertTarget)?.text, left + keys)
+            converter.stopComposition()
+        }
         // 文の区切りのあとは今までどおり文頭から
         XCTAssertEqual(self.leftWordFirst(converter, left: "紙。", keys: "nikaku", options: options),
                        HaniWordCandidates.firstExactReading(converter.requestCandidates(self.roman("nikaku"), options: options).mainResults, reading: "にかく")?.text)
