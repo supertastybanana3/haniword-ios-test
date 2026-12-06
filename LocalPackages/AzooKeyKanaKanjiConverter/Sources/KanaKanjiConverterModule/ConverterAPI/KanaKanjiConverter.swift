@@ -644,6 +644,11 @@ public final class KanaKanjiConverter {
         self.converter.dicdataStore.getCCValue(former, latter)
     }
 
+    /// HaniWord: 読み (カタカナ) がちょうど合う本体の辞書の語 (格子や変換の覚えには触らない)
+    func haniwordMainDictionaryElements(ruby: String) -> [DicdataElement] {
+        self.converter.dicdataStore.mainDictionaryElements(ruby: ruby, state: self.dicdataStoreState)
+    }
+
     /// 賢い変換候補を生成する関数。
     /// - Parameters:
     ///   - string: 入力されたString
