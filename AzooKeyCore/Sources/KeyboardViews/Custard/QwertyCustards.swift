@@ -1,6 +1,11 @@
 import CustardKit
 
 public extension Custard {
+    /// HaniWord: iPad の日本語のキーで、スライドで出せる記号 (キーの表から作る。候補の並べで使う)
+    static var haniwordPadSlideSymbols: [String] {
+        DefaultQwertyCustards.padSlideSymbols
+    }
+
     static let qwertyJapanese = DefaultQwertyCustards.japanese
     /// iPad の縦で使う、純正の iPad の日本語ローマ字キーボードに近い並び
     static let qwertyJapanesePad = DefaultQwertyCustards.japanesePad
@@ -362,6 +367,11 @@ private enum DefaultQwertyCustards {
     ]
 
     /// キーフリック（キーを下へずらす）で入る字。純正の iPad の日本語ローマ字の、キーの上の小さな字（実測）。
+    /// HaniWord: iPad の日本語のキーの、スライドで出せる記号 (キーの上の小さな字のうち記号の物と、句読点のキーの上下の字)。候補の並べで使う
+    static var padSlideSymbols: [String] {
+        padKeyFlickCharacters.values.filter { !$0.contains(where: { $0.isLetter || $0.isNumber }) }.sorted() + ["!", "、", "?", "。"]
+    }
+
     private static let padKeyFlickCharacters: [String: String] = [
         "q": "1", "w": "2", "e": "3", "r": "4", "t": "5", "y": "6", "u": "7", "i": "8", "o": "9", "p": "0",
         "a": "@", "s": "#", "d": "¥", "f": "-", "g": "*", "h": "(", "j": ")", "k": "「", "l": "」",

@@ -102,4 +102,41 @@ public enum HaniWordCandidates {
         let exact = candidates.remove(at: index)
         candidates.insert(exact, at: 0)
     }
+
+    /// 1 番の候補が、キーボードで打って出せる記号 (symbols の字) だけの表記か、頭の語がそうである全文で、同じ読み全体の語の候補 (文字・数字を含み、
+    /// 頭の語が記号でない全文) が一覧にあれば、その語の候補より前にある記号の候補を、頭の文節の候補の後ろへ下げる
+    /// (頭の候補が 3 つ以上なら 3 つ目の後ろ、少なければ最後の頭の候補の後ろ、無ければ一覧の終わり。予測と同じ所)。
+    /// 語の候補が無い読み (記号しか無い読み) と、打って出せない記号 (× ○ など) は替えない
+    public static func demotingTypableSymbols(_ candidates: [Candidate], reading: String, symbols: Set<Character>, heads: Int = 3) -> [Candidate] {
+        let isSymbolText = { (text: String) in !text.isEmpty && text.allSatisfy { symbols.contains($0) } }
+        let symbolHeaded = { (candidate: Candidate) in
+            isSymbolText(candidate.text) || (candidate.data.count > 1 && candidate.data.first.map { isSymbolText($0.word) } == true)
+        }
+        guard let first = candidates.first, symbolHeaded(first) else {
+            return candidates
+        }
+        let target = Self.katakana(reading)
+        guard let wordIndex = candidates.firstIndex(where: { candidate in
+            Self.reading(of: candidate) == target && !symbolHeaded(candidate) && candidate.text.contains { $0.isLetter || $0.isNumber }
+        }) else {
+            return candidates
+        }
+        var moving: [Candidate] = []
+        var rest: [Candidate] = []
+        for (index, candidate) in candidates.enumerated() {
+            if index < wordIndex && symbolHeaded(candidate) {
+                moving.append(candidate)
+            } else {
+                rest.append(candidate)
+            }
+        }
+        let headIndices = rest.indices.filter { index in
+            let ruby = Self.reading(of: rest[index])
+            return !ruby.isEmpty && ruby.count < target.count && target.hasPrefix(ruby)
+        }
+        let insertAt = headIndices.count >= heads ? headIndices[heads - 1] + 1 : (headIndices.last.map { $0 + 1 } ?? rest.count)
+        rest.insert(contentsOf: moving, at: insertAt)
+        return rest
+    }
 }
+

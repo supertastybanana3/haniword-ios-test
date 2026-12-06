@@ -306,10 +306,23 @@ extension InputTables {
         "tch": "っch"
     ]
 
+    /// HaniWord (iPad): ローマ字の表の z で始まる規則のうち、記号だけを出す物の出力 (zl → →・z。 → … など)
+    static let haniwordZSymbolOutputs: [String] = defaultRomanToKanaMap.compactMap { key, value in
+        key.hasPrefix("z") && !value.isEmpty && !value.contains(where: { $0.isLetter || $0.isNumber }) ? value : nil
+    }
+
     /// Mapping including special end-of-text rules.
     static let defaultRomanToKanaPieceMap = InputTables.Helper.constructPieceMap(defaultRomanToKanaMap, additionalMapping: [
         [.piece(.compositionSeparator)]: [],
         [.piece(.character("n")), .piece(.compositionSeparator)]: [.character("ん")],
         [.piece(.character("n")), .any1]: [.character("ん"), .any1]
     ])
+}
+
+/// HaniWord (iPad): ローマ字の表から機械的に作る、打って出せる記号 (候補の並べで使う)
+public enum HaniWordRomanSymbols {
+    /// z で始まる規則で出せる記号 (zl → →・zh → ←・z。 → … など)
+    public static var zPrefixedOutputs: [String] {
+        InputTables.haniwordZSymbolOutputs
+    }
 }

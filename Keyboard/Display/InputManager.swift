@@ -104,6 +104,8 @@ final class InputManager {
     private var homophoneMemo: [String: [[DicdataElement]]] = [:]
     /// HaniWord: 今の一覧に同音語の全文として入れた候補の表記 (大文字小文字のもう一方の形をそのすぐ後ろに置くため)
     private var homophoneAddedTexts: Set<String> = []
+    /// HaniWord: キーボードで打って出せる記号の字 (iPad の日本語のキーのスライドの記号と、ローマ字の表の z で始まる規則の記号。表から機械的に作る)
+    static let typableSymbolCharacters: Set<Character> = Set((Custard.haniwordPadSlideSymbols + HaniWordRomanSymbols.zPrefixedOutputs).flatMap { Array($0) })
     /// HaniWord: 同音の語の組み合わせの表 (キーボードを出したときに裏で写像して読む。読み終わるまでは選び直さない)
     static let collocLoader = HaniWordColloc.Loader(url: HaniWordColloc.tableURL)
 
@@ -1668,6 +1670,9 @@ final class InputManager {
         }
         // HaniWord: 半角カナの全文 (打った読み全体を半角カナにした候補) は、一覧の本当の最後へ (顔文字より後ろ。1 番目は動かさない)
         conversion.mainResults = HaniWordCandidates.movingHalfwidthKanaToEnd(conversion.mainResults, reading: inputData.convertTarget)
+        // HaniWord: 1 番の候補がキーボードで打って出せる記号だけ (スライドの記号・ローマ字の z の組み合わせの記号) の表記で、同じ読みの語の候補があれば、
+        // 頭の文節の候補の後ろへ (かっこ → () を 1 番にしない。打って出せない記号 (× ○ など) と、語の候補が無い読みはそのまま)
+        conversion.mainResults = HaniWordCandidates.demotingTypableSymbols(conversion.mainResults, reading: inputData.convertTarget, symbols: Self.typableSymbolCharacters)
         let results = conversion
         if !useAI {
             self.draftResults = results.mainResults
