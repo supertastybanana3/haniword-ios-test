@@ -40,7 +40,10 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
               let outputPath = environment["HANIWORD_LEFTPOS_OUTPUT"] else {
             throw XCTSkip("HANIWORD_LEFTPOS_INPUT が無いので流さない")
         }
-        let mode = environment["HANIWORD_LEFTPOS_MODE"] ?? "before"
+        let modeName = environment["HANIWORD_LEFTPOS_MODE"] ?? "before"
+        // 調べ: 名前が _fresh で終われば、行ごとに新しい変換器を作る (前の行の変換の残りを持ち越さない)
+        let fresh = modeName.hasSuffix("_fresh")
+        let mode = fresh ? String(modeName.dropLast("_fresh".count)) : modeName
         HaniWordAutoEnglish.prepare()
         let deadline = Date().addingTimeInterval(20)
         while !HaniWordAutoEnglish.isReady && Date() < deadline {
@@ -56,15 +59,19 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             .map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
             .filter { $0.count >= 8 }
         print("HANIWORD_LEFTPOS_DUMP_START rows=\(rows.count) mode=\(mode) ai=\(Self.zenzWeight != nil)")
-        let converter = KanaKanjiConverter.withDefaultDictionary()
-        converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
+        func makeConverter() -> KanaKanjiConverter {
+            let converter = KanaKanjiConverter.withDefaultDictionary()
+            converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
         converter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides)
         converter.updateDomainDictionaries(
             directoryURL: HaniWordDomainDictionaries.directoryURL,
             identifiers: HaniWordDomainDictionaries.allIdentifiers(off: [], dialects: [], internetSlang: false),
             readingCorrectionIdentifiers: HaniWordDomainDictionaries.readingCorrectionIdentifiers(),
             rareSpellingIdentifiers: HaniWordDomainDictionaries.rareSpellingIdentifiers()
-        )
+            )
+            return converter
+        }
+        var converter = makeConverter()
         var scenes: [String: [String]] = ["dict": [], "ai": [], "space": [], "ai_left": [], "space_left": [], "dict_kl": [], "ai_kl": [], "space_kl": []]
         let encoder = JSONEncoder()
         var currentTarget = ""
@@ -73,12 +80,16 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             // 1 番目の候補の語の並び (表記・読み・品詞・印) と、入力中の字・入力の形 (r ローマ字かな・d そのまま) も書く (調べの見分け用)
             let data = list.first?.data.map { "\($0.word)|\($0.ruby)|\($0.lcid)|\($0.metadata.rawValue)" } ?? []
             let object: [String: AnyEncodable] = ["id": AnyEncodable(id), "shown": AnyEncodable(list.prefix(5).map(\.text)), "data": AnyEncodable(data),
-                                                  "target": AnyEncodable(currentTarget), "styles": AnyEncodable(currentStyles)]
+                                                  "target": AnyEncodable(currentTarget), "styles": AnyEncodable(currentStyles),
+                                                  "values": AnyEncodable(list.prefix(5).map { Double($0.value) })]
             return (try? encoder.encode(object)).map { String(decoding: $0, as: UTF8.self) } ?? ""
         }
         var counts: [String: Int] = [:]
         for row in rows {
             let (id, kind, left, gold, keys) = (row[0], row[1], row[3], row[5], row[7])
+            if fresh {
+                converter = makeConverter()
+            }
             converter.stopComposition()
             HaniWordAutoEnglish.forgetContext()
             let plain = self.options(zenz: nil, left: left)
@@ -170,7 +181,7 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             }
         }
         for (scene, lines) in scenes where !lines.isEmpty {
-            try (lines.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("leftpos_\(mode)_\(scene).jsonl"), atomically: true, encoding: .utf8)
+            try (lines.joined(separator: "\n") + "\n").write(to: outputDirectory.appendingPathComponent("leftpos_\(modeName)_\(scene).jsonl"), atomically: true, encoding: .utf8)
         }
         // 記録には数だけ (種類ごとの正解の数)
         print("HANIWORD_LEFTPOS_DUMP_SUMMARY mode=\(mode) \(counts.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))")
