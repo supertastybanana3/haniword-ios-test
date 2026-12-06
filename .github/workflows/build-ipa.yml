@@ -748,6 +748,8 @@ jobs:
           LEFTPOS_MODE: ${{ inputs.leftpos_mode }}
         run: |
           set +e
+          # 形の名前に dethash を含めば、Swift の hash の種を固定する (同じ値の候補の並びを流しどうしでそろえる)
+          if echo "$LEFTPOS_MODE" | grep -q dethash; then export TEST_RUNNER_SWIFT_DETERMINISTIC_HASHING=1; echo "deterministic hashing"; fi
           TEST_RUNNER_HANIWORD_ZENZ_WEIGHT="$PWD/../zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf" \
           TEST_RUNNER_HANIWORD_LEFTPOS_INPUT="$RUNNER_TEMP/leftpos/input.tsv" \
           TEST_RUNNER_HANIWORD_LEFTPOS_OUTPUT="$RUNNER_TEMP/leftpos/out" \
