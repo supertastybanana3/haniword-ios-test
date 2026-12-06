@@ -84,6 +84,14 @@ final class HaniWordKanaLatinTests: XCTestCase {
         let boughtList = [self.candidate([("gameを", "ゲームヲ"), ("買った", "カッタ")]), self.candidate([("ゲームヲカッタ", "ゲームヲカッタ")]),
                           self.candidate([("ゲームを", "ゲームヲ"), ("買った", "カッタ")])]
         XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(boughtList, composing: bought).map(\.text), ["ゲームを買った", "gameを買った", "ゲームヲカッタ"])
+        // 打ちかけの n で終わる読みでは、n を ン と読んだ変換の候補 (計算) を、読みのかなのままの候補より先に上げる
+        var excel = ComposingText()
+        for key in "erudekeisan" {
+            excel.insertAtCursorPosition(String(key), inputStyle: .roman2kana)
+        }
+        let excelList = [self.candidate([("elで", "エルデ"), ("計算", "ケイサン")]), self.candidate([("エルデケイサn", "エルデケイサn")]),
+                         self.candidate([("エルで", "エルデ"), ("計算", "ケイサン")])]
+        XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(excelList, composing: excel).first?.text, "エルで計算")
         // 書き替えていない候補が無ければそのまま
         XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst([self.candidate([("in", "イン")])], composing: kana).first?.text, "in")
     }

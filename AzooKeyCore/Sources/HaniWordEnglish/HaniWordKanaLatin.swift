@@ -1,7 +1,7 @@
 //
 //  HaniWordKanaLatin.swift
 //  HaniWord: かなで打った所 (英字の打ち分けがローマ字かなとして読んだ所) を、AI の清書や変換が英字に書き替えた候補を 1 番目にしない
-//  (設定「かなで打った所を英字に変えた候補を自動で選ぶ」がオフのとき。既定オフ)。書き替えた候補は一覧の後ろに残す。
+//  (設定「かなで打った所を英字にする」がオフのとき。既定オフ)。書き替えた候補は一覧の後ろに残す。
 //  書き替えの見分けは Windows 版の変換サーバーの latinMatchesReading と同じ決まり:
 //  (a) 小文字を含む 3 字以上の英字 (game・push・iPhone) で、読みの中の英字 (打った英字・打ちかけのローマ字) に無い物
 //  (b) 小文字を含む 2 字までの英字で、ローマ字として読むと読みの中のかなになる物 (in・on・go)
@@ -75,7 +75,8 @@ public enum HaniWordKanaLatin {
         !Self.latinMatchesReading(candidate.text, reading: reading)
     }
 
-    /// 1 番目がかなで打った所を英字に書き替えた候補なら、書き替えていない候補を 1 番目に上げる。上げる候補は、読みが打った読みとちょうど同じで
+    /// 1 番目がかなで打った所を英字に書き替えた候補なら、書き替えていない候補を 1 番目に上げる。上げる候補は、読みが打った読みとちょうど同じ
+    /// (終わりの打ちかけの n は ン と同じとみる。けいさn の 計算) で
     /// 読みのかなのままでない物 (アイフォンを買った)、読みがちょうど同じ物 (ゲーム)、書き替えていない最初の物、の順に探す。
     /// 書き替えた候補は一覧の後ろに残す。書き替えていない候補が無ければそのまま
     public static func keepingRewritesOutOfFirst(_ candidates: [Candidate], composing: ComposingText) -> [Candidate] {
@@ -84,8 +85,9 @@ public enum HaniWordKanaLatin {
             return candidates
         }
         let target = HaniWordCandidates.katakana(reading)
+        let targets: Set<String> = target.hasSuffix("n") ? [target, String(target.dropLast()) + "ン"] : [target]
         let kept = { (candidate: Candidate) in !Self.rewritesKanaToLatin(candidate, reading: reading) }
-        let exact = { (candidate: Candidate) in kept(candidate) && HaniWordCandidates.reading(of: candidate) == target }
+        let exact = { (candidate: Candidate) in kept(candidate) && targets.contains(HaniWordCandidates.reading(of: candidate)) }
         let converted = candidates.firstIndex { exact($0) && $0.text != target && $0.text != reading }
         guard let index = converted ?? candidates.firstIndex(where: exact) ?? candidates.firstIndex(where: kept) else {
             return candidates
