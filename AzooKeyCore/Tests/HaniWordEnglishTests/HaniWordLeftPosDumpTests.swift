@@ -45,8 +45,10 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
         }
         let modeName = environment["HANIWORD_LEFTPOS_MODE"] ?? "before"
         // 調べ: 名前が _fresh で終われば、行ごとに新しい変換器を作る (前の行の変換の残りを持ち越さない)
-        self.noPrediction = modeName.hasSuffix("_nopred")
-        let baseName = self.noPrediction ? String(modeName.dropLast("_nopred".count)) : modeName
+        let noAIName = modeName.hasSuffix("_noai") ? String(modeName.dropLast("_noai".count)) : modeName
+        let skipAI = noAIName != modeName
+        self.noPrediction = noAIName.hasSuffix("_nopred")
+        let baseName = self.noPrediction ? String(noAIName.dropLast("_nopred".count)) : noAIName
         let fresh = baseName.hasSuffix("_fresh")
         let mode = fresh ? String(baseName.dropLast("_fresh".count)) : baseName
         HaniWordAutoEnglish.prepare()
@@ -148,6 +150,9 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
                 HaniWordCandidates.preferExactReading(&dictList, reading: composing.convertTarget)
             }
             scenes["dict"]?.append(line(id, dictList))
+            // 調べ: 文頭で最初の語が文の頭に来ない分けの候補を 1 番にしない並べ直し
+            scenes["dict_bos", default: []].append(line(id, HaniWordLeftPos.endsSentence(left)
+                ? HaniWordLeftPos.keepingNonStarterOutOfFirst(dictList, reading: composing.convertTarget) : dictList))
             // 設定「かなで打った所を英字に変えた候補を自動で選ぶ」がオフ (既定) のときの並べ方
             let klDict = HaniWordKanaLatin.keepingRewritesOutOfFirst(dictList, composing: composing)
             scenes["dict_kl"]?.append(line(id, klDict))
@@ -155,7 +160,7 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             let short = HaniWordLiveStaging.isShort(composing.convertTarget)
             var aiFirst = "-"
             var spaceFirst = dictFirst
-            if let zenz = Self.zenzWeight {
+            if !skipAI, let zenz = Self.zenzWeight {
                 // AI の清書は直しの前と同じ決め (左が英字のときだけ 1285)
                 converter.updateLeftContext(rcid: beforeRcid)
                 var ai = converter.requestCandidates(composing, options: self.options(zenz: zenz, left: left)).mainResults

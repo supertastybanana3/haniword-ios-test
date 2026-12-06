@@ -62,6 +62,27 @@ public enum HaniWordLeftPos {
         (53 ... 554).contains(cid) || (868 ... 1280).contains(cid) || (1297 ... 1305).contains(cid) || (1309 ... 1313).contains(cid)
     }
 
+    /// 文頭 (左の文脈が文や句の始まりで終わる) で、1 番の候補の最初の語が文の頭に来ない分け (isNonStarter) なら、読みが打った読みとちょうど同じで
+    /// 最初の語が文の頭に来る分けの最初の候補を 1 番目に上げる。無ければそのまま (辞書だけの変換の並べ直し)
+    public static func keepingNonStarterOutOfFirst(_ candidates: [Candidate], reading: String) -> [Candidate] {
+        guard let first = candidates.first?.data.first, Self.isNonStarter(first.lcid) else {
+            return candidates
+        }
+        let target = HaniWordCandidates.katakana(reading)
+        guard let index = candidates.firstIndex(where: { candidate in
+            guard let head = candidate.data.first else {
+                return false
+            }
+            return !Self.isNonStarter(head.lcid) && HaniWordCandidates.reading(of: candidate) == target
+        }) else {
+            return candidates
+        }
+        var result = candidates
+        let moved = result.remove(at: index)
+        result.insert(moved, at: 0)
+        return result
+    }
+
     /// 品詞の大きな分け (Windows 版の majorPOS と同じ)
     public static func majorPOS(_ cid: Int) -> Int {
         for (k, r) in [4 ... 10, 11 ... 146, 147 ... 368, 369 ... 554, 555 ... 556, 557 ... 560, 561 ... 1280, 1281 ... 1282, 1283 ... 1314].enumerated() where r.contains(cid) {
