@@ -29,6 +29,12 @@ public enum HaniWordHomophoneList {
         return (11...52).contains(c) || (561...867).contains(c) || c == 1281 || c == 1282 || [1283, 1284, 1285, 1287, 1314].contains(c)
     }
 
+    /// 替えの頭の語の読みが、元の自立語の読みとほぼ同じ所を覆うか (どちらかがもう一方の頭で、長さの差は 1 字まで)。
+    /// 読みのごく一部しか覆わない替え (イ と イドウ の型) は数えない (まとまりの形で 1 字の語＋かな の全文が入った。Windows 版の homophoneListHeadCovers と同じ決まり)
+    public static func headCovers(_ head: String, _ original: String) -> Bool {
+        (original.hasPrefix(head) || head.hasPrefix(original)) && abs(head.count - original.count) <= 1
+    }
+
     /// 漢字 (々 を含む) で始まるか
     public static func startsWithKanji(_ word: String) -> Bool {
         word.unicodeScalars.first.map { Self.hasKanji(String($0)) } ?? false
@@ -82,7 +88,7 @@ public enum HaniWordHomophoneList {
                 // 頭の語は漢字で始まり、元の自立語と表記が違い、品詞の大きな分け (名詞・動詞・形容詞・副詞など) が同じ。残りはかなだけ
                 // (品詞をそろえないと、名詞を同じ読みの動詞に替えた全文 (家 → 言え の型) が入った。かなで始まる頭の語 (い＋漢字 の型) も入った。Windows 版と同じ決まり)
                 guard let head = sequence.first, sequence.count <= (spans ? 3 : 2), sequence.map(\.ruby).joined() == element.ruby, Self.startsWithKanji(head.word),
-                      head.word != word0.word, Self.majorPOS(head.lcid) == Self.majorPOS(word0.lcid),
+                      head.word != word0.word, Self.majorPOS(head.lcid) == Self.majorPOS(word0.lcid), Self.headCovers(head.ruby, word0.ruby),
                       sequence.dropFirst().allSatisfy({ !Self.hasKanji($0.word) }) else {
                     continue
                 }
