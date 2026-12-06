@@ -150,7 +150,7 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
                 let aiBest = HaniWordCandidates.firstExactReading(ai, reading: composing.convertTarget) ?? ai.first
                 let space = short ? HaniWordLiveStaging.mixAIBesideDictionary(dictList, ai: aiBest) : ai
                 scenes["space"]?.append(line(id, space))
-                let klAI = HaniWordKanaLatin.keepingRewritesOutOfFirst(ai, composing: composing)
+                let klAI = HaniWordKanaLatin.keepingRewritesOutOfFirst(ai, composing: composing, fallback: dictList)
                 scenes["ai_kl"]?.append(line(id, klAI))
                 scenes["space_kl"]?.append(line(id, short ? HaniWordLiveStaging.mixAIBesideDictionary(klDict, ai: aiBest) : klAI))
                 spaceFirst = space.first?.text ?? "-"
