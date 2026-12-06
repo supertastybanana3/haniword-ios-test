@@ -511,6 +511,12 @@ public final class KanaKanjiConverter {
         self.dropLatticesKeepingLearningContext()
     }
 
+    /// HaniWord (iPad): 品詞のつながりの点 (左の語の右の品詞 former → 右の語の左の品詞 latter)。文頭からのつながりは former に BOS (0)。
+    /// 左の語の品詞からつないだ結果を使うかの見分け (HaniWordLeftPos.gate、Windows 版の leftWordGate) に使う
+    public func connectionValue(_ former: Int, _ latter: Int) -> PValue {
+        self.converter.dicdataStore.getCCValue(former, latter)
+    }
+
     /// HaniWord (iPad): 辞書の選びが替わったので、全部のセッションの作りかけの格子と変換の覚えを捨てる (確定の続きの学習は残す)
     private func dropLatticesKeepingLearningContext() {
         for (sessionID, session) in self.sessions {

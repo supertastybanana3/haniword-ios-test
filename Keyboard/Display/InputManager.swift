@@ -69,6 +69,12 @@ final class InputManager {
     private var typoChoice: (typed: String, choice: HaniWordTypoChoice, candidate: Candidate)?
     /// 打ち間違いの候補を調べた打った列 (同じ列では調べ直さない)
     private var typoCheckedTyped: String?
+    /// HaniWord: (A) キーボードが自分で確定した最後の候補の表記と最後の語の右の品詞 (学習がオンのときだけ。メモリに 1 つ。HaniWordLeftPos)
+    private var lastCommittedLeft: (text: String, rcid: Int)?
+    /// HaniWord: (B) 左の終わりのひらがなの並び・、， → その右の品詞 (512 まで、メモリだけ)
+    private var leftTailRcidMemo: [String: Int?] = [:]
+    /// HaniWord: 左の語の品詞からつなぐかの決めの覚え (始点・左の文脈の終わり 16 字・文頭からの最初の語 → 左からの結果を使うか。256 まで、メモリだけ)
+    private var leftWordDecisionMemo: [String: Bool] = [:]
     /// HaniWord: 最後の打ち間違いの調べが、手が止まったときに打ちかけの所の替え方を外して調べた物か (次候補のときは外さずに調べ直す)
     private var typoCheckLimited = false
     /// 候補欄に今出している一覧 (打ち間違いの候補を混ぜる元)
@@ -537,6 +543,8 @@ final class InputManager {
         self.autoEnglish.didComplete(text: candidate.text, remaining: self.composingText, byUser: byUser, selectedCandidate: byUser)
         self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: candidate.text, isSelected: self.isSelected)
         self.updateLearningData(candidate)
+        // HaniWord: (A) 確定した候補の最後の語の品詞を覚える (次に打ち始めたかなを、その右からつなぐ。学習がオンのときだけ、メモリに 1 つ)
+        self.lastCommittedLeft = self.altLearningType == .nothing ? nil : candidate.data.last.map { (text: candidate.text, rcid: $0.rcid) }
         guard !self.composingText.isEmpty else {
             // ここで入力を停止する
             self.stopComposition()
@@ -677,6 +685,10 @@ final class InputManager {
 
     @MainActor func closeKeyboard() {
         debug("closeKeyboard: キーボードが閉じます")
+        // HaniWord: 確定した語の覚え・左の語の見積もり・決めの覚えは、キーボードを閉じたら捨てる (メモリだけ)
+        self.lastCommittedLeft = nil
+        self.leftTailRcidMemo.removeAll()
+        self.leftWordDecisionMemo.removeAll()
         self.kanaKanjiConverter.commitUpdateLearningData()
         self.kanaKanjiConverter.updateUserDictionaryURL(Self.sharedContainerURL, forceReload: true)
         // HaniWord: 今見えている字のまま確定を書く (1 段目の左のキーで選ぶ入力の道は、変換を待たずに。下げたあとに確定がずれないように)
@@ -1497,6 +1509,60 @@ final class InputManager {
         return HaniWordLiveStaging.composite(front: front, rest: restBest.data, inputCount: inputData.input.count)
     }
 
+    /// HaniWord: 辞書だけの変換を、左の語の品詞からつないで (HaniWordLeftPos.startRcid)、見分け (HaniWordLeftPos.gate) で文頭からの結果と選ぶ。
+    /// Windows 版の requestCandidatesFromLeftWordMemo と同じく文頭からの変換を先にし、同じ最初の語で前に「文頭から」に決めていれば左からは変換しない
+    @MainActor private func requestCandidatesFromLeftWord(_ input: ComposingText, options: ConvertRequestOptions, leftText: String) -> ConversionResult {
+        let start = HaniWordLeftPos.startRcid(leftText: leftText, committed: self.lastCommittedLeft) { key in
+            self.leftTailRcid(key, options: options)
+        }
+        self.kanaKanjiConverter.updateLeftContext(rcid: nil)
+        let bos = self.kanaKanjiConverter.requestCandidates(input, options: options)
+        guard let start, let bosFirst = HaniWordCandidates.firstExactReading(bos.mainResults, reading: input.convertTarget)?.data.first else {
+            return bos
+        }
+        let key = "\(start)\u{1}\(leftText.suffix(16))\u{1}\(bosFirst.ruby)\u{1}\(bosFirst.lcid)"
+        if self.leftWordDecisionMemo[key] == false {
+            return bos
+        }
+        self.kanaKanjiConverter.updateLeftContext(rcid: start)
+        let converted = self.kanaKanjiConverter.requestCandidates(input, options: options)
+        guard let first = HaniWordCandidates.firstExactReading(converted.mainResults, reading: input.convertTarget)?.data.first else {
+            self.kanaKanjiConverter.updateLeftContext(rcid: nil)
+            return self.kanaKanjiConverter.requestCandidates(input, options: options)
+        }
+        let useLeft = HaniWordLeftPos.gate(leftFirst: (first.lcid, first.ruby, first.value()),
+                                           starterConnection: self.kanaKanjiConverter.connectionValue(CIDData.BOS.cid, first.lcid)) {
+            (bosFirst.lcid, bosFirst.ruby, bosFirst.value())
+        }
+        if self.leftWordDecisionMemo.count >= 256 {
+            self.leftWordDecisionMemo.removeAll(keepingCapacity: true)
+        }
+        self.leftWordDecisionMemo[key] = useLeft
+        if useLeft {
+            return converted
+        }
+        // 文頭からの結果を使う。変換器の格子も文頭からの物に戻す (頭の文節を確定するときに、変換器が今の格子を使う)
+        self.kanaKanjiConverter.updateLeftContext(rcid: nil)
+        return self.kanaKanjiConverter.requestCandidates(input, options: options)
+    }
+
+    /// HaniWord: (B) 左の終わりのひらがなの並び・、， を辞書だけで引き、表記がそのままの候補の最後の語の右の品詞 (引けなければ nil)
+    @MainActor private func leftTailRcid(_ key: String, options: ConvertRequestOptions) -> Int? {
+        if let hit = self.leftTailRcidMemo[key] {
+            return hit
+        }
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(key, inputStyle: .direct)
+        self.kanaKanjiConverter.updateLeftContext(rcid: nil)
+        let rcid = self.kanaKanjiConverter.requestCandidates(composing, options: options).mainResults.first { $0.text == key }?.data.last?.rcid
+        self.kanaKanjiConverter.stopComposition()
+        if self.leftTailRcidMemo.count >= 512 {
+            self.leftTailRcidMemo.removeAll(keepingCapacity: true)
+        }
+        self.leftTailRcidMemo[key] = rcid
+        return rcid
+    }
+
     @MainActor private func setResult(stage: ConversionStage) {
         self.liveRefineTask?.cancel()
         self.liveRefineTask = nil
@@ -1518,10 +1584,17 @@ final class InputManager {
             HaniWordAIStatus.shared.noteWeight(effort == .low ? Self.zenzXsmallWeightURL : Self.zenzSmallWeightURL)
         }
         let conversionStarted = Date()
-        // HaniWord: 英字の語のすぐ後ろから打ち始めた かな (英字の語を確定してから かな を新しく打つ形) を、文頭からでなく 名詞・一般 (1285) の右からつなぐ
-        // (確定した quiet の後ろに打った なへや を 文頭の 名部屋 にしない)。左の字の最後が半角の英字のときだけ。それ以外は今までどおり文頭から
-        self.kanaKanjiConverter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: self.getSurroundingText().leftText))
-        var conversion = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
+        let leftText = self.getSurroundingText().leftText
+        var conversion: ConversionResult
+        if useAI {
+            // HaniWord: AI の清書は、英字の語のすぐ後ろから打ち始めた かな だけを 名詞・一般 (1285) の右からつなぐ (a22488d のまま)
+            self.kanaKanjiConverter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: leftText))
+            conversion = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
+        } else {
+            // HaniWord: 辞書だけの変換は、左の文脈が文の区切りで終わっていなければ、新しく打ち始めたかなを左の語の品詞からつなぐ
+            // (確定した 紙 のあとの にかく を 仁鶴 にしない。HaniWordLeftPos、Windows 版の left_pos と同じ決まり)
+            conversion = self.requestCandidatesFromLeftWord(inputData, options: options, leftText: leftText)
+        }
         if useAI || !zenzaiOn {
             HaniWordAIStatus.shared.observe(zenzaiEnabled: zenzaiOn, status: self.kanaKanjiConverter.zenzStatus, elapsed: Date().timeIntervalSince(conversionStarted))
         }
