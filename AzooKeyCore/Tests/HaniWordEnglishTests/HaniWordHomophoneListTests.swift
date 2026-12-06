@@ -232,5 +232,19 @@ final class HaniWordHomophoneListTests: XCTestCase {
         XCTAssertEqual(found.map { $0.data.map(\.word).joined() }, ["荷物を位相した"])
         XCTAssertTrue(HaniWordHomophoneList.startsWithKanji("位相") && !HaniWordHomophoneList.startsWithKanji("い送"))
     }
+
+    func testReplacementHeadCoversAlmostTheSameReading() {
+        // 替えの頭の語の読みは、元の自立語の読みとほぼ同じ所を覆う (どちらかがもう一方の頭で、長さの差は 1 字まで)
+        XCTAssertTrue(HaniWordHomophoneList.headCovers("カンシン", "カンシン") && HaniWordHomophoneList.headCovers("カンシン", "カンシンシ"))
+        XCTAssertFalse(HaniWordHomophoneList.headCovers("カン", "カンシン") || HaniWordHomophoneList.headCovers("シン", "カンシン"))
+        // まとまりの形で、読みの頭のごく一部しか覆わない語 (間＋しん＋して) には替えない (自作の語の並び)
+        let best = [e("池", "イケ", 1285, value: -6), e("で", "デ", 151, value: -1), e("感心", "カンシン", 1285, value: -8), e("して", "シテ", 883, value: -3)]
+        let spans: [String: [[DicdataElement]]] = [
+            "カンシンシテ": [[e("間", "カン", 1285, value: -6), e("しん", "シン", 1285, value: -1), e("して", "シテ", 883, value: -3)],
+                           [e("関心", "カンシン", 1283, value: -8.5), e("し", "シ", 610, value: -1), e("て", "テ", 307, value: -1)]],
+        ]
+        let found = HaniWordHomophoneList.spotVariants(best, alternatives: { spans[$0.ruby] ?? [] }, pathValue: Self.sum, margin: 5.0, spans: true)
+        XCTAssertEqual(found.map { $0.data.map(\.word).joined() }, ["池で関心して"])
+    }
 }
 
