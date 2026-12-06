@@ -49,15 +49,15 @@ final class HaniWordLearningLiftTests: XCTestCase {
         func learnedValue(units: Int, rubyCount: Int) -> PValue {
             PValue(-1 - 4 / Double(rubyCount) - 3 * Foundation.pow(1 - Double(units) / 255, 3))
         }
-        var dictionary = DicdataElement(word: "藍", ruby: "アイ", cid: 1291, mid: 4, value: -11)
+        var dictionary = DicdataElement(word: "萩", ruby: "ハギ", cid: 1291, mid: 4, value: -11)
         dictionary.metadata = []
-        var learned = DicdataElement(word: "藍", ruby: "アイ", cid: 1291, mid: 4, value: learnedValue(units: 2, rubyCount: 2))
+        var learned = DicdataElement(word: "萩", ruby: "ハギ", cid: 1291, mid: 4, value: learnedValue(units: 2, rubyCount: 2))
         learned.metadata = .isLearned
-        var joined = DicdataElement(word: "藍色", ruby: "アイイロ", cid: 1291, mid: 4, value: learnedValue(units: 2, rubyCount: 4))
+        var joined = DicdataElement(word: "萩色", ruby: "ハギイロ", cid: 1291, mid: 4, value: learnedValue(units: 2, rubyCount: 4))
         joined.metadata = .isLearned
-        var strongDictionary = DicdataElement(word: "愛", ruby: "アイ", cid: 1291, mid: 4, value: -4.5)
+        var strongDictionary = DicdataElement(word: "脛", ruby: "ハギ", cid: 1291, mid: 4, value: -4.5)
         strongDictionary.metadata = []
-        var learnedStrong = DicdataElement(word: "愛", ruby: "アイ", cid: 1291, mid: 4, value: learnedValue(units: 2, rubyCount: 2))
+        var learnedStrong = DicdataElement(word: "脛", ruby: "ハギ", cid: 1291, mid: 4, value: learnedValue(units: 2, rubyCount: 2))
         learnedStrong.metadata = .isLearned
         var elements: [(element: DicdataElement, endIndex: Lattice.LatticeIndex)] = [
             (dictionary, .surface(1)), (learned, .surface(1)), (joined, .surface(3)), (strongDictionary, .surface(1)), (learnedStrong, .surface(1)),
