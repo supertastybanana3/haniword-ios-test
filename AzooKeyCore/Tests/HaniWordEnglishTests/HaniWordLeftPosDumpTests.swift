@@ -45,8 +45,10 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
         }
         let modeName = environment["HANIWORD_LEFTPOS_MODE"] ?? "before"
         // 調べ: 名前が _fresh で終われば、行ごとに新しい変換器を作る (前の行の変換の残りを持ち越さない)
-        self.noPrediction = modeName.hasSuffix("_nopred")
-        let baseName = self.noPrediction ? String(modeName.dropLast("_nopred".count)) : modeName
+        let hashName = modeName.hasSuffix("_dethash") ? String(modeName.dropLast("_dethash".count)) : modeName
+        print("HANIWORD_LEFTPOS_DUMP_START dethash=\(ProcessInfo.processInfo.environment["SWIFT_DETERMINISTIC_HASHING"] ?? "-")")
+        self.noPrediction = hashName.hasSuffix("_nopred")
+        let baseName = self.noPrediction ? String(hashName.dropLast("_nopred".count)) : hashName
         let fresh = baseName.hasSuffix("_fresh")
         let mode = fresh ? String(baseName.dropLast("_fresh".count)) : baseName
         HaniWordAutoEnglish.prepare()

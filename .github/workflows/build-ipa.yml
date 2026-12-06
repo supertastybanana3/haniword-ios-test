@@ -729,6 +729,8 @@ jobs:
         working-directory: AzooKeyCore
         run: |
           set +e
+          # 調べ: 名前に dethash があれば、Swift のハッシュを決まった種にする (並びの揺れの根の確かめ)
+          if [[ "${{ inputs.leftpos_mode }}" == *dethash* ]]; then export TEST_RUNNER_SWIFT_DETERMINISTIC_HASHING=1; fi
           TEST_RUNNER_HANIWORD_ZENZ_WEIGHT="$PWD/../zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf" \
           TEST_RUNNER_HANIWORD_LEFTPOS_INPUT="$RUNNER_TEMP/leftpos/input.tsv" \
           TEST_RUNNER_HANIWORD_LEFTPOS_OUTPUT="$RUNNER_TEMP/leftpos/out" \
