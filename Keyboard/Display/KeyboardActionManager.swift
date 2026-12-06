@@ -253,7 +253,10 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         debug("doAction", action)
         var undoAction: ActionType?
         switch action {
-        case let .input(text, simpleInsert):
+        case let .input(rawText, simpleInsert):
+            // HaniWord: 番号の候補を選ぶキーの印 (切り替えた入力の道の配列の 1〜9 のスライド)。選べないときはその数字を字として入れる
+            let chosenNumber = HaniWordModeKKey.number(of: rawText)
+            let text = chosenNumber.map { String($0) } ?? rawText
             // HaniWord: 文字入力の言語を今の面に合わせてから入れる (前は操作の終わりにだけ合わせていたので、前回を言語「なし」の面で閉じると、
             // 次に出した最初の 1 字が入力中の字にならずに直に入っていた)
             HaniWordFirstKeyLog.note("input kind=\(HaniWordFirstKeyLog.kind(text)) simple=\(simpleInsert) language(before)=\(self.inputManager.currentKeyboardLanguage) tab=\(variableStates.keyboardLanguage) composing=\(!self.inputManager.composingText.isEmpty)")
@@ -277,7 +280,12 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
                 variableStates.boolStates.isModeK = self.inputManager.setModeK(variableStates.boolStates.isModeK)
             }
             if self.inputManager.modeKActive, !simpleInsert {
-                self.handleModeKInput(input, variableStates: variableStates)
+                if let chosenNumber, let candidate = self.inputManager.modeKCandidate(forNumber: chosenNumber) {
+                    // 番号の候補を、候補を押したときと同じ道で確定する
+                    self.notifyComplete(candidate, variableStates: variableStates)
+                } else {
+                    self.handleModeKInput(input, variableStates: variableStates)
+                }
                 self.shiftStateOff(variableStates: variableStates)
                 break
             }

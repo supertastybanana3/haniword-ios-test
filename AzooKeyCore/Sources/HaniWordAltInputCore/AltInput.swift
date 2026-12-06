@@ -29,6 +29,8 @@ import KanaKanjiConverterModule
     func altInsert(_ text: String)
     /// 候補欄
     func altSetCandidates(_ candidates: [Candidate], selectFirst: Bool)
+    /// 候補欄 (numbers は候補の位置 → 候補の前に出す番号。番号のキーで選べる候補)
+    func altSetCandidates(_ candidates: [Candidate], selectFirst: Bool, numbers: [Int: AltCandidateNumber])
     /// 候補で確定する
     func altCommit(_ candidate: Candidate)
     /// 入力を止める
@@ -54,7 +56,23 @@ import KanaKanjiConverterModule
     var altDomainsOff: [String] { get }
 }
 
+/// 候補の前に出す番号
+public struct AltCandidateNumber: Sendable, Equatable {
+    public var number: Int
+    /// 薄く出す (ほかの番号と働きの違う候補)
+    public var dimmed: Bool
+
+    public init(number: Int, dimmed: Bool = false) {
+        self.number = number
+        self.dimmed = dimmed
+    }
+}
+
 public extension AltInputHost {
+    func altSetCandidates(_ candidates: [Candidate], selectFirst: Bool, numbers _: [Int: AltCandidateNumber]) {
+        self.altSetCandidates(candidates, selectFirst: selectFirst)
+    }
+
     var altDialects: [String] {
         []
     }
@@ -98,6 +116,14 @@ public extension AltInputHost {
     func forgetLearned()
     /// 変換を待たずに、今見えている字のまま確定する (キーボードを下げるときなど)
     func commitShown()
+    /// 番号のキーで選ぶ候補 (候補欄でその番号を付けた候補)。選ばないときは nil (呼び出し側がその数字を字として入れる)
+    func candidate(forNumber number: Int) -> Candidate?
+}
+
+public extension AltInputHandler {
+    func candidate(forNumber _: Int) -> Candidate? {
+        nil
+    }
 }
 
 /// 入力の道のオン・オフの移り方

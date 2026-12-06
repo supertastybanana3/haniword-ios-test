@@ -2433,6 +2433,11 @@ extension InputManager {
     @MainActor func modeKSelect(_ candidate: Candidate) -> Bool {
         self.altInputHandler?.select(candidate) ?? false
     }
+
+    /// 番号のキーで選ぶ候補。選ばないときは nil
+    @MainActor func modeKCandidate(forNumber number: Int) -> Candidate? {
+        self.altInputHandler?.candidate(forNumber: number)
+    }
 }
 
 @MainActor extension InputManager: AltInputHost {
@@ -2478,11 +2483,16 @@ extension InputManager {
     }
 
     func altSetCandidates(_ candidates: [Candidate], selectFirst: Bool) {
+        self.altSetCandidates(candidates, selectFirst: selectFirst, numbers: [:])
+    }
+
+    func altSetCandidates(_ candidates: [Candidate], selectFirst: Bool, numbers: [Int: AltCandidateNumber]) {
         guard let updateResult else {
             return
         }
+        let labels = numbers.mapValues { ResultNumberLabel(number: $0.number, dimmed: $0.dimmed) }
         updateResult { model in
-            model.setResults(candidates)
+            model.setResults(candidates, numberLabels: labels)
             if selectFirst {
                 model.setSelectionRequest(.first)
             }

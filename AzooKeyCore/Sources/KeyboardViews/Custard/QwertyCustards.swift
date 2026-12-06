@@ -287,7 +287,8 @@ private enum DefaultQwertyCustards {
             )
         }
         for (index, letter) in ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"].enumerated() {
-            keys[padPosition(2.5 + 2 * Double(index), 0)] = padLetterKey(letter, flickCharacters: flickCharacters)
+            // 切り替えた入力の道の間は、1〜9 のスライドを「番号の候補を選ぶ (選べなければその数字を入れる)」に
+            keys[padPosition(2.5 + 2 * Double(index), 0)] = padLetterKey(letter, flickCharacters: flickCharacters, choosesNumber: modeK)
         }
         keys[padPosition(22.5, 0, width: 2.5)] = deleteKey
         // 2 段目
@@ -385,15 +386,17 @@ private enum DefaultQwertyCustards {
         "z": "%", "x": "-", "c": "+", "v": "=", "b": "/", "n": ";", "m": ":",
     ]
 
-    private static func padLetterKey(_ letter: String, flickCharacters: [String: String]) -> CustardInterfaceKey {
+    /// choosesNumber: 下へのスライドの数字 1〜9 を、番号の候補を選ぶ印 (HaniWordModeKKey.numberText) にする
+    private static func padLetterKey(_ letter: String, flickCharacters: [String: String], choosesNumber: Bool = false) -> CustardInterfaceKey {
         var variations: [CustardInterfaceVariation] = []
         if let flickCharacter = flickCharacters[letter] {
+            let number = choosesNumber ? Int(flickCharacter).flatMap { (1...9).contains($0) ? $0 : nil } : nil
             variations.append(
                 .init(
                     type: .flickVariation(.bottom),
                     key: .init(
                         design: .init(label: .text(flickCharacter)),
-                        press_actions: [.input(flickCharacter)],
+                        press_actions: [.input(number.map(HaniWordModeKKey.numberText) ?? flickCharacter)],
                         longpress_actions: .none
                     )
                 )
@@ -853,4 +856,18 @@ private enum DefaultQwertyCustards {
 /// 1 段目の左の切り替えのキーが入れる印 (キーボードの動作の側で受け取り、字としては入れない)
 public enum HaniWordModeKKey {
     public static let text = "\u{F8F0}"
+    /// 番号の候補を選ぶキーの印 (後ろに 1〜9 の数字)。選べないときは、その数字を字として入れる
+    private static let numberMark: Character = "\u{F8F1}"
+
+    public static func numberText(_ number: Int) -> String {
+        String(numberMark) + String(number)
+    }
+
+    /// 番号の候補を選ぶキーの印なら、その番号
+    public static func number(of text: String) -> Int? {
+        guard text.count == 2, text.first == numberMark, let number = text.last?.wholeNumberValue, (1...9).contains(number) else {
+            return nil
+        }
+        return number
+    }
 }

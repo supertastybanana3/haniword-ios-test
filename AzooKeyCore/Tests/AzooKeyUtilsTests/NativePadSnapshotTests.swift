@@ -26,6 +26,9 @@ final class NativePadSnapshotTests: XCTestCase {
         #endif
     }
 
+    /// 候補の前の番号 (頭の 5 つに 1〜5、続く 4 つに薄い 6〜9)
+    private static let sampleNumbers: [Int: ResultNumberLabel] = Dictionary(uniqueKeysWithValues: (0..<9).map { ($0, ResultNumberLabel(number: $0 + 1, dimmed: $0 >= 5)) })
+
     /// 候補欄に並べる自作の候補 (同じ読みの語)
     private static let sampleCandidates: [any ResultViewItemData] = ["天気", "転機", "電気", "伝記", "天機", "てんき", "テンキ", "転記", "店気", "添記"].map { CandidateMock(text: $0) }
 
@@ -151,6 +154,18 @@ final class NativePadSnapshotTests: XCTestCase {
         try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_expanded", expandedResults: true) { states in
             states.resultModel.setResults(Self.sampleCandidates)
         }
+        // 番号つきの候補 (1〜5 と、薄い 6〜9)。1 段目の左のキーで切り替えた配列で
+        try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_numbered") { states in
+            states.boolStates.isModeK = true
+            states.resultModel.setResults(Self.sampleCandidates, numberLabels: Self.sampleNumbers)
+        }
+        try await render(tab: .qwerty_hira, style: .dark, name: "pad_hira_numbered_dark") { states in
+            states.boolStates.isModeK = true
+            states.resultModel.setResults(Self.sampleCandidates, numberLabels: Self.sampleNumbers)
+        }
+        try await render(tab: .qwerty_hira, style: .light, name: "pad_hira_numbered_expanded", expandedResults: true) { states in
+            states.resultModel.setResults(Self.sampleCandidates, numberLabels: Self.sampleNumbers)
+        }
     }
 
     func testRenderNativePadKeyboardsLandscape() async throws {
@@ -167,6 +182,10 @@ final class NativePadSnapshotTests: XCTestCase {
         }
         try await render(tab: .qwerty_hira, style: .light, name: "padL_hira_expanded", orientation: .horizontal, expandedResults: true) { states in
             states.resultModel.setResults(Self.sampleCandidates)
+        }
+        try await render(tab: .qwerty_hira, style: .light, name: "padL_hira_numbered", orientation: .horizontal) { states in
+            states.boolStates.isModeK = true
+            states.resultModel.setResults(Self.sampleCandidates, numberLabels: Self.sampleNumbers)
         }
     }
 }

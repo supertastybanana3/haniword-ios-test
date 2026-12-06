@@ -40,8 +40,22 @@ public extension ResultViewItemData {
     }
 }
 
+/// HaniWord: 候補の前に出す番号 (番号のキーで選べる候補)
+public struct ResultNumberLabel: Hashable, Sendable {
+    public var number: Int
+    /// 薄く出す (ほかの番号と働きの違う候補)
+    public var dimmed: Bool
+
+    public init(number: Int, dimmed: Bool = false) {
+        self.number = number
+        self.dimmed = dimmed
+    }
+}
+
 public struct ResultModel {
     private(set) var results: [ResultData] = []
+    /// HaniWord: 変換の候補の位置 (ResultData.id) → 候補の前に出す番号。番号を渡さずに候補を入れ替えたら空にする
+    private(set) var numberLabels: [Int: ResultNumberLabel] = [:]
     private var predictionResults: [ResultData] = []
     private(set) var searchResults: [ResultData] = []
     private(set) var supplementaryCandidates: [ResultData] = []
@@ -81,7 +95,12 @@ public struct ResultModel {
     }
 
     public mutating func setResults(_ results: [any ResultViewItemData]) {
+        self.setResults(results, numberLabels: [:])
+    }
+    /// HaniWord: 番号つきで候補を入れる (numberLabels は候補の位置 → 番号)
+    public mutating func setResults(_ results: [any ResultViewItemData], numberLabels: [Int: ResultNumberLabel]) {
         self.results = results.indices.map {ResultData(id: $0, candidate: results[$0])}
+        self.numberLabels = numberLabels.filter { results.indices.contains($0.key) }
         self.predictionResults = []
         self.selection = nil
         self.resetSupplementaryCandidates()

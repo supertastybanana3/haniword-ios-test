@@ -185,6 +185,10 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                                                 // HaniWord: 「直」「読」の印の候補は、候補の字の全体に細い下線 (空白では選ばれず、タップで選ぶ候補だと分かるように)
                                                 let marked = data.candidate.typoMark || data.candidate.misreadingNote != nil
                                                 HStack(alignment: .lastTextBaseline, spacing: 2) {
+                                                    // HaniWord: 番号のキーで選べる候補は、字の前に小さな番号
+                                                    if variableStates.resultModel.displayState == .results, let label = variableStates.resultModel.numberLabels[data.id] {
+                                                        ResultNumberLabelView(label: label, large: usesNativePadStyle)
+                                                    }
                                                     if usesNativePadStyle {
                                                         Text(Design.fonts.forceJapaneseFont(text: value))
                                                             .font(.system(size: nativePadCandidateFontSize).weight(theme.textFont.weight))
@@ -267,6 +271,20 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
 
     private func expand() {
         self.isResultViewExpanded = true
+    }
+}
+
+/// HaniWord: 候補の前の小さな番号 (番号のキーで選べる候補。薄い番号は働きの違う候補)
+struct ResultNumberLabelView: View {
+    let label: ResultNumberLabel
+    let large: Bool
+
+    var body: some View {
+        Text("\(label.number)")
+            .font(.system(size: large ? 12 : 10).monospacedDigit())
+            .foregroundStyle(label.dimmed ? HierarchicalShapeStyle.tertiary : HierarchicalShapeStyle.secondary)
+            .padding(.trailing, 1)
+            .accessibilityHidden(true)
     }
 }
 

@@ -91,7 +91,7 @@ struct ExpandedResultView<Extension: ApplicationSpecificKeyboardViewExtension>: 
             .padding(.top, 10)
             ScrollView {
                 LazyVStack(alignment: .leading) {
-                    ForEach(Self.registerResults(results: variableStates.resultModel.results, interfaceWidth: availableWidth, fontSize: candidateFontSize, extraWidth: usesNativePadStyle ? 40 : 20), id: \.id) {results in
+                    ForEach(Self.registerResults(results: variableStates.resultModel.results, interfaceWidth: availableWidth, fontSize: candidateFontSize, extraWidth: usesNativePadStyle ? 40 : 20, numbered: Set(variableStates.resultModel.numberLabels.keys)), id: \.id) {results in
                         Divider()
                         HStack(spacing: usesNativePadStyle ? 20 : nil) {
                             ForEach(results.results, id: \.id) {datum in
@@ -100,11 +100,17 @@ struct ExpandedResultView<Extension: ApplicationSpecificKeyboardViewExtension>: 
                                 } label: {
                                     switch datum.candidate.label {
                                     case .text(let value):
-                                        if usesNativePadStyle {
-                                            Text(Design.fonts.forceJapaneseFont(text: value))
-                                                .font(.system(size: candidateFontSize).weight(theme.textFont.weight))
-                                        } else {
-                                            Text(Design.fonts.forceJapaneseFont(text: value))
+                                        HStack(alignment: .lastTextBaseline, spacing: 2) {
+                                            // HaniWord: 番号のキーで選べる候補は、字の前に小さな番号 (候補欄と同じ)
+                                            if let label = variableStates.resultModel.numberLabels[datum.id] {
+                                                ResultNumberLabelView(label: label, large: usesNativePadStyle)
+                                            }
+                                            if usesNativePadStyle {
+                                                Text(Design.fonts.forceJapaneseFont(text: value))
+                                                    .font(.system(size: candidateFontSize).weight(theme.textFont.weight))
+                                            } else {
+                                                Text(Design.fonts.forceJapaneseFont(text: value))
+                                            }
                                         }
                                     case .systemImage(let name, let accessibilityLabel):
                                         Image(systemName: name)
@@ -137,7 +143,8 @@ struct ExpandedResultView<Extension: ApplicationSpecificKeyboardViewExtension>: 
         isResultViewExpanded = false
     }
 
-    private static func registerResults(results: [ResultData], interfaceWidth: CGFloat, fontSize: CGFloat, extraWidth: CGFloat) -> [SplitedResultData] {
+    /// numbered は前に番号を出す候補の位置 (番号の幅を足す)
+    private static func registerResults(results: [ResultData], interfaceWidth: CGFloat, fontSize: CGFloat, extraWidth: CGFloat, numbered: Set<Int> = []) -> [SplitedResultData] {
         var curSum: CGFloat = .zero
         var splited: [SplitedResultData] = []
         var curResult: [ResultData] = []
@@ -146,7 +153,7 @@ struct ExpandedResultView<Extension: ApplicationSpecificKeyboardViewExtension>: 
             let width: CGFloat
             switch datum.candidate.label {
             case .text(let value):
-                width = value.size(withAttributes: [.font: font]).width + extraWidth
+                width = value.size(withAttributes: [.font: font]).width + extraWidth + (numbered.contains(datum.id) ? 12 : 0)
             case .systemImage:
                 width = 44
             }
