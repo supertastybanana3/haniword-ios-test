@@ -90,8 +90,10 @@ public enum HaniWordKanaLatin {
     /// 1 番目がかなで打った所を英字に書き替えた候補なら、書き替えていない候補を 1 番目に上げる。上げる候補は次の順に探す (同じ順なら一覧の前の物):
     /// 読みが打った読みとちょうど同じ (終わりの打ちかけの n は ン と同じとみる。けいさn の 計算) で、読みのかなのまま (ひらがな・カタカナ・半角カナ。
     /// 英字の大文字小文字と全角半角は見ない) でない物 (アイフォンを買った)、読みがちょうど同じで半角カナでない物 (ゲーム)、半角カナでない物、残り。
-    /// 書き替えた候補は一覧の後ろに残す。書き替えていない候補が無ければそのまま
-    public static func keepingRewritesOutOfFirst(_ candidates: [Candidate], composing: ComposingText) -> [Candidate] {
+    /// 書き替えた候補は一覧の後ろに残す。書き替えていない候補が無ければそのまま。
+    /// 一覧に 1 つ目の順の候補 (変換した全文) が無ければ、fallback (AI の清書のときは辞書だけの変換の一覧) の 1 つ目の順の候補を 1 番目に入れる
+    /// (AI の一覧は全文が少なく、読みのかなのままの全文 (アイフォンヲカッタ) を 1 番目にしないため)
+    public static func keepingRewritesOutOfFirst(_ candidates: [Candidate], composing: ComposingText, fallback: [Candidate] = []) -> [Candidate] {
         let reading = composing.convertTarget
         guard let first = candidates.first, Self.rewritesKanaToLatin(first, reading: reading) else {
             return candidates
@@ -114,7 +116,13 @@ public enum HaniWordKanaLatin {
             return halfwidth ? 3 : 2
         }
         let ranked = candidates.indices.compactMap { index in rank(candidates[index]).map { (index: index, rank: $0) } }
-        guard let best = ranked.min(by: { ($0.rank, $0.index) < ($1.rank, $1.index) }) else {
+        let best = ranked.min(by: { ($0.rank, $0.index) < ($1.rank, $1.index) })
+        if best?.rank != 0, let converted = fallback.first(where: { rank($0) == 0 }) {
+            var result = candidates.filter { $0.text != converted.text }
+            result.insert(converted, at: 0)
+            return result
+        }
+        guard let best else {
             return candidates
         }
         var result = candidates

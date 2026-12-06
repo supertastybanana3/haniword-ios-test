@@ -86,6 +86,12 @@ final class HaniWordKanaLatinTests: XCTestCase {
                           self.candidate([("ゲームヲカッタ", "ゲームヲカッタ")]), self.candidate([("ゲームを", "ゲームヲ"), ("買った", "カッタ")])]
         XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(boughtList, composing: bought).map(\.text),
                        ["ゲームを買った", "gameを買った", "ｹﾞｰﾑｦｶｯﾀ", "ゲームヲカッタ"])
+        // AI の一覧に変換した全文が無ければ、辞書だけの変換の一覧の変換した全文を 1 番目に入れる (読みの違う物・書き替えた物は入れない)
+        let aiList = [self.candidate([("gameを", "ゲームヲ"), ("買った", "カッタ")]), self.candidate([("ゲームヲカッタ", "ゲームヲカッタ")])]
+        let dictionaryList = [self.candidate([("gameを", "ゲームヲ"), ("飼った", "カッタ")]), self.candidate([("ゲームを", "ゲームヲ"), ("買った", "カッタ")])]
+        XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(aiList, composing: bought, fallback: dictionaryList).map(\.text),
+                       ["ゲームを買った", "gameを買った", "ゲームヲカッタ"])
+        XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(aiList, composing: bought, fallback: [self.candidate([("ゲーム", "ゲーム")])]).first?.text, "ゲームヲカッタ")
         // 変換した候補が無ければ、半角カナより読みのかなのまま (全角) を上げる
         XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(Array(boughtList.prefix(3)), composing: bought).first?.text, "ゲームヲカッタ")
         // 打ちかけの n で終わる読みでは、n を ン と読んだ変換の候補 (計算) を、読みのかなのままの候補より先に上げる

@@ -1663,7 +1663,8 @@ final class InputManager {
         // 英字の打ち分けで英字に決まった所 (表の英単語・打った英字) は今までどおり
         @KeyboardSetting(.haniwordKanaToLatin) var kanaToLatin
         if !kanaToLatin {
-            conversion.mainResults = HaniWordKanaLatin.keepingRewritesOutOfFirst(conversion.mainResults, composing: inputData)
+            // AI の清書の一覧に変換した全文が無ければ、辞書だけの変換の一覧 (同じ読みの物だけが当たる) から入れる
+            conversion.mainResults = HaniWordKanaLatin.keepingRewritesOutOfFirst(conversion.mainResults, composing: inputData, fallback: useAI ? self.draftResults : [])
         }
         // HaniWord: 半角カナの全文 (打った読み全体を半角カナにした候補) は、一覧の本当の最後へ (顔文字より後ろ。1 番目は動かさない)
         conversion.mainResults = HaniWordCandidates.movingHalfwidthKanaToEnd(conversion.mainResults, reading: inputData.convertTarget)
