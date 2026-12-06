@@ -1648,6 +1648,13 @@ final class InputManager {
         // 頭の文節の候補 (ライブ変換で頭を確定するときの元) でも同じ
         conversion.mainResults = HaniWordKaomoji.movingToEnd(conversion.mainResults)
         conversion.firstClauseResults = HaniWordKaomoji.movingToEnd(conversion.firstClauseResults)
+        // HaniWord: かなで打った所 (英字の打ち分けがローマ字かなとして読んだ所) を、AI の清書や変換が英字に書き替えた候補 (いん → in) は、
+        // 1 番目・ライブ変換・次候補の 1 番目にしない (設定「かなで打った所を英字に変えた候補を自動で選ぶ」がオフのとき。既定オフ。一覧の後ろには残す)。
+        // 英字の打ち分けで英字に決まった所 (表の英単語・打った英字) は今までどおり
+        @KeyboardSetting(.haniwordKanaToLatin) var kanaToLatin
+        if !kanaToLatin {
+            conversion.mainResults = HaniWordKanaLatin.keepingRewritesOutOfFirst(conversion.mainResults, composing: inputData)
+        }
         // HaniWord: 半角カナの全文 (打った読み全体を半角カナにした候補) は、一覧の本当の最後へ (顔文字より後ろ。1 番目は動かさない)
         conversion.mainResults = HaniWordCandidates.movingHalfwidthKanaToEnd(conversion.mainResults, reading: inputData.convertTarget)
         let results = conversion

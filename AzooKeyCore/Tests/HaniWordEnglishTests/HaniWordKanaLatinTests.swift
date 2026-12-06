@@ -1,0 +1,63 @@
+//
+//  HaniWordKanaLatinTests.swift
+//  HaniWord: かなで打った所を英字に書き替えた候補を 1 番目にしない決まり (HaniWordKanaLatin。設定がオフのとき)。
+//  自作の型: 英字に決まった語＋かな の続きで、かなの所を英字にした候補 (英字の語＋いん → 英字の語＋in) と、英字に決まった所の英字の候補。
+//  iPad のシミュレーターと Linux の両方で流す
+//
+
+import Foundation
+@testable import HaniWordEnglish
+import KanaKanjiConverterModuleWithDefaultDictionary
+import XCTest
+
+final class HaniWordKanaLatinTests: XCTestCase {
+    private func candidate(_ words: [(String, String)]) -> Candidate {
+        let data = words.map { DicdataElement(word: $0.0, ruby: $0.1, cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: -10) }
+        return Candidate(text: words.map(\.0).joined(), value: -10, composingCount: .surfaceCount(data.map(\.ruby).joined().count), lastMid: MIDData.一般.mid, data: data)
+    }
+
+    /// 英字に決まった所 (tank) ＋ ローマ字かなで読んだ所 (いんは)
+    private func composing() -> ComposingText {
+        var c = ComposingText()
+        c.insertAtCursorPosition("tank", inputStyle: .direct)
+        for key in "inha" {
+            c.insertAtCursorPosition(String(key), inputStyle: .roman2kana)
+        }
+        return c
+    }
+
+    func testRewriteIsNotFirst() {
+        let composing = self.composing()
+        XCTAssertEqual(HaniWordKanaLatin.directLatin(composing), "tank")
+        // AI が いん を in と書いた候補は 1 番目にせず、書き替えていない候補 (読みがちょうど同じ) を上げる。書き替えた候補は後ろに残す
+        let list = [self.candidate([("tankin", "tankイン"), ("は", "ハ")]), self.candidate([("tank", "tank"), ("員", "イン"), ("は", "ハ")]),
+                    self.candidate([("tank", "tank"), ("院", "イン"), ("は", "ハ")])]
+        let arranged = HaniWordKanaLatin.keepingRewritesOutOfFirst(list, composing: composing)
+        XCTAssertEqual(arranged.map(\.text), ["tank員は", "tankinは", "tank院は"])
+    }
+
+    func testDirectLatinStaysFirst() {
+        let composing = self.composing()
+        // 英字に決まった所の英字 (大文字小文字だけ違う形も) は書き替えとみない
+        for text in ["tank員は", "Tank員は", "TANK院は"] {
+            let list = [self.candidate([(text, "tankインハ")]), self.candidate([("たんきんは", "タンキンハ")])]
+            XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(list, composing: composing).first?.text, text)
+        }
+        // 英字の無い入力でも、かなを英字にした候補は 1 番目にしない
+        var kana = ComposingText()
+        for key in "inn" {
+            kana.insertAtCursorPosition(String(key), inputStyle: .roman2kana)
+        }
+        let kanaList = [self.candidate([("in", "イン")]), self.candidate([("院", "イン")])]
+        XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(kanaList, composing: kana).first?.text, "院")
+        // 外来語をかなで打った所を英語のつづりにした候補 (げーむ → game) も 1 番目にしない
+        var loan = ComposingText()
+        for key in "ge-mu" {
+            loan.insertAtCursorPosition(String(key), inputStyle: .roman2kana)
+        }
+        let loanList = [self.candidate([("game", "ゲーム")]), self.candidate([("ゲーム", "ゲーム")]), self.candidate([("げーむ", "ゲーム")])]
+        XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(loanList, composing: loan).map(\.text), ["ゲーム", "game", "げーむ"])
+        // 書き替えていない候補が無ければそのまま
+        XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst([self.candidate([("in", "イン")])], composing: kana).first?.text, "in")
+    }
+}
