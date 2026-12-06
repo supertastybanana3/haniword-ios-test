@@ -72,4 +72,43 @@ final class HaniWordLearningLiftTests: XCTestCase {
         DicdataStore.capLearnedValues(&untouched)
         XCTAssertEqual(untouched[1].element.value(), learned.value())
     }
+
+    /// 2026-12-06: 同じ字の語が辞書に無いつないだ要素は、辞書の語で切り分けた道の値が分かれば、その値＋持ち上げまで下がる。
+    /// 同じ並びの打ち直しのときの持ち上げとの差を覚え、入力の全体がその要素の読みとちょうど同じときだけ、候補を並べるときに足す
+    func testCapComposedElementsAndPromoteExact() {
+        let saved = (HaniWordLearningLift.enabled, HaniWordLearningLift.firstLift, HaniWordLearningLift.maxLift, HaniWordLearningLift.exactLift, HaniWordLearningLift.capsComposedElements)
+        defer {
+            (HaniWordLearningLift.enabled, HaniWordLearningLift.firstLift, HaniWordLearningLift.maxLift, HaniWordLearningLift.exactLift, HaniWordLearningLift.capsComposedElements) = saved
+            HaniWordLearningLift.clearWithheld()
+        }
+        HaniWordLearningLift.enabled = true
+        HaniWordLearningLift.firstLift = 1
+        HaniWordLearningLift.maxLift = 4
+        HaniWordLearningLift.exactLift = 4
+        HaniWordLearningLift.capsComposedElements = true
+        HaniWordLearningLift.clearWithheld()
+        let learnedValue = PValue(-1 - 4 / 4.0 - 3 * Foundation.pow(1 - 2.0 / 255, 3))
+        var joined = DicdataElement(word: "硬貨を", ruby: "コウカヲ", cid: 1285, mid: 4, value: learnedValue)
+        joined.metadata = .isLearned
+        var elements: [(element: DicdataElement, endIndex: Lattice.LatticeIndex)] = [(joined, .surface(3))]
+        DicdataStore.capLearnedValues(&elements) { ruby, word in
+            ruby == "コウカヲ" && word == "硬貨を" ? -16 : nil
+        }
+        XCTAssertEqual(Float(elements[0].element.value()), -15, accuracy: 0.05)
+        // 切り分けられない要素 (新しい語) はそのまま
+        var coined: [(element: DicdataElement, endIndex: Lattice.LatticeIndex)] = [(joined, .surface(3))]
+        DicdataStore.capLearnedValues(&coined) { _, _ in nil }
+        XCTAssertEqual(coined[0].element.value(), joined.value())
+
+        let commonElement = DicdataElement(word: "効果を", ruby: "コウカヲ", cid: 1285, mid: 4, value: -14)
+        let common = Candidate(text: "効果を", value: -14, composingCount: .surfaceCount(4), lastMid: 4, data: [commonElement])
+        let chosen = Candidate(text: "硬貨を", value: -15, composingCount: .surfaceCount(4), lastMid: 4, data: [elements[0].element])
+        // 同じ並びの打ち直し: −15 ＋ (4 − 1) が 1 番目の −14 を越えるので 1 番目に
+        XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([common, chosen], reading: "こうかを").first?.text, "硬貨を")
+        // 入力がもっと長いとき (別の文の一部) は替えない
+        XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([common, chosen], reading: "こうかをみる").first?.text, "効果を")
+        // 学習を忘れたあとは替えない
+        HaniWordLearningLift.clearWithheld()
+        XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([common, chosen], reading: "こうかを").first?.text, "効果を")
+    }
 }

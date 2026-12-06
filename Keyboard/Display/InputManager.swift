@@ -1484,6 +1484,11 @@ final class InputManager {
         if LiveConversionManager.prefersExactReading && HaniWordAutoEnglish.pendingRomanTail(of: inputData).isEmpty {
             HaniWordCandidates.preferExactReading(&conversion.mainResults, reading: inputData.convertTarget)
         }
+        // HaniWord (学習の効きすぎの根の直し): 入力の全体が覚えた要素の読みとちょうど同じとき (同じ並びの打ち直し) は、その字の候補を
+        // 同じ並びの持ち上げで比べ直して 1 番目に。別の文の一部として出るときは格子の点 (回数で増える小さい持ち上げ) のまま
+        if HaniWordAutoEnglish.pendingRomanTail(of: inputData).isEmpty {
+            conversion.mainResults = HaniWordLearningLift.promotingExactLearned(conversion.mainResults, reading: inputData.convertTarget)
+        }
         // HaniWord: 打ち分けで英字の部分があれば、英字のままの候補を必ず出す (英字だけなら 1 番目。ライブ変換・Enter もその字)
         if self.keyboardLanguage == .ja_JP && HaniWordAutoEnglish.isEnabled {
             HaniWordAutoEnglish.ensureLiteralCandidate(&conversion.mainResults, composingText: inputData)

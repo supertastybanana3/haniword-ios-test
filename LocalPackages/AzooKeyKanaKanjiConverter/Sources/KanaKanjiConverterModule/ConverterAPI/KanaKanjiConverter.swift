@@ -630,11 +630,18 @@ public final class KanaKanjiConverter {
     /// 確定操作後の学習メモリの更新を確定させます。
     public func forgetMemory(_ candidate: Candidate) {
         self.dicdataStoreState.forgetMemory(candidate)
+        HaniWordLearningLift.clearWithheld()
     }
 
     /// 確定操作後の学習メモリの更新を確定させます。
     public func resetMemory() {
         self.dicdataStoreState.resetMemory()
+        HaniWordLearningLift.clearWithheld()
+    }
+
+    /// HaniWord: 品詞どうしのつながりの値 (Windows 版の connectionValue と同じ)
+    public func haniwordConnectionValue(_ former: Int, _ latter: Int) -> PValue {
+        self.converter.dicdataStore.getCCValue(former, latter)
     }
 
     /// 賢い変換候補を生成する関数。

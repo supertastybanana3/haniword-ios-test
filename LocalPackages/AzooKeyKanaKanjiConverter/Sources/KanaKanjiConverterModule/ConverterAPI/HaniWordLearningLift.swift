@@ -1,25 +1,95 @@
 //
 //  HaniWordLearningLift.swift
-//  HaniWord (iPad、2026-12-05 学習の効きすぎの根の直し): 学習の語の点を、その語の辞書の値からの上限つきの持ち上げに抑える。
-//  azooKey の学習の点 (−1 − 4/読みの字数 − 3(1 − 回数/255)³) は辞書の値を見ない固定の点なので、1 回選んだまれな語や短い読みの語が、
-//  別の文の部分の読みにも割り込む。本体の辞書 (ほかの辞書も) に同じ読み・同じ字の語がある学習の語は、点を
-//  「その語の辞書の値 ＋ 持ち上げ」までに抑える (今の点は上限に残す)。持ち上げは 1 回目で firstLift、回数とともに少しずつ増えて maxLift まで。
-//  となりとつないだ要素 (文節の二つ組)・辞書に無い語は、同じ並びでしか当たらないので今の点のまま。
+//  HaniWord (iPad、2026-12-05 学習の効きすぎの根の直し・12-06 文脈と回数で効き方を変える形に): 学習の語の点を、辞書の値からの上限つきの持ち上げに抑える。
+//  azooKey の学習の点 (−1 − 4/読みの字数 − 3(1 − 回数/255)³) は、その語の辞書の値・前後の語・選んだ回数をほとんど見ない固定の点なので、
+//  1 回選んだだけのまれな語・送り仮名のない形・となりとつないだ要素が、別の文の同じ読みに割り込む (学習の守りの表に無い語は全部)。
+//  - 辞書に同じ読み・同じ字の語がある学習の語: 点を「その語の辞書の値 ＋ 持ち上げ」までに抑える (今の点は上限に残す)。
+//    持ち上げは 1 回目 firstLift、選ぶたびに増えて selectionsToMax 回で maxLift
+//    (まれな語ほど辞書の値が低いので、1 回では別の文に勝てず、選び続ければ勝つ。値の近い同音語は 1 回で替わる)
+//  - 同じ字の語が無い学習の要素 (となりとつないだ要素・文節の並び): 辞書の語だけで切り分けられるなら、切り分けた道の値 ＋ 持ち上げまでに抑える
+//    (12-05 の形では固定の点のままで、語＋助詞 を 1 回確定すると、別の文の同じ読みの並びに割り込んだ)
+//  - 入力の全体が学習の要素の読みとちょうど同じとき (同じ並びの打ち直し) は exactLift。格子の点には入れず (格子の節は打ち足しても使い回される)、
+//    候補を並べるとき (promotingExactLearned) に差を足す
+//  辞書の語で切り分けられない要素 (利用者が新しく作った語) は今の点のまま。
 //  回数は確定の仕方ごとの単位で数える (ふつう 2・弱め 1・強め 3。Strength)
 //
 
 import Foundation
+import SwiftUtils
 
 public enum HaniWordLearningLift {
     /// 抑えるか (試験で前後を比べるため。既定は真)
     nonisolated(unsafe) public static var enabled = true
-    /// ふつうの確定 1 回目の持ち上げ (2026-12-05 の比べの組 (Windows 版の t69 の 261 項目＋自作の 6 項目、辞書だけ) で、先に決めた決まり
-    /// 〈同じ並びで 1 番目が今の式の 95% 以上・一覧の 2 番目までが今の式以上、を満たす組のうち悪が最少〉で選んだ値)
-    nonisolated(unsafe) public static var firstLift: Float = 4.0
-    /// 持ち上げの上限 (同じ決まりで選んだ値)
+    /// ふつうの確定 1 回目の持ち上げ (別の文の中で使うとき)。2026-12-06: 4 → 1。自作の組 (公開の辞書から機械的に作った、学習の守りの表に無い語 246 組・
+    /// 別の文 738) で、先に決めた決まり〈同じ読みの打ち直しで 1 番目が今の式以上・値の差 2 以上のまれな語が別の文に割り込む割合 5% 以下、を満たす
+    /// うちいちばん大きい値〉で 0.5・1・2 から選んだ (1 回選んだあと別の文に割り込む: 今の式 572・持ち上げ 4 は 363・この値で 64)
+    nonisolated(unsafe) public static var firstLift: Float = 1.0
+    /// 持ち上げの上限
     nonisolated(unsafe) public static var maxLift: Float = 4.0
     /// 上限に届く回数 (ふつうの確定の回数で数える)
     nonisolated(unsafe) public static var selectionsToMax: Float = 4
+
+    /// 2026-12-06: 入力の全体が学習の要素の読みとちょうど同じとき (同じ並びの打ち直し) の持ち上げ。格子の点には入れず (格子の節は打ち足しても使い回されるため)、
+    /// 候補を並べるとき (promotingExactLearned) に、格子で使った持ち上げとの差を足す
+    nonisolated(unsafe) public static var exactLift: Float = 4.0
+    /// 2026-12-06: 同じ字の語が辞書に無い学習の要素 (となりとつないだ要素) も、辞書の語で切り分けた道の値＋持ち上げまでに抑えるか
+    nonisolated(unsafe) public static var capsComposedElements = true
+
+    /// 格子で抑えた学習の要素の、同じ並びの打ち直しのときとの持ち上げの差 ((読み<TAB>表記) → 差)
+    private static let withheldLock = NSLock()
+    nonisolated(unsafe) private static var withheld: [String: Float] = [:]
+
+    static func noteWithheld(key: String, amount: Float) {
+        withheldLock.lock(); defer { withheldLock.unlock() }
+        if amount > 0 {
+            if withheld.count >= 4096 && withheld[key] == nil {
+                withheld.removeAll()
+            }
+            withheld[key] = amount
+        } else if withheld[key] != nil {
+            withheld[key] = nil
+        }
+    }
+
+    /// 学習を忘れた・空にしたときに呼ぶ
+    public static func clearWithheld() {
+        withheldLock.lock(); defer { withheldLock.unlock() }
+        withheld.removeAll()
+    }
+
+    /// 入力の全体 (reading、ひらがなかカタカナ) が学習の要素の読みとちょうど同じとき、その要素の字の候補を、同じ並びの打ち直しの持ち上げで比べ直し、
+    /// 1 番目の候補の値を越えるなら 1 番目に置く (ほかの候補の順は変えない)。別の文の一部として出るときは格子の点 (文脈なしの持ち上げ) のまま
+    public static func promotingExactLearned(_ candidates: [Candidate], reading: String) -> [Candidate] {
+        guard enabled, candidates.count > 1, let top = candidates.first else {
+            return candidates
+        }
+        let ruby = reading.toKatakana()
+        withheldLock.lock()
+        let table = withheld
+        withheldLock.unlock()
+        guard !table.isEmpty else {
+            return candidates
+        }
+        var bestIndex: Int? = nil
+        var bestValue = top.value + PValue(table[ruby + "\t" + top.text] ?? 0)
+        for (index, candidate) in candidates.enumerated().dropFirst() {
+            guard let amount = table[ruby + "\t" + candidate.text], candidate.data.map(\.ruby).joined() == ruby else {
+                continue
+            }
+            let value = candidate.value + PValue(amount)
+            if value > bestValue {
+                bestValue = value
+                bestIndex = index
+            }
+        }
+        guard let bestIndex else {
+            return candidates
+        }
+        var result = candidates
+        let moved = result.remove(at: bestIndex)
+        result.insert(moved, at: 0)
+        return result
+    }
 
     /// 確定の仕方 (学習の回数に足す単位)
     public enum Strength: Sendable {
