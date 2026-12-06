@@ -19,6 +19,10 @@ on:
         description: "marked_e2e で流す試験の名前 (空なら HaniWordMarkedRangeUITests の全部。例: test10_UIKitInsideKanaWord)"
         type: string
         default: ""
+      leftpos_dump:
+        description: "IPA を作らず、暗号にして置いた組 (probe_data/particle_head.tsv.enc) で、左の文脈のあとに打った続きの変換を書き出す (成果物は暗号)"
+        type: boolean
+        default: false
       snapshot_runner:
         description: "job の runner（macOS arm64 が混んでいるときは macos-15-intel）。IPA を作るときも使う"
         type: string
@@ -27,7 +31,7 @@ on:
 
 jobs:
   build:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.leftpos_dump }}
     runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
     timeout-minutes: 60
     env:
@@ -186,7 +190,7 @@ jobs:
 
   # HaniWord: 英字の打ち分けの Rust の試験 (Windows 版の試験のうち Windows の API に関わらないもの) と、本物の表での打ち分けの例
   rust_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.leftpos_dump }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -210,7 +214,7 @@ jobs:
 
   # HaniWord: 英字の打ち分けの入口 (Swift) と iPad 版と同じ版の変換器を Linux で組んで試す (HaniWordEnglish/linux。macOS が使えないときも確かめられる)
   swift_linux_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.leftpos_dump }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 45
@@ -255,7 +259,7 @@ jobs:
 
   # HaniWord: 変換器の写し (本家 5a9c4f6 に Windows 版の変換器の直しを写し替えたもの) の試験。本家の試験と、写した直しの試験 (Tests/*/HaniWord)
   converter_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.leftpos_dump }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 60
@@ -288,7 +292,7 @@ jobs:
   # HaniWord: 分野辞書・いつも読む追加辞書・方言とくだけた言葉の辞書 (AzooKeyCore/Sources/HaniWordDomains) を、iPad 版と同じ変換器の写しで引く試験を Linux で
   # (分野ごとのオン・オフ、追加辞書と印、方言・ネットスラングの切り替え、設定を替えたときの読み直し、メモリと時間の見積もり)
   domain_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.leftpos_dump }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 45
@@ -321,7 +325,7 @@ jobs:
 
   # HaniWord: 学習の守り (AzooKeyCore/Sources/HaniWordLearning、Windows 版の learn_guard・learning_admission の写し) の試験を Linux で
   learning_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.leftpos_dump }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 45
@@ -354,7 +358,7 @@ jobs:
 
   # HaniWord: キーボードの画面に結びつかない決まり (shift の状態の移り方) の試験を Linux で
   keyboard_logic_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.leftpos_dump }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 20
@@ -662,4 +666,88 @@ jobs:
             e2e_test.log
             e2e_build.log
             e2e_keyboard_log.txt
+          if-no-files-found: warn
+
+  # HaniWord (作業の枝だけ): 左の文脈のあとに打ち始めた続きの変換の書き出し。入力の組と書き出しは暗号にし、記録には数だけを出す
+  leftpos_dump:
+    if: ${{ inputs.leftpos_dump }}
+    runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
+    timeout-minutes: 120
+    env:
+      HW_PACK_KEY: ${{ secrets.HW_PACK_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.3"
+
+      - name: Build HaniWordEnglish (Rust, iOS simulator)
+        run: HaniWordEnglish/scripts/build_xcframework.sh simulator
+
+      - name: Fetch Git LFS objects in submodules (zenz models)
+        run: |
+          git lfs install --local || true
+          git submodule foreach --recursive 'git lfs install --local && git lfs pull'
+          ls -la zenz-v3.2-small-gguf
+
+      - name: Pick an iPad simulator
+        timeout-minutes: 5
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          candidates = [(runtime, d) for runtime, items in devices.items() if "iOS" in runtime for d in items if "iPad" in d["name"]]
+          def score(item):
+              runtime, d = item
+              return (runtime, "11-inch" in d["name"] and "Pro" in d["name"], "Pro" in d["name"])
+          candidates.sort(key=score)
+          print(candidates[-1][1]["udid"])
+          print(candidates[-1][0], candidates[-1][1]["name"], file=sys.stderr)
+          ')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Unseal the rows
+        run: |
+          test -n "$HW_PACK_KEY"
+          mkdir -p "$RUNNER_TEMP/leftpos"
+          .github/scripts/addon.sh unseal probe_data/particle_head.tsv.enc "$RUNNER_TEMP/leftpos/input.tsv"
+          echo "lines: $(wc -l < "$RUNNER_TEMP/leftpos/input.tsv" | tr -d ' ')"
+
+      - name: Dump on the simulator
+        timeout-minutes: 100
+        working-directory: AzooKeyCore
+        run: |
+          set +e
+          TEST_RUNNER_HANIWORD_ZENZ_WEIGHT="$PWD/../zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf" \
+          TEST_RUNNER_HANIWORD_LEFTPOS_INPUT="$RUNNER_TEMP/leftpos/input.tsv" \
+          TEST_RUNNER_HANIWORD_LEFTPOS_OUTPUT="$RUNNER_TEMP/leftpos/out" \
+          xcodebuild test -scheme AzooKeyCore-Package -configuration Release ENABLE_TESTABILITY=YES \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -only-testing:HaniWordEnglishTests/HaniWordLeftPosDumpTests \
+            CODE_SIGNING_ALLOWED=NO > ../leftpos_dump.log 2>&1
+          status=$?
+          # 記録には数だけ (文の中身は出さない)
+          grep -E "HANIWORD_LEFTPOS_DUMP_(START|SUMMARY)" ../leftpos_dump.log | head -20
+          grep -E "\.swift:[0-9]+:[0-9]+: error: " ../leftpos_dump.log | head -30
+          ../.github/scripts/addon.sh summary ../leftpos_dump.log
+          ls -la "$RUNNER_TEMP/leftpos/out" || true
+          exit $status
+
+      - name: Seal the outputs
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/leftpos/input.tsv"
+          mkdir -p leftpos_out
+          cp "$RUNNER_TEMP"/leftpos/out/*.jsonl leftpos_out/ 2>/dev/null || true
+          mv leftpos_dump.log leftpos_out/ 2>/dev/null || true
+          .github/scripts/addon.sh seal leftpos_out/*
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leftpos_dump
+          path: leftpos_out/*.enc
           if-no-files-found: warn
