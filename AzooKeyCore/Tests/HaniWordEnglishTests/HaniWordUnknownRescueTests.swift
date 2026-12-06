@@ -61,6 +61,12 @@ final class HaniWordUnknownRescueTests: XCTestCase {
         let low = [self.w("ゼル", "ゼル", 1288, nil, -12), self.w("フォ", "フォ", 1288, nil, -12), self.w("林", "リン", 1285, nil, -12)]
         XCTAssertEqual(self.rescued(low, plain: .hiragana), "ゼルフォリン")
         XCTAssertEqual(HaniWordUnknownRescue.rescue(low, leftRcid: nil, plain: .katakana, connection: self.connection, isPrefixReading: { _ in false })?.evidences.first?.evidence, "E4")
+        // 辞書でよく引ける漢字の名前 (表記に漢字・読み 2 字以上・値 -11.0 より上の固有名詞) の並びは細切れに数えない
+        let names = [self.w("萩", "ハギ", 1290, nil, -8.5), self.w("宇野", "ウノ", 1293, nil, -8.2), self.w("家", "ケ", 1285, nil, -12)]
+        XCTAssertNil(self.rescued(names))
+        // 同じ並びで名前の値が低い (-11.0 以下) なら細切れに数える
+        let lowNames = [self.w("萩", "ハギ", 1290, nil, -12), self.w("宇野", "ウノ", 1293, nil, -12), self.w("家", "ケ", 1285, nil, -12)]
+        XCTAssertEqual(self.rescued(lowNames), "ハギウノケ")
         // 同じ並びで値が高い (字あたり -4.0 以上) なら替えない
         let high = [self.w("ゼル", "ゼル", 1288, nil, -2), self.w("フォ", "フォ", 1288, nil, -2), self.w("林", "リン", 1285, nil, -2)]
         XCTAssertNil(self.rescued(high))
