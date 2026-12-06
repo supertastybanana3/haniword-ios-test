@@ -56,7 +56,8 @@ public final class DicdataStore {
             let url = self.dictionaryURL.appendingPathComponent("mm.binary", isDirectory: false)
             do {
                 let binaryData = try Data(contentsOf: url, options: [.uncached])
-                self.mmValue = binaryData.toArray(of: Float.self).map {PValue($0)}
+                let raw = binaryData.toArray(of: Float.self)
+                self.mmValue = Self.centeredMMValues(raw, midCount: self.midCount, ratio: Self.semanticCenteringRatio).map {PValue($0)}
             } catch {
                 debug("Error: mm.binaryが存在しません。このエラーは深刻ですが、テスト時には無視できる場合があります。Description: \(error)")
                 self.mmValue = [PValue].init(repeating: .zero, count: self.midCount * self.midCount)
@@ -65,6 +66,31 @@ public final class DicdataStore {
         if preloadDictionary {
             self.preloadDictionary()
         }
+    }
+
+    /// HaniWord (iPad、既定は 0 = 今までどおり。数えるためのつまみ): 意味の連接 mm(a → b) から、後ろの意味の分け b の出やすさの対数 × この割合を引く。
+    /// mm の行は log P(b | a) (和がほぼ 1、平均 -6 ほど) なので、内容語の文節を 1 つ作るたびに -6 ほど払うが、意味の分けが無い文節
+    /// (接頭の語だけ・助詞だけ。mid 500) は 0 のまま払わない。1 にすると mm が log P(b | a) − log P(b) (出やすさで割った比) になり、
+    /// 関係のない組が 0 のまわり・分からない組の 0 と釣り合う。P(b) は a を等分に見た平均 (a の出やすさは辞書に無い)。変換器を作る前に置く
+    nonisolated(unsafe) public static var semanticCenteringRatio: Float = 0
+
+    static func centeredMMValues(_ values: [Float], midCount: Int, ratio: Float) -> [Float] {
+        guard ratio > 0, values.count >= midCount * midCount else {
+            return values
+        }
+        let contentCount = MIDData.BOS.mid   // 0 ..< 500 が意味の分け (500 は文頭・文末、501 は一般)
+        var result = values
+        for latter in 0 ..< midCount {
+            var sum: Float = 0
+            for former in 0 ..< contentCount {
+                sum += exp(values[former * midCount + latter])
+            }
+            let logProbability = log(max(sum / Float(contentCount), 1e-12))
+            for former in 0 ..< midCount {
+                result[former * midCount + latter] -= ratio * logProbability
+            }
+        }
+        return result
     }
 
     /// ファイルI/Oの遅延を減らすために、辞書を事前に読み込む関数。
@@ -1197,6 +1223,8 @@ public final class DicdataStore {
         for (k, v) in values.dropFirst() {
             line[Int(k)] = PValue(v)
         }
+        // HaniWord (iPad): 自立の動詞の活用の行ごとのまばらさを、活用形ごとのまとまりの控えで埋める (ConjugationRowBackoff)
+        ConjugationRowBackoff.apply(to: &line)
         self.ccLines[former] = consume line
     }
 

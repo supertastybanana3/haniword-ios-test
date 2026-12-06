@@ -129,6 +129,10 @@ indirect enum RegisteredNode {
 }
 
 extension RegisteredNode {
+    /// HaniWord (iPad): 左の語の品詞からつないだ変換の、助詞・助動詞だけの頭の文節に、助詞の意味の番号を使わない (下の getCandidateData)。
+    /// 切るときは false (前後を比べる試験用)
+    nonisolated(unsafe) static var neutralHeadFunctionClause = true
+
     /// 再帰的にノードを遡り、`CandidateData`を構築する関数
     /// - Returns: 文節単位の区切り情報を持った変換候補データ
     func getCandidateData() -> CandidateData {
@@ -158,6 +162,12 @@ extension RegisteredNode {
         clauses.append((clause: unit, value: .zero))
         var lastClause = unit
         var lastClauseIndex = 0
+        // HaniWord (iPad): 左の語の品詞からつないだ変換 (leftContextNode。語は空・右の品詞が文頭でない・意味の分けは不明の 500) の頭の文節が
+        // 助詞・助動詞だけのとき (確定した 名詞 のあとの と|勝つ の と)、その文節の内容語は入力の左にあって意味の分けが分からない。
+        // 前は助詞の意味の番号をその文節の意味の分けに使い、次の文節との意味の連接 (mm、平均 -6 ほど) を払わせていたので、
+        // 文節を新しく作らない崩れた形 (接尾・接頭の語＋助動詞) に負けていた。分からないものは 500 のまま (意味の連接は 0) にする
+        let headIsLeftContext = head.data.word.isEmpty && head.data.mid == MIDData.BOS.mid && head.data.rcid != CIDData.BOS.cid
+            && RegisteredNode.neutralHeadFunctionClause
 
         // 4) 前方向に一度だけ処理
         for i in 1 ..< chain.count {
@@ -172,7 +182,8 @@ extension RegisteredNode {
                 // 文節継続（structなので配列へ書き戻す）
                 lastClause.text.append(node.data.word)
                 lastClause.ranges.append(node.range)
-                if (lastClause.mid == 500 && node.data.mid != 500) || DicdataStore.includeMMValueCalculation(node.data) {
+                let takesFunctionWordMid = lastClause.mid == 500 && node.data.mid != 500 && !(headIsLeftContext && lastClauseIndex == 0)
+                if takesFunctionWordMid || DicdataStore.includeMMValueCalculation(node.data) {
                     lastClause.mid = node.data.mid
                 }
                 data.append(node.data)
