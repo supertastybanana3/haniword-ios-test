@@ -19,6 +19,10 @@ on:
         description: "marked_e2e で流す試験の名前 (空なら HaniWordMarkedRangeUITests の全部。例: test10_UIKitInsideKanaWord)"
         type: string
         default: ""
+      leftpos_input:
+        description: "leftpos_dump の暗号の組 (probe_data の名前)"
+        type: string
+        default: "particle_head.tsv.enc"
       leftpos_mode:
         description: "leftpos_dump の形 (before か after)"
         type: string
@@ -717,7 +721,7 @@ jobs:
         run: |
           test -n "$HW_PACK_KEY"
           mkdir -p "$RUNNER_TEMP/leftpos"
-          .github/scripts/addon.sh unseal probe_data/particle_head.tsv.enc "$RUNNER_TEMP/leftpos/input.tsv"
+          .github/scripts/addon.sh unseal "probe_data/${{ inputs.leftpos_input || 'particle_head.tsv.enc' }}" "$RUNNER_TEMP/leftpos/input.tsv"
           echo "lines: $(wc -l < "$RUNNER_TEMP/leftpos/input.tsv" | tr -d ' ')"
 
       - name: Dump on the simulator
