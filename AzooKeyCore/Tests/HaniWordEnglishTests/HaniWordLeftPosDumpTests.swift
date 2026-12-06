@@ -22,9 +22,12 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
 
     private var directory = FileManager.default.temporaryDirectory
 
+    /// 調べ: 予測 (読みの続きを補う候補) を切る
+    private var noPrediction = false
+
     private func options(zenz: URL?, left: String) -> ConvertRequestOptions {
         ConvertRequestOptions(
-            N_best: 10, requireJapanesePrediction: .autoMix, requireEnglishPrediction: .autoMix, keyboardLanguage: .ja_JP,
+            N_best: 10, requireJapanesePrediction: self.noPrediction ? .disabled : .autoMix, requireEnglishPrediction: .autoMix, keyboardLanguage: .ja_JP,
             englishCandidateInRoman2KanaInput: true, fullWidthRomanCandidate: true, halfWidthKanaCandidate: true,
             learningType: .nothing, maxMemoryCount: 0, memoryDirectoryURL: self.directory, sharedContainerURL: self.directory,
             textReplacer: .withDefaultEmojiDictionary(),
@@ -42,8 +45,10 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
         }
         let modeName = environment["HANIWORD_LEFTPOS_MODE"] ?? "before"
         // 調べ: 名前が _fresh で終われば、行ごとに新しい変換器を作る (前の行の変換の残りを持ち越さない)
-        let fresh = modeName.hasSuffix("_fresh")
-        let mode = fresh ? String(modeName.dropLast("_fresh".count)) : modeName
+        self.noPrediction = modeName.hasSuffix("_nopred")
+        let baseName = self.noPrediction ? String(modeName.dropLast("_nopred".count)) : modeName
+        let fresh = baseName.hasSuffix("_fresh")
+        let mode = fresh ? String(baseName.dropLast("_fresh".count)) : baseName
         HaniWordAutoEnglish.prepare()
         let deadline = Date().addingTimeInterval(20)
         while !HaniWordAutoEnglish.isReady && Date() < deadline {
