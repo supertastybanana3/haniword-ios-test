@@ -427,14 +427,25 @@ public final class DicdataStore {
                     }
                 }
             ),
-            targetLOUDS.map {
+            // HaniWord (iPad): 辞書の口を決まった順 (頭の字 → user → 分野辞書 (名前の順) → memory) に、動的な語を深さの順に返す
+            // (Dictionary の並びは実行ごとに替わり、格子に入る語の順が替わって N_best の同点の崩しが揺れ、同じ入力の 1 番が替わっていた)
+            targetLOUDS.sorted { Self.lookupKeyOrder($0.key) < Self.lookupKeyOrder($1.key) }.map {
                 ($0.key, $0.value.indicesInDepth(depth: minCount - 1 ..< .max))
             },
-            dynamicDicdata.flatMap {
+            dynamicDicdata.sorted { $0.key < $1.key }.flatMap {
                 minCount < $0.key + 1 ? $0.value : []
             }
         )
     }
+    /// HaniWord (iPad): 引く辞書の口の決まった順 (頭の字 → user → 分野辞書 → memory。同じ組の中は名前の順)
+    static func lookupKeyOrder(_ key: String) -> (Int, String) {
+        switch key {
+        case "user": (1, key)
+        case "memory": (3, key)
+        default: key.hasPrefix("domain_") ? (2, key) : (0, key)
+        }
+    }
+
     /// prefixを起点として、それに続く語（prefix match）をLOUDS上で探索する関数。
     /// - Parameters:
     ///   - query: 辞書ファイルの識別子（通常は先頭1文字や"user"など）。
@@ -470,7 +481,8 @@ public final class DicdataStore {
 
     package func getDicdataFromLoudstxt3(identifier: String, indices: some Sequence<Int>, state: DicdataStoreState) -> [DicdataElement] {
         // Group indices by shard
-        let dict = [Int: [Int]].init(grouping: indices, by: { $0 >> DictionaryBuilder.shardShift })
+        // HaniWord (iPad): 分けた束を番号の順に引く (Dictionary の並びは実行ごとに替わり、格子に入る語の順が替わって N_best の同点の崩しが揺れていた)
+        let dict = [Int: [Int]].init(grouping: indices, by: { $0 >> DictionaryBuilder.shardShift }).sorted { $0.key < $1.key }
         var data: [DicdataElement] = []
         // HaniWord (iPad): 分野辞書は状態の置き場の .loudstxt3 (写像して持つ) から引き、本体の辞書の置き場は見ない
         if identifier.hasPrefix("domain_") {
