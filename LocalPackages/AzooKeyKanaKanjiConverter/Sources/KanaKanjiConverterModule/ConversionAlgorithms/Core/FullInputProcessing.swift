@@ -142,6 +142,7 @@ extension Kana2Kanji {
     }
 
     /// HaniWord: かなで打った読みが、数字で始まる表記の語 (サンコ → 3個・ニマイ → 2枚) になるつながりのうち、数の言い方として成り立たないものか。
+    /// 接頭詞の読みが オ・ゴ (お・ご・御) のときだけ当てる (全・各・毎 のような名詞接続の接頭詞のあとの 全5巻 は数の言い方として成り立つ)。
     /// 辞書の数字で始まる語は品詞が固有名詞で、接頭詞の お・ご のすぐ後ろにも安くつながるため、辞書に無い語の読み (お・ご で始まるカタカナ語など) が
     /// 「お + 3個」のような継ぎはぎになっていた。接頭詞 (形容詞接続 557・動詞接続 559・名詞接続 560) で終わる語のすぐ後ろには置かない。
     /// 数に付く接頭詞 (数接続 558: 第・約・計 など) の後ろ、数字を打った読み (3コ)、漢数字の語 (三個) は今までどおり。
@@ -151,6 +152,10 @@ extension Kana2Kanji {
 
     static func isKanaNumeralAfterPrefix(left: DicdataElement, right: DicdataElement) -> Bool {
         guard Self.blocksKanaNumeralAfterPrefix, left.rcid == 557 || left.rcid == 559 || left.rcid == 560 else {
+            return false
+        }
+        // 接頭詞の読みが オ・ゴ (お・ご・御) のときだけ。全・各・毎 のように数の前に普通に来る名詞接続の接頭詞のあと (全5巻) は今までどおり
+        guard left.ruby.hasSuffix("オ") || left.ruby.hasSuffix("ゴ") else {
             return false
         }
         guard let head = right.word.unicodeScalars.first, head.value >= 0x30 && head.value <= 0x39 else {
