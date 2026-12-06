@@ -9,6 +9,7 @@
 //  形の名前: t7on を含めば型 7 の案 1 (文頭の下限 −3.5) を入れる (ほかは切)。_noai で終われば AI を流さない。記録には数だけを出す
 //  learn_gold / learn_top を含めば学習ありの通し: 行の順に打ち、一覧 (dict) を書いてから、キーボードの確定と同じく学習の守りを通して覚える
 //  (覚える候補は、一覧に正解と同じ字の候補があればそれ。無ければ learn_gold は覚えない、learn_top は 1 番目)。覚えた物は形の中で積もる
+//  覚えた行は、覚えた直後に同じ並びを打ち直した一覧も場 relearn に書く (覚えなかった行は shown が空の行。行の順は dict と同じ)
 //
 
 import Foundation
@@ -175,6 +176,26 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                             counts["not_admitted", default: 0] += 1
                         }
                         if pick.text == gold { counts["picked_gold", default: 0] += 1 }
+                        // 覚えた直後に同じ並びを打ち直した一覧 (場 relearn。覚えた要素が格子に入って効いているかを、1 番の語の並びの学習の印で見る)
+                        converter.stopComposition()
+                        HaniWordAutoEnglish.forgetContext()
+                        var again = HaniWordAutoEnglish()
+                        var retyped = ComposingText()
+                        for c in keys {
+                            let key = String(c)
+                            if !again.scriptInput(key, composingText: &retyped, textBefore: retyped.isEmpty ? "" : nil) {
+                                again.willInput(key, inputStyle: .roman2kana, composingText: retyped, textBefore: retyped.isEmpty ? "" : nil)
+                                retyped.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: .roman2kana)
+                                again.didInput(composingText: &retyped)
+                            }
+                            _ = converter.requestCandidates(retyped, options: plain)
+                        }
+                        let relearned = self.arranged(converter.requestCandidates(retyped, options: plain).mainResults, composing: retyped)
+                        write("relearn", line(id, relearned, retyped))
+                        if relearned.first?.text == pick.text { counts["relearn_same", default: 0] += 1 }
+                        if relearned.first?.data.contains(where: { $0.metadata.contains(.isLearned) }) == true { counts["relearn_marked", default: 0] += 1 }
+                    } else {
+                        write("relearn", line(id, [], composing))
                     }
                     converter.stopComposition()
                     continue
