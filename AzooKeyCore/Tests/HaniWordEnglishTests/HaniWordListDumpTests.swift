@@ -222,7 +222,7 @@ final class HaniWordListDumpTests: XCTestCase {
         let margin = label == "off" ? nil : Float(label.dropFirst(letters.count))
         self.homophoneMargin = margin
         self.homophoneSpans = letters.hasPrefix("z")
-        self.homophoneFallback = letters == "xz"
+        self.homophoneFallback = letters.hasPrefix("xz")
         for (variant, zenz) in variants {
             let converter = KanaKanjiConverter.withDefaultDictionary()
             converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)

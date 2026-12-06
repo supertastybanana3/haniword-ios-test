@@ -448,7 +448,7 @@ final class HaniWordStageDumpTests: XCTestCase {
         let letters = String(label.prefix { $0.isLetter })
         self.homophoneMargin = Float(label.dropFirst(letters.count))
         self.homophoneSpans = letters.hasPrefix("z")
-        self.homophoneFallback = letters == "xz"
+        self.homophoneFallback = letters.hasPrefix("xz")
         self.homophoneTag = "hm" + (letters.isEmpty ? "x" : letters)
         let zenz: URL? = variant == "ai" ? Self.zenzWeight : nil
         if variant == "ai" && zenz == nil {
