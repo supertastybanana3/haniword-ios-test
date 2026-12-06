@@ -3,7 +3,7 @@
 //  HaniWord: 辞書に無い語の読みが、接頭詞の お・ご ＋ 別の語 や短い語の細切れの継ぎはぎになった 1 番の道を、区間ごとに 1 語のかな・カタカナに戻す
 //  (辞書だけの変換の後ろの直し。Windows 版と同じ決まり)。
 //  1 番の道を内容語の区間に切り、継ぎはぎの証拠 (E3s: 頭が お・ご の接頭詞で次が固有名詞・かなで打った数字の語・1 字の代わりの語、
-//  E4: 短い語の細切れで値が低い) のある区間だけ、区間全体を 1 語の未知語とみた値と比べ、未知語の方が高ければ 1 語に替える。
+//  E3n: 頭が お・ご の接頭詞で次が値の低い漢数字の語、E4: 短い語の細切れで値が低い) のある区間だけ、区間全体を 1 語の未知語とみた値と比べ、未知語の方が高ければ 1 語に替える。
 //  格子の側の決まり (接頭詞のすぐ後ろにかなで打った数字の語をつながない) と組で使う
 //
 
@@ -16,6 +16,9 @@ public enum HaniWordUnknownRescue {
     static let unknownBase: PValue = 13.5
     static let unknownPerChar: PValue = 1.5
     static let unknownLengthCap = 6
+    /// E3n: 漢数字で始まる語の値がこれ以下のときだけ
+    static let e3nValue: PValue = -11.0
+    static let kanjiNumerals: Set<Character> = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "百", "千", "万", "億", "兆", "〇", "零"]
     /// E4: 区間の中の値 (語の値＋中のつながり) を字数で割った値がこれより低い
     static let fragmentPerChar: PValue = -4.0
     /// 区間の端から外す「ふつうの漢字の語」の値の下限
@@ -64,6 +67,10 @@ public enum HaniWordUnknownRescue {
         String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
             (0x30A1 ... 0x30F6).contains(scalar.value) ? Unicode.Scalar(scalar.value - 0x60) ?? scalar : scalar
         }))
+    }
+
+    static func startsWithKanjiNumeral(_ text: String) -> Bool {
+        text.first.map { Self.kanjiNumerals.contains($0) } ?? false
     }
 
     static func isProper(_ cid: Int) -> Bool {
@@ -218,6 +225,12 @@ public enum HaniWordUnknownRescue {
                 let next = spanAll[1]
                 if Self.isProper(next.lcid) || next.isKanaNumeral || next.isFiller {
                     found.append("E3s")
+                }
+                // E3n: 次の語の表記が漢数字で始まり、読みに数字が無く、左の品詞が 数 (1295) でなく、値が e3nValue 以下
+                // (格子の決まりで数字の語が外れたあとに来る「お・ご ＋ 値の低い漢数字の語」。数＋助数詞の語・よく使う語は当てない)
+                if Self.startsWithKanjiNumeral(next.word) && !next.ruby.unicodeScalars.contains(where: Self.isDigit) && next.lcid != 1295
+                    && next.value <= Self.e3nValue {
+                    found.append("E3n")
                 }
             }
             if count >= 3 && PValue(length) / PValue(count) <= 2.0

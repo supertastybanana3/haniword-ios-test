@@ -39,6 +39,15 @@ final class HaniWordUnknownRescueTests: XCTestCase {
                        ["ノ", "オカシノ"])
     }
 
+    func testPrefixAndLowValueKanjiNumeralWordBecomeOneWord() {
+        // お＋値の低い漢数字の語 (左の品詞が 数 でない) は 1 語 (E3n)。値の高い語・数 (1295) の語・数字を打った読みは替えない
+        let low = [self.w("お", "オ", 560, nil, -3.5), self.w("八方", "ハッポウ", 1285, nil, -12)]
+        XCTAssertEqual(HaniWordUnknownRescue.rescue(low, leftRcid: nil, plain: .katakana, connection: self.connection, isPrefixReading: { _ in false })?.evidences.first?.evidence, "E3n")
+        XCTAssertNil(self.rescued([self.w("お", "オ", 560, nil, -3.5), self.w("八方", "ハッポウ", 1285, nil, -8)]))
+        XCTAssertNil(self.rescued([self.w("お", "オ", 560, nil, -3.5), self.w("八方", "ハッポウ", 1295, nil, -12)]))
+        XCTAssertNil(self.rescued([self.w("お", "オ", 560, nil, -3.5), self.w("八方", "8ポウ", 1285, nil, -12)]))
+    }
+
     func testNumberCounterAndOrdinaryNounAreKept() {
         // お＋数＋助数詞・お＋ふつうの名詞 は替えない
         XCTAssertNil(self.rescued([self.w("お", "オ", 560, nil, -3.5), self.w("五", "ゴ", 1295, nil, -5.8), self.w("台", "ダイ", 1300, nil, -6.4)]))
