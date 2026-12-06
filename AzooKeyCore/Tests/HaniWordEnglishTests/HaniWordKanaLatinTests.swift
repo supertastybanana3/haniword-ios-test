@@ -63,6 +63,27 @@ final class HaniWordKanaLatinTests: XCTestCase {
         }
         let pendingList = [self.candidate([("系", "ケイ"), ("さn", "サn")]), self.candidate([("系", "ケイ")])]
         XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(pendingList, composing: pending).first?.text, "系さn")
+        // 大文字の字の名前の略語・単位は書き替えとみない (今どおり 1 番目)。読みをローマ字にしただけの大文字は書き替え
+        var shirt = ComposingText()
+        for key in "tiisyatu" {
+            shirt.insertAtCursorPosition(String(key), inputStyle: .roman2kana)
+        }
+        let shirtList = [self.candidate([("Tシャツ", "ティーシャツ")]), self.candidate([("ティーシャツ", "ティーシャツ")])]
+        XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(shirtList, composing: shirt).first?.text, "Tシャツ")
+        for (text, reading) in [("X線", "えっくすせん"), ("NHKで", "えぬえいちけーで"), ("OKです", "おーけーです"), ("DVDを", "でぃーぶいでぃーを"),
+                                ("PCの", "ぴーしーの"), ("Uターン", "ゆーたーん"), ("5cm", "5せんち"), ("2kg", "2きろ")] {
+            XCTAssertTrue(HaniWordKanaLatin.latinMatchesReading(text, reading: reading), text)
+        }
+        XCTAssertFalse(HaniWordKanaLatin.latinMatchesReading("TOMOEで", reading: "ともえで"))
+        XCTAssertFalse(HaniWordKanaLatin.latinMatchesReading("goで", reading: "ごで"))
+        // 書き替えた候補のあとは、読みのかなのままの候補より、変換した候補を先に上げる
+        var bought = ComposingText()
+        for key in "ge-muwokatta" {
+            bought.insertAtCursorPosition(String(key), inputStyle: .roman2kana)
+        }
+        let boughtList = [self.candidate([("gameを", "ゲームヲ"), ("買った", "カッタ")]), self.candidate([("ゲームヲカッタ", "ゲームヲカッタ")]),
+                          self.candidate([("ゲームを", "ゲームヲ"), ("買った", "カッタ")])]
+        XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst(boughtList, composing: bought).map(\.text), ["ゲームを買った", "gameを買った", "ゲームヲカッタ"])
         // 書き替えていない候補が無ければそのまま
         XCTAssertEqual(HaniWordKanaLatin.keepingRewritesOutOfFirst([self.candidate([("in", "イン")])], composing: kana).first?.text, "in")
     }
