@@ -60,7 +60,7 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             knobName = String(knobName.dropLast("_aiph".count))
         }
         let noAIName = knobName.hasSuffix("_noai") ? String(knobName.dropLast("_noai".count)) : knobName
-        let skipAI = noAIName != modeName
+        let skipAI = knobName.hasSuffix("_noai")
         self.noPrediction = noAIName.hasSuffix("_nopred")
         let baseName = self.noPrediction ? String(noAIName.dropLast("_nopred".count)) : noAIName
         let fresh = baseName.hasSuffix("_fresh")
