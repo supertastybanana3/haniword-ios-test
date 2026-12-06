@@ -4,7 +4,8 @@
 //  続きの表記・続きの読み・続きのローマ字) を、左の文脈に「左の表記」を入れて「続きのローマ字」をキーボードと同じ順に打ち、
 //  場ごと (辞書だけの仮表示・AI の清書・次候補 (空白) で出る一覧) に、行ごとの id と一覧の先頭 5 つ (shown) を JSONL に書き出す (B の ph_count.py ipad で数える形)。
 //  入力は HANIWORD_LEFTPOS_INPUT、書き出す先は HANIWORD_LEFTPOS_OUTPUT。
-//  HANIWORD_LEFTPOS_MODE は before (今のキーボードの左の品詞の決め) だけ。記録には数だけを出す
+//  HANIWORD_LEFTPOS_MODE: before (直しの前の左の品詞の決め) か after (HaniWordLeftPos の決まりと見分け。(A) は左の表記を確定したとみる)。
+//  after では、AI の清書にも左の品詞を効かせた場 (ai_left) も書き出す。記録には数だけを出す
 //
 
 import Foundation
@@ -64,7 +65,7 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             readingCorrectionIdentifiers: HaniWordDomainDictionaries.readingCorrectionIdentifiers(),
             rareSpellingIdentifiers: HaniWordDomainDictionaries.rareSpellingIdentifiers()
         )
-        var scenes: [String: [String]] = ["dict": [], "ai": [], "space": []]
+        var scenes: [String: [String]] = ["dict": [], "ai": [], "space": [], "ai_left": [], "space_left": []]
         let encoder = JSONEncoder()
         func line(_ id: String, _ list: [Candidate]) -> String {
             let object: [String: AnyEncodable] = ["id": AnyEncodable(id), "shown": AnyEncodable(list.prefix(5).map(\.text))]
@@ -75,9 +76,27 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             let (id, kind, left, gold, keys) = (row[0], row[1], row[3], row[5], row[7])
             converter.stopComposition()
             HaniWordAutoEnglish.forgetContext()
-            // 今のキーボードの左の品詞の決め (左が半角の英字のときだけ 名詞・一般)
-            converter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: left))
             let plain = self.options(zenz: nil, left: left)
+            // 直しの後: 左の品詞 ((A) 左の表記を確定したとみて、左の読みを辞書だけで引いた表記の合う候補の最後の語。(B) と 1285 は決まりどおり)
+            var start: Int? = nil
+            if mode == "after" {
+                let leftReading = row[4]
+                var leftComposing = ComposingText()
+                leftComposing.insertAtCursorPosition(leftReading, inputStyle: .direct)
+                converter.updateLeftContext(rcid: nil)
+                let committedRcid = converter.requestCandidates(leftComposing, options: plain).mainResults.first { $0.text == left }?.data.last?.rcid
+                converter.stopComposition()
+                start = HaniWordLeftPos.startRcid(leftText: left, committed: committedRcid.map { (text: left, rcid: $0) }) { key in
+                    var composing = ComposingText()
+                    composing.insertAtCursorPosition(key, inputStyle: .direct)
+                    let rcid = converter.requestCandidates(composing, options: plain).mainResults.first { $0.text == key }?.data.last?.rcid
+                    converter.stopComposition()
+                    return rcid
+                }
+            }
+            // 直しの前の左の品詞の決め (左が半角の英字のときだけ 名詞・一般)
+            let beforeRcid = HaniWordCandidates.leftContextRcid(leftText: left)
+            converter.updateLeftContext(rcid: mode == "after" ? nil : beforeRcid)
             var english = HaniWordAutoEnglish()
             var composing = ComposingText()
             for c in keys {
@@ -90,6 +109,18 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
                 _ = converter.requestCandidates(composing, options: plain)
             }
             var dictList = converter.requestCandidates(composing, options: plain).mainResults
+            if mode == "after", let start, let bosFirst = HaniWordCandidates.firstExactReading(dictList, reading: composing.convertTarget)?.data.first {
+                // キーボードの requestCandidatesFromLeftWord と同じ: 文頭からの結果と、左の品詞からつないだ結果を見分けで選ぶ
+                converter.updateLeftContext(rcid: start)
+                let converted = converter.requestCandidates(composing, options: plain).mainResults
+                if let first = HaniWordCandidates.firstExactReading(converted, reading: composing.convertTarget)?.data.first,
+                   HaniWordLeftPos.gate(leftFirst: (first.lcid, first.ruby, first.value()), starterConnection: converter.connectionValue(CIDData.BOS.cid, first.lcid), bosFirst: {
+                       (bosFirst.lcid, bosFirst.ruby, bosFirst.value())
+                   }) {
+                    dictList = converted
+                }
+                converter.updateLeftContext(rcid: nil)
+            }
             if HaniWordAutoEnglish.pendingRomanTail(of: composing).isEmpty {
                 HaniWordCandidates.preferExactReading(&dictList, reading: composing.convertTarget)
             }
@@ -99,6 +130,8 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             var aiFirst = "-"
             var spaceFirst = dictFirst
             if let zenz = Self.zenzWeight {
+                // AI の清書は直しの前と同じ決め (左が英字のときだけ 1285)
+                converter.updateLeftContext(rcid: beforeRcid)
                 var ai = converter.requestCandidates(composing, options: self.options(zenz: zenz, left: left)).mainResults
                 HaniWordCandidates.preferExactReading(&ai, reading: composing.convertTarget)
                 scenes["ai"]?.append(line(id, ai))
@@ -108,6 +141,15 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
                 let space = short ? HaniWordLiveStaging.mixAIBesideDictionary(dictList, ai: aiBest) : ai
                 scenes["space"]?.append(line(id, space))
                 spaceFirst = space.first?.text ?? "-"
+                if mode == "after" {
+                    // 参考: AI の清書にも左の品詞を効かせた場 (見分けなし)
+                    converter.updateLeftContext(rcid: start)
+                    var aiLeft = converter.requestCandidates(composing, options: self.options(zenz: zenz, left: left)).mainResults
+                    HaniWordCandidates.preferExactReading(&aiLeft, reading: composing.convertTarget)
+                    scenes["ai_left"]?.append(line(id, aiLeft))
+                    let aiLeftBest = HaniWordCandidates.firstExactReading(aiLeft, reading: composing.convertTarget) ?? aiLeft.first
+                    scenes["space_left"]?.append(line(id, short ? HaniWordLiveStaging.mixAIBesideDictionary(dictList, ai: aiLeftBest) : aiLeft))
+                }
             }
             converter.updateLeftContext(rcid: nil)
             for (name, value) in [("dict", dictFirst), ("ai", aiFirst), ("space", spaceFirst)] where value == gold {
