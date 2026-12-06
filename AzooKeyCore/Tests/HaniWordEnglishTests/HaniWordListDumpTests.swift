@@ -25,6 +25,8 @@ final class HaniWordListDumpTests: XCTestCase {
     private var homophoneMargin: Float?
     private var homophoneSpans = false
     private var homophoneFallback = false
+    /// 調べ: 同音語の全文の、1 番の語の並び (語/品詞/値) と、語だけの形・まとまりの形それぞれの替えた全文 (差・替えた語の並び)
+    private var homophoneDebug: [String: Any] = [:]
 
     private static var zenzWeight: URL? {
         ProcessInfo.processInfo.environment["HANIWORD_ZENZ_WEIGHT"].map { URL(fileURLWithPath: $0) }
@@ -116,9 +118,23 @@ final class HaniWordListDumpTests: XCTestCase {
                 memo[key] = found
                 return found
             }
+            if let first = list.first {
+                let describe = { (data: [DicdataElement]) in data.map { "\($0.word)/\($0.lcid)/\(String(format: "%.2f", Double($0.value())))" }.joined(separator: " ") }
+                var debug: [String: Any] = ["first": describe(first.data), "firstPath": Double(converter.pathValue(first.data))]
+                for spans in [false, true] {
+                    let found = HaniWordHomophoneList.spotVariants(first.data, alternatives: { lookup($0, spans) }, pathValue: { converter.pathValue($0) },
+                                                                   margin: margin, excluded: [first.text], spans: spans)
+                    debug[spans ? "z" : "x"] = found.map { ["text": $0.data.map(\.word).joined(), "gap": Double($0.gap), "replaced": describe([$0.replaced]),
+                                                            "replacement": describe($0.replacement), "path": Double(converter.pathValue($0.data))] as [String: Any] }
+                }
+                self.homophoneDebug = debug
+            }
             if self.homophoneFallback {
-                list = HaniWordHomophoneList.insertingWithFallback(list, reading: reading, margin: margin, alternatives: lookup,
-                                                                   pathValue: { converter.pathValue($0) }).candidates
+                let result = HaniWordHomophoneList.insertingWithFallback(list, reading: reading, margin: margin, alternatives: lookup,
+                                                                         pathValue: { converter.pathValue($0) })
+                list = result.candidates
+                self.homophoneDebug["added"] = result.added
+                self.homophoneDebug["usedSpans"] = result.usedSpans
             } else {
                 let spans = self.homophoneSpans
                 list = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, spans: spans, alternatives: { lookup($0, spans) },
@@ -170,6 +186,7 @@ final class HaniWordListDumpTests: XCTestCase {
 
     private func snapshot(_ converter: KanaKanjiConverter, english: HaniWordAutoEnglish, input: ComposingText, zenz: URL?, left: String) -> [String: Any] {
         self.lastZenzOn = zenz != nil
+        self.homophoneDebug = [:]
         let result = converter.requestCandidates(input, options: self.options(zenz: zenz, left: left))
         let reading = input.convertTarget
         let (shown, stages) = self.arranged(result.mainResults, converter: converter, english: english, input: input)
@@ -188,6 +205,7 @@ final class HaniWordListDumpTests: XCTestCase {
             "live": liveText,
             "firstClause": result.firstClauseResults.prefix(8).map { Self.describe($0, reading: reading) },
             "stages": stages,
+            "hmdebug": self.homophoneDebug,
             "wideFull": Array(wide),
         ]
     }
