@@ -39,15 +39,15 @@ final class HaniWordPhraseSpacesTests: XCTestCase {
         XCTAssertEqual(self.finished("thankyouverymuch"), "thank you very much")
         XCTAssertEqual(self.finished("goodmorning"), "good morning")
         // 1 語の英単語は分けない
-        XCTAssertEqual(self.finished("classroom"), "classroom")
-        XCTAssertEqual(self.finished("password"), "password")
+        XCTAssertEqual(self.finished("notebook"), "notebook")
+        XCTAssertEqual(self.finished("database"), "database")
     }
 
     func testUndoDeclinesThePhraseForTheSession() {
         let runs = HaniWordAutoEnglish.spacedPhraseRuns(text: "good morning", raw: "goodmorning")
         XCTAssertEqual(runs, ["goodmorning"])
         // 空白を入れていない確定には何も返さない
-        XCTAssertEqual(HaniWordAutoEnglish.spacedPhraseRuns(text: "classroom", raw: "classroom"), [])
+        XCTAssertEqual(HaniWordAutoEnglish.spacedPhraseRuns(text: "notebook", raw: "notebook"), [])
         // 製品名の表記に空白を入れた形は、打った綴りを返す
         XCTAssertEqual(HaniWordAutoEnglish.spacedPhraseRuns(text: "After Effects", raw: "aftereffects"), ["aftereffects"])
         // 取り消したあとは、この IME の間は同じ並びを分けない

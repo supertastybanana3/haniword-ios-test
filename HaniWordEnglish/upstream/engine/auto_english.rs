@@ -3231,6 +3231,13 @@ fn english_phrases(raw: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<usize>) {
                     }
                 }
                 copied = b;
+            } else if let Some((mixed, inner)) = (!declined && a >= copied && a < b && phrase_mixed_enabled())
+                .then(|| mixed_phrase(run, &tokens[a..b], table, &|w: &str| is_word(w) || words().context.contains(w), &is_lexicon_word, &finishing_tokens)).flatten() {
+                // 2026-12-06: 日本語と同じ並びに混ざった英語の句 (ゆうべの + sunflower seeds・sunflower seeds + を) も、語の切れ目に空白を入れる
+                out.extend(tokens[copied..a].iter().cloned());
+                out.extend(mixed);
+                spaces.extend(inner.into_iter().map(|p| i + p));
+                copied = b;
             }
         }
         i = j;
@@ -3240,6 +3247,158 @@ fn english_phrases(raw: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<usize>) {
     }
     out.extend(tokens[copied..].iter().cloned());
     (out, spaces)
+}
+
+/// 2026-12-06: 日本語に混ざった英語の句の分け (mixed_phrase)。開発用の切り替え AZK_PHRASE_MIXED=0 で前と同じ (試験のビルドだけ)
+fn phrase_mixed_enabled() -> bool {
+    test_env("AZK_PHRASE_MIXED").as_deref() != Some("0")
+}
+
+/// 打ち終えの区切り (english_phrases の前と同じ。mixed_phrase で前後の日本語と英語の句を区切り直すとき)
+fn finishing_tokens(text: &str) -> Vec<Token> {
+    let finishing = FINISHING.get();
+    FINISHING.set(true);
+    let tokens = segment(text);
+    FINISHING.set(finishing);
+    tokens
+}
+
+/// 英語の句のすぐ後ろに来る日本語の頭 (助詞・助動詞・する)。手 B で、句の後ろを日本語とみる切れ目
+const MIXED_AFTER: &[&str] = &["wo", "ga", "no", "ni", "de", "to", "wa", "ha", "mo", "he", "ya", "kara", "made", "yori", "tte", "desu", "da",
+    "suru", "sita", "shita", "site", "shite", "simasu", "shimasu"];
+/// 英語の句のすぐ前の日本語の終わり (助詞)。手 B で、句の前を日本語とみる切れ目
+const MIXED_BEFORE: &[&str] = &["no", "wa", "ha", "ga", "wo", "ni", "de", "to", "mo", "he", "ya"];
+
+/// 手 A で、前後の日本語とみた所が英単語の並び (to・a・to be) とも読めるなら見ない、その所の字数の上限 (長い日本語のローマ字は
+/// たまたま英単語に切れる (wok + atta) ので見ない)
+const MIXED_ENGLISH_TAIL: usize = 4;
+
+/// 手 B で区切り直した句の語の字数の下限 (日本語の ん・に の n を英語の in に取る形 (record + in + が) を採らない)
+const MIXED_MIN_WORD: usize = 3;
+
+/// text (空でない) の全部が、英語の次の語の表の語 (2 字以上と a・i) の並びとして読めるか。手 A で、前後の日本語とみた所が
+/// 英語の句の続き (to・to be・a) かもしれないときは見ないため
+fn all_table_words(text: &str, table: &dyn PhraseTable) -> bool {
+    if text.is_empty() { return false; }
+    let n = text.len();
+    let mut ok = vec![false; n + 1];
+    ok[0] = true;
+    for i in 0..n {
+        if !ok[i] { continue; }
+        for j in i + 1..=(i + 20).min(n) {
+            let w = &text[i..j];
+            if (w.len() >= 2 || w == "a" || w == "i") && table.find(w).is_some() { ok[j] = true; }
+        }
+    }
+    ok[n]
+}
+
+/// 今の区切りが崩れているか (表に無い英字の語か、読めない子音 1 字。英字の語のすぐ前の子音 1 字 (abou|t|[the]) も)
+fn phrase_broken(toks: &[Token], known: &dyn Fn(&str) -> bool) -> bool {
+    toks.iter().enumerate().any(|(j, t)| match t.kind {
+        TokenKind::English => !known(&t.raw.to_ascii_lowercase()),
+        TokenKind::Romaji => stray_consonant(toks, j) || (t.raw.len() == 1 && t.raw.bytes().all(|c| c.is_ascii_lowercase() && !is_vowel(c) && c != b'n')
+            && toks.get(j + 1).is_some_and(|next| next.kind == TokenKind::English)),
+    })
+}
+
+/// 2026-12-06 (作者 13:32・まとめ役 13:37): 日本語と同じ並びに混ざった、空白なしの英語の句を分ける (打ち終えの区切りだけ)。
+/// 並び全体が英語の句でない (かなと英字が混ざる) ときに english_phrases から呼ぶ。返すのは並びの区切りと、並びの中の空白の位置。
+/// - 手 A (今の区切りが崩れていない: yu|u|be|no|[sunflower]|[seeds]・[sunflowerseeds]|wo): 続いた英字の語のまとまりが並びに 1 つだけで、
+///   前の日本語が助詞で終わり (MIXED_BEFORE)、後ろの日本語が助詞・助動詞で始まる (MIXED_AFTER) とき、そのまとまりだけを 1 つの並びとみて
+///   phrase_words で分ける (表の 1 語は割らない・つないだ綴りが表の語ならまとめる、は同じ)。英語の句の a・to などが かな に読まれた並び
+///   (a|[few]|[years]・[all]|[items]|to|[all]) は、前後が助詞でないか英字のまとまりが 2 つあるので見ない
+/// - 手 B (崩れている: ra|i|n|[bowtrout]|wo|…): 並びを [日本語][英語の句][日本語] に切る所を探す。前の日本語は助詞で終わる
+///   (MIXED_BEFORE)、後ろの日本語は助詞・助動詞で始まる (MIXED_AFTER) ローマ字として読める所で、句はそれだけを区切り直して
+///   phrase_words が 2 語以上に分ける所。前後の日本語の区切りに英字の語があれば採らない。当たる切り方が 1 つだけのときだけ。
+///   句の所には、今の区切りで表に無い英字の語 (崩れの元) があること (打ちかけの日本語の末尾の崩れで、日本語を英語の句にしない)。
+///   句の語はどれも 3 字以上 (MIXED_MIN_WORD)。手 A は、前か後ろの日本語とみた所が 4 字以下で丸ごと英単語で読める (to・a) なら見ない。
+///   known は、判定の表の語と文脈用の表の語 (online・backup のように今の区切りで英字にした語を崩れに数えない)
+fn mixed_phrase(run: &str, toks: &[Token], table: &dyn PhraseTable, known: &dyn Fn(&str) -> bool, lexicon: &dyn Fn(&str) -> bool,
+                segment_fn: &dyn Fn(&str) -> Vec<Token>) -> Option<(Vec<Token>, Vec<usize>)> {
+    if !toks.iter().any(|t| t.kind == TokenKind::Romaji) {
+        return None;
+    }
+    let english = |raw: &str| Token { raw: raw.to_string(), kind: TokenKind::English };
+    let lowercase_run = |w: &str| w.len() >= PHRASE_MIN_LETTERS && w.bytes().all(|c| c.is_ascii_lowercase());
+    if !phrase_broken(toks, known) {
+        // 手 A: 英字のまとまりが 1 つだけ、前は助詞で終わり後ろは助詞・助動詞で始まる日本語のとき
+        let groups = toks.iter().enumerate().filter(|(k, t)| t.kind == TokenKind::English && (*k == 0 || toks[k - 1].kind != TokenKind::English)).count();
+        let first = toks.iter().position(|t| t.kind == TokenKind::English)?;
+        let last = toks.iter().rposition(|t| t.kind == TokenKind::English)?;
+        let before: String = toks[..first].iter().map(|t| t.raw.as_str()).collect();
+        let after: String = toks[last + 1..].iter().map(|t| t.raw.as_str()).collect();
+        if groups != 1 || !(before.is_empty() || MIXED_BEFORE.iter().any(|p| before.ends_with(p)))
+            || !(after.is_empty() || MIXED_AFTER.iter().any(|p| after.starts_with(p)))
+            || (before.len() <= MIXED_ENGLISH_TAIL && all_table_words(&before, table))
+            || (after.len() <= MIXED_ENGLISH_TAIL && all_table_words(&after, table)) {
+            return None;
+        }
+        let (mut out, mut spaces, mut at, mut k, mut any) = (vec![], vec![], 0, 0, false);
+        while k < toks.len() {
+            if toks[k].kind != TokenKind::English {
+                out.push(toks[k].clone());
+                at += toks[k].raw.len();
+                k += 1;
+                continue;
+            }
+            let mut e = k;
+            while e < toks.len() && toks[e].kind == TokenKind::English { e += 1; }
+            let sub: String = toks[k..e].iter().map(|t| t.raw.as_str()).collect();
+            match lowercase_run(&sub).then(|| phrase_words(&sub, &toks[k..e], table, known, lexicon)).flatten() {
+                Some(words) => {
+                    let mut p = 0;
+                    for (n, w) in words.iter().enumerate() {
+                        out.push(english(&sub[p..p + w.len()]));
+                        p += w.len();
+                        if n + 1 < words.len() { spaces.push(at + p); }
+                    }
+                    any = true;
+                }
+                None => out.extend(toks[k..e].iter().cloned()),
+            }
+            at += sub.len();
+            k = e;
+        }
+        return any.then_some((out, spaces));
+    }
+    // 手 B
+    let n = run.len();
+    let romaji_only = |text: &str| text.is_empty() || (native_romaji_readable(text, false) && segment_fn(text).iter().all(|t| t.kind == TokenKind::Romaji));
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain((2..n).filter(|&s| MIXED_BEFORE.iter().any(|p| run[..s].ends_with(p)))).collect();
+    let ends: Vec<usize> = (1..n).filter(|&e| MIXED_AFTER.iter().any(|p| run[e..].starts_with(p)))
+        .chain(std::iter::once(n)).collect();
+    // 今の区切りで表に無い英字の語の範囲 (崩れの元)。句の所はそのどれかを含む
+    let mut unknown = vec![];
+    let mut at = 0;
+    for t in toks {
+        if t.kind == TokenKind::English && !known(&t.raw.to_ascii_lowercase()) { unknown.push((at, at + t.raw.len())); }
+        at += t.raw.len();
+    }
+    let mut found: Vec<(usize, usize, Vec<String>)> = vec![];
+    for &s in &starts {
+        for &e in &ends {
+            if e <= s || (s == 0 && e == n) || !lowercase_run(&run[s..e]) || !unknown.iter().any(|&(a, b)| s <= a && b <= e) { continue; }
+            if !romaji_only(&run[..s]) || !romaji_only(&run[e..]) { continue; }
+            let phrase = &run[s..e];
+            if let Some(words) = phrase_words(phrase, &segment_fn(phrase), table, known, lexicon).filter(|w| w.iter().all(|w| w.len() >= MIXED_MIN_WORD)) {
+                found.push((s, e, words));
+                if found.len() > 1 { return None; }
+            }
+        }
+    }
+    let (s, e, words) = found.pop()?;
+    let mut out: Vec<Token> = if s > 0 { segment_fn(&run[..s]) } else { vec![] };
+    let mut spaces = vec![];
+    let mut p = s;
+    for (k, w) in words.iter().enumerate() {
+        out.push(english(&run[p..p + w.len()]));
+        p += w.len();
+        if k + 1 < words.len() { spaces.push(p); }
+    }
+    if e < n { out.extend(segment_fn(&run[e..])); }
+    Some((out, spaces))
 }
 
 /// 1 つの並びを英語の句として分けた語 (2 語以上)。分けないなら None。決め方は t12/eval12.py と同じ (dev 2,984 句で決め、test 3,021 句で
@@ -3253,11 +3412,7 @@ fn english_phrases(raw: &str, tokens: Vec<Token>) -> (Vec<Token>, Vec<usize>) {
 /// 5. めったに出ない語を含めば分けない
 fn phrase_words(run: &str, toks: &[Token], table: &dyn PhraseTable, known: &dyn Fn(&str) -> bool, lexicon: &dyn Fn(&str) -> bool) -> Option<Vec<String>> {
     // 崩れ: 表に無い英字の語か、読めない子音 1 字 (英字の語のすぐ前の子音 1 字 (abou|t|[the]) も。っ になる重ねはローマ字の前だけ)
-    let broken = toks.iter().enumerate().any(|(j, t)| match t.kind {
-        TokenKind::English => !known(&t.raw.to_ascii_lowercase()),
-        TokenKind::Romaji => stray_consonant(toks, j) || (t.raw.len() == 1 && t.raw.bytes().all(|c| c.is_ascii_lowercase() && !is_vowel(c) && c != b'n')
-            && toks.get(j + 1).is_some_and(|next| next.kind == TokenKind::English)),
-    });
+    let broken = phrase_broken(toks, known);
     let mut successors: HashMap<usize, HashMap<usize, u32>> = HashMap::new();
     let mut pair = |a: usize, b: usize| successors.entry(a).or_insert_with(|| table.successors(a)).get(&b).copied();
     if !broken {
@@ -7389,6 +7544,49 @@ mod phrase_tests {
         phrase_words(run, &tokens(shape), &table(), &known, &known)
     }
 
+    /// 2026-12-06: mixed_phrase の試し。区切りの関数は表 (打った並び → 区切りの形) で差し替え、表に無い並びはローマ字 1 つ
+    fn mixed(run: &str, shape: &str) -> Option<(String, Vec<usize>)> {
+        let known = |w: &str| ["see", "you", "tomorrow", "bag", "level", "seven", "week", "end", "weekend", "plans", "about", "the"].contains(&w);
+        let segment_fn = |text: &str| -> Vec<Token> {
+            let shapes = [("seeyoutomorrow", "[see]|[you]|[tomorrow]"), ("tomorrowwo", "[tomorrow]|wo"), ("seeyou", "[see]|[you]"), ("wo", "wo"),
+                          ("yuubeno", "yu|u|be|no"), ("weekendplans", "[weekend]|[plans]"), ("dewa", "de|wa")];
+            shapes.iter().find(|(raw, _)| *raw == text).map(|(_, shape)| tokens(shape)).unwrap_or_else(|| tokens(text))
+        };
+        mixed_phrase(run, &tokens(shape), &table(), &known, &known, &segment_fn).map(|(toks, spaces)| {
+            let mut shown = String::new();
+            let mut at = 0;
+            for t in &toks {
+                if spaces.contains(&at) { shown.push(' '); }
+                shown += &if t.kind == TokenKind::English { format!("[{}]", t.raw) } else { t.raw.clone() };
+                at += t.raw.len();
+            }
+            (shown, spaces)
+        })
+    }
+
+    #[test]
+    fn splits_english_phrases_mixed_with_japanese() {
+        // 手 A: 区切りが崩れていない並びは、かなに挟まれた英字の語のまとまりだけを句として分ける (前に日本語・後ろに助詞)
+        assert_eq!(mixed("yuubenoseeyoutomorrow", "yu|u|be|no|[see]|[you]|[tomorrow]"),
+                   Some(("yuubeno[see] [you] [tomorrow]".into(), vec![10, 13])));
+        assert_eq!(mixed("weekendplanswo", "[weekend]|[plans]|wo"), Some(("[weekend] [plans]wo".into(), vec![7])));
+        // 表の 1 語だけのまとまり・2 語の並びが表に無いまとまりは分けない (今の決め方のまま)
+        assert_eq!(mixed("sonobag", "so|no|[bag]"), None);
+        assert_eq!(mixed("sevenlevelwo", "[seven]|[level]|wo"), None);
+        // 手 B: 崩れた並び (表に無い英字の語 [row] がある) は、[英語の句][助詞で始まる日本語] に切る
+        assert_eq!(mixed("seeyoutomorrowwo", "se|e|yo|u|to|mo|r|[row]|wo"), Some(("[see] [you] [tomorrow]wo".into(), vec![3, 6])));
+        // 崩れの元 (表に無い英字の語) が句の所の外にしか無ければ採らない (打ちかけの末尾の崩れで日本語を英語にしない)
+        assert_eq!(mixed("seeyoutomorrowwo", "se|e|yo|u|to|mo|r|ro|w|[wo]"), None);
+        // 手 A: 英字のまとまりが 2 つあるか、前後が助詞でなければ見ない
+        assert_eq!(mixed("seeyoutobag", "[see]|[you]|to|[bag]"), None);
+        assert_eq!(mixed("aseeyoutomorrow", "a|[see]|[you]|[tomorrow]"), None);
+        // (上の並びでは seeyou + tomorrowwo の切り方も句になるが、後ろの tomorrowwo の区切りが [tomorrow]|wo と英字を含むので採らず、切り方は 1 つ)
+        // 前の日本語 (助詞で終わる) + 句 + 後ろの日本語
+        assert_eq!(mixed("yuubenoweekendplansdewa", "yu|u|be|no|we|e|ke|n|[dplans]|de|wa"), Some(("yu|u|be|no[weekend] [plans]de|wa".replace('|', ""), vec![14])));
+        // かなが無い並び (英語だけ) はここでは見ない
+        assert_eq!(mixed("seeyoutomorrow", "[see]|[you]|[tomorrow]"), None);
+    }
+
     #[test]
     fn splits_a_run_whose_current_segmentation_is_broken() {
         // 今の区切りに表に無い英字 [w] がある → 次の語の表で see you tomorrow
@@ -7543,6 +7741,25 @@ mod probe_tests {
                 .or_else(|| english_name_case(w)).unwrap_or_else(|| w.to_string());
             let dash = |o: Option<String>| o.unwrap_or_else(|| "-".into());
             out.push_str(&format!("{w}\t{alone}\t{}\t{glued}\t{}\n", dash(other_case_form(w, &alone)), dash(other_case_form(w, &glued))));
+        }
+        std::fs::write(format!("{path}.out.tsv"), out).unwrap();
+    }
+
+    /// 2026-12-06: 打ち終えの区切り (英語の句の空白つき、segment_finishing_with_spaces) を書き出す (AZK_PHRASE_TOKEN_PROBE に 1 行 1 入力。
+    /// 結果は <path>.out.tsv に 入力<TAB>区切り (英字の語は [ ]、空白の位置に空白、語の間は |))。AZK_PHRASE_MIXED=0 で前の形
+    #[test]
+    fn phrase_token_probe() {
+        let Ok(path) = std::env::var("AZK_PHRASE_TOKEN_PROBE") else { return };
+        let mut out = String::new();
+        for raw in std::fs::read_to_string(&path).unwrap().lines().map(|l| l.split('\t').next().unwrap_or("").trim()).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+            let (tokens, spaces) = segment_finishing_with_spaces(raw);
+            let (mut shown, mut at) = (vec![], 0);
+            for t in &tokens {
+                let space = if spaces.contains(&at) { " " } else { "" };
+                shown.push(match t.kind { TokenKind::English => format!("{space}[{}]", t.raw), TokenKind::Romaji => format!("{space}{}", t.raw) });
+                at += t.raw.len();
+            }
+            out.push_str(&format!("{raw}\t{}\n", shown.join("|")));
         }
         std::fs::write(format!("{path}.out.tsv"), out).unwrap();
     }
