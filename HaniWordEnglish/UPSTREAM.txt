@@ -77,3 +77,7 @@ known_latin_word: 英字の語が表・覚えた語にあるか (打ち間違い
 # さらに Windows 版の枝 f/arrowkana の commit を auto_english.rs に当てたもの (patches/non_windows.patch と重ならない)
 a241b35  かなのすぐ後ろで打った矢印の近道 (zh・zj・zk・zl) を矢印の綴りとして読む
 4e87ae3d1230d7fa8d9f80b27b65e1aa66615cfe  auto_english.rs (当てたあと)
+
+# iPad 版で upstream/engine/next_word.rs に当てた手直し (Windows 版には無い)
+map_file: unix (iOS・Linux) では mmap で読み取り専用に写像する (前は std::fs::read で読んで持っていた。次の語の表は 20MB ほどあり、キーボードの拡張のメモリの上限に響く)。
+    写像できなければ前の形に戻る。Windows でも unix でもないときは前の形のまま

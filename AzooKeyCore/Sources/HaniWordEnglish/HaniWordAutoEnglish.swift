@@ -70,6 +70,22 @@ public struct HaniWordAutoEnglish: Sendable {
         word.withCString { hw_english_known_word($0) }
     }
 
+    /// 打ち終えの区切りで空白を入れて確定した text (打った列 raw) を「取り消す」で戻すとき、この IME の間は分けない英字の並び (小文字)。空白を入れていなければ空
+    public static func spacedPhraseRuns(text: String, raw: String) -> [String] {
+        guard let pointer = text.withCString({ textPointer in raw.withCString { hw_english_spaced_phrase_runs(textPointer, $0) } }) else {
+            return []
+        }
+        defer { hw_english_free(pointer) }
+        return String(cString: pointer).split(separator: "\n").map(String.init)
+    }
+
+    /// 空白を入れた英語の句・製品名を「取り消す」で戻した。この IME の間は同じ並びを分けない
+    public static func declinePhrases(_ runs: [String]) {
+        for run in runs {
+            run.withCString { hw_english_decline_phrase($0) }
+        }
+    }
+
     public static func keySymbolForm(_ text: String) -> String {
         let fullwidthSymbols: ClosedRange<Character> = "\u{FF01}"..."\u{FF5E}"
         let otherSymbols: Set<Character> = ["“", "”", "‘", "’", "￥"]

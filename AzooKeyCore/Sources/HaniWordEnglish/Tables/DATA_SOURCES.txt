@@ -27,3 +27,6 @@ HaniWord の英字の打ち分けが読む表の出典 (HaniWord の Windows 版
   (文そのものは入らない)。数える読みの選別に azooKey の辞書、語の切り方と読みに SudachiDict を使用。このファイルは CC BY-SA 4.0。
   出どころの全文は EXTRA_DICTIONARIES_LICENSE.txt の「同音の語の組み合わせの表」。Git LFS で持つ (表を作り直したら、この項の版と SHA-256 を書き直す)。
 - okurigana_honsoku.tsv (送り仮名の本則の形と許容の形の組): 送り仮名の付け方 (昭和 48 年内閣告示) と常用漢字表の訓をもとに、azooKey の辞書の語から作成 (HaniWord の Windows 版と同じ表)。
+- next_words/next_en.hwn (英語の句を語ごとに分けるときに引く、次の語の表): Windows 版の配布物の next_words/next_en.hwn と同じファイル (SHA-256 は next_words/SHA256SUMS.txt)。
+  FineWeb (sample-10BT、ODC-By 1.0。Common Crawl の利用規約にも従う) と Tatoeba (CC BY 2.0 FR、一部 CC0) の英語の文の、隣り合う 2 語の数から作った表で、
+  候補にする語は english_words_scowl.txt・english_words_context.txt・english_terms.txt の語。表には語の組と点数だけが入り、文章そのものは入っていない。このファイルは CC BY-SA 4.0。

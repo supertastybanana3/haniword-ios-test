@@ -32,6 +32,10 @@ bool hw_english_only_at_boundary(const char *reading, const char *typed);
 char *hw_english_kana_form(const char *typed);
 // 英字の語が、英単語の表・社名と製品名の表・文脈の表・覚えた英字の語のどれかにあるか
 bool hw_english_known_word(const char *word);
+// 打ち終えの区切りで空白を入れて確定した text (打った列 raw) を「取り消す」で戻すとき、この IME の間は分けない英字の並び (1 行に 1 つ)。無ければ NULL。hw_english_free で放す
+char *hw_english_spaced_phrase_runs(const char *text, const char *raw);
+// 空白を入れた英語の句・製品名を「取り消す」で戻した。この IME の間は同じ並びを分けない
+void hw_english_decline_phrase(const char *run);
 // iPad の日本語の面・数字と記号の面のキーで打った字の形 (! → ！、( → ( など。設定 fullwidth_symbols に従う)。返り値は hw_english_free で放す
 char *hw_english_key_symbol_form(const char *text);
 // 候補を選んでいるときに数字を打ったら、確定せずに入力に戻して読みの最後の 。、 を小数点・桁区切りに直すか (char_before は入力を始めたときのキャレットの直前の字、無ければ 0)

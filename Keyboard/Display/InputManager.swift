@@ -545,6 +545,7 @@ final class InputManager {
         // HaniWord: 隣のキーの打ち間違いの候補を選んだら、英字の判定の知らせ・利用者の打鍵への合わせも、直した列で
         self.prepareCommitForTypo(candidate: candidate, byUser: byUser, consumesAll: self.composingText.isEmpty)
         self.lastCommitUndo = byUser && self.composingText.isEmpty ? (candidate.text, restore) : nil
+        self.noteSpacedCommit(text: candidate.text, restore: byUser && self.composingText.isEmpty ? restore : nil)
         self.resetLiveStaging()
         self.autoEnglish.didComplete(text: candidate.text, remaining: self.composingText, byUser: byUser, selectedCandidate: byUser)
         self.displayedTextManager.updateComposingText(composingText: self.composingText, completedPrefix: candidate.text, isSelected: self.isSelected)
@@ -786,6 +787,7 @@ final class InputManager {
         let byUser = shouldModifyDisplayedText && !self.autoEnglishClosing
         self.prepareCommitForTypo(candidate: candidate, byUser: byUser, consumesAll: self.composingText.isEmpty)
         self.lastCommitUndo = byUser && self.composingText.isEmpty ? (candidate.text, restore) : nil
+        self.noteSpacedCommit(text: candidate.text, restore: byUser && self.composingText.isEmpty ? restore : nil)
         self.autoEnglish.didComplete(
             text: candidate.text,
             remaining: shouldModifyDisplayedText ? self.composingText : ComposingText(),
@@ -824,6 +826,13 @@ final class InputManager {
     ///   - simpleInsert: `ComposingText`を作るのではなく、直接文字を入力し、変換候補を表示しない。
     ///   - inputStyle: 入力スタイル
     @MainActor func input(text: String, requireSetResult: Bool = true, simpleInsert: Bool = false, inputStyle: InputStyle) {
+        // HaniWord: 空白を入れて確定した直後の「取り消す」(確定した字を消して打った列を入れ直す) なら、この IME の間は同じ並びを分けない
+        if let spaced = self.spacedCommitUndo {
+            self.spacedCommitUndo = nil
+            if self.composingText.isEmpty && text == spaced.restore {
+                HaniWordAutoEnglish.declinePhrases(spaced.runs)
+            }
+        }
         // HaniWord: 知らせの無いままアプリが欄を空にしていたら (送信)、前の入力を捨ててから新しく打ち始める (前の字を下線ごと戻さない)
         if !self.composingText.isEmpty, self.hostClearedField(at: "input") {
             self.discardCompositionAfterHostClear()
@@ -1409,6 +1418,19 @@ final class InputManager {
         self.autoEnglishSpacedCommit = false
         self.input(text: " ", simpleInsert: true, inputStyle: .direct)
         return actions
+    }
+
+    /// HaniWord: 打ち終えの区切りで空白を入れて確定した (英語の句・製品名) ときの、打った列と、「取り消す」で戻したらこの IME の間は分けない並び
+    private var spacedCommitUndo: (restore: String, runs: [String])?
+
+    /// HaniWord: 空白を入れて確定したかを覚える (Windows 版の確定直後の Backspace の UndoAutocorrect と同じく、「取り消す」で戻したら同じ並びを分けない)
+    @MainActor private func noteSpacedCommit(text: String, restore: String?) {
+        guard let restore, text.contains(" ") else {
+            self.spacedCommitUndo = nil
+            return
+        }
+        let runs = HaniWordAutoEnglish.spacedPhraseRuns(text: text, raw: restore)
+        self.spacedCommitUndo = runs.isEmpty ? nil : (restore, runs)
     }
 
     /// HaniWord: 直前の確定を取り出す (「取り消す」を出すため。1 度だけ)
