@@ -1520,11 +1520,15 @@ final class InputManager {
         }
         self.kanaKanjiConverter.updateLeftContext(rcid: nil)
         let bos = self.kanaKanjiConverter.requestCandidates(input, options: options)
+        // HaniWord: 左の文脈の記録 (字数と終わりの字の種類・決めた品詞の番号だけ。字そのものは出さない)
+        let leftShape = "leftpos len=\(leftText.count) last=\(HaniWordHostEventLog.characterClass(leftText.last)) committed=\(self.lastCommittedLeft.map { leftText.hasSuffix($0.text) } ?? false) start=\(start.map(String.init) ?? "nil") input=\(input.convertTarget.count)"
         guard let start, let bosFirst = HaniWordCandidates.firstExactReading(bos.mainResults, reading: input.convertTarget)?.data.first else {
+            HaniWordHostEventLog.note(leftShape + " -> bos")
             return bos
         }
         let key = "\(start)\u{1}\(leftText.suffix(16))\u{1}\(bosFirst.ruby)\u{1}\(bosFirst.lcid)"
         if self.leftWordDecisionMemo[key] == false {
+            HaniWordHostEventLog.note(leftShape + " bosLcid=\(bosFirst.lcid) -> bos (memo)")
             return bos
         }
         self.kanaKanjiConverter.updateLeftContext(rcid: start)
@@ -1541,6 +1545,7 @@ final class InputManager {
             self.leftWordDecisionMemo.removeAll(keepingCapacity: true)
         }
         self.leftWordDecisionMemo[key] = useLeft
+        HaniWordHostEventLog.note(leftShape + " bosLcid=\(bosFirst.lcid) leftLcid=\(first.lcid) -> \(useLeft ? "left" : "bos")")
         if useLeft {
             return converted
         }
@@ -1593,6 +1598,7 @@ final class InputManager {
             // HaniWord: AI の清書は、英字の語のすぐ後ろから打ち始めた かな だけを 名詞・一般 (1285) の右からつなぐ (a22488d のまま)
             self.kanaKanjiConverter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: leftText))
             conversion = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
+            HaniWordHostEventLog.note("aileft len=\(leftText.count) last=\(HaniWordHostEventLog.characterClass(leftText.last)) input=\(inputData.convertTarget.count)")
         } else {
             // HaniWord: 辞書だけの変換は、左の文脈が文の区切りで終わっていなければ、新しく打ち始めたかなを左の語の品詞からつなぐ
             // (確定した 紙 のあとの にかく を 仁鶴 にしない。HaniWordLeftPos、Windows 版の left_pos と同じ決まり)
