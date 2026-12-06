@@ -712,6 +712,8 @@ public final class DicdataStore {
         self.markLearnedReadingCorrections(&pendingElements, state: state)
         // HaniWord (iPad、学習の効きすぎの根の直し): 辞書に同じ読み・同じ字の語がある学習の語の点を、辞書の値＋持ち上げまでに抑える
         self.capLearnedValues(&pendingElements, state: state)
+        // HaniWord (試し、既定は切): 同じ読みの 漢字だけの字 と その字＋送り仮名 の組で、送り仮名のない形を下げる (HaniWordShortInput.okuriRule)
+        HaniWordShortInput.applyOkuriRule(&pendingElements)
         // HaniWord (iPad): 変換に出さない語と読みの組 (head でないもの) は、値を大きく下げて変換の道から外す (格子には残すので、候補の一覧の後ろには出る)
         if !state.suppressedReadings.isEmpty {
             for i in pendingElements.indices where state.suppressedReadings[pendingElements[i].element.word + "\t" + pendingElements[i].element.ruby] == false {
@@ -1113,7 +1115,7 @@ public final class DicdataStore {
             } else {
                 // カタカナとひらがなが異なる場合は両方追加
                 let hiraganaElement = DicdataElement(word: hiragana, ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -13)
-                let katakanaElement = DicdataElement(ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -14)
+                let katakanaElement = DicdataElement(ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: HaniWordShortInput.singleKatakana ? HaniWordShortInput.singleKatakanaValue : -14)
                 result.append(hiraganaElement)
                 result.append(katakanaElement)
             }
@@ -1287,7 +1289,8 @@ public final class DicdataStore {
         if !self.ccParsed[former] {
             self.loadCCLine(former)
         }
-        return self.ccLines[former]?[latter] ?? -25
+        let value = self.ccLines[former]?[latter] ?? -25
+        return HaniWordShortInput.adjustsConnection ? HaniWordShortInput.connectionValue(former, latter, value) : value
     }
 
     struct CCLatter: ~Copyable {
@@ -1295,7 +1298,8 @@ public final class DicdataStore {
         let ccLine: [PValue]?
 
         borrowing func get(_ latter: Int) -> PValue {
-            self.ccLine?[latter] ?? -25
+            let value = self.ccLine?[latter] ?? -25
+            return HaniWordShortInput.adjustsConnection ? HaniWordShortInput.connectionValue(self.former, latter, value) : value
         }
     }
 

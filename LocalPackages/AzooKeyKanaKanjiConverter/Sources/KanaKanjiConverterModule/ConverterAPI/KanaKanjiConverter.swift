@@ -1457,6 +1457,7 @@ public final class KanaKanjiConverter {
         if options.shouldResetMemory {
             self.resetMemory()
         }
+        HaniWordShortInput.inputLength = inputData.convertTarget.count
         self.dicdataStoreState.updateIfRequired(options: options)
         let needTypoCorrection = self.isClassicTypoCorrectionEnabled(options)
 
