@@ -32,7 +32,7 @@ final class HaniWordDomainsTests: XCTestCase {
     ]
 
     static let expectedAlways = [
-        "core_forms", "core_interjections", "core_ipad_words", "core_misreadings", "core_mozc", "core_mozcprefix", "core_names", "core_phrases", "core_products", "core_rare_kanji",
+        "core_forms", "core_interjections", "core_ipad_words", "core_misreadings", "core_mozc", "core_mozcprefix", "core_mozcrenyou", "core_names", "core_phrases", "core_products", "core_rare_kanji",
         "core_reading_fixes", "core_roles", "core_words",
     ]
 
@@ -231,13 +231,13 @@ final class HaniWordDomainsTests: XCTestCase {
         )
     }
 
-    /// Mozc でよく使う語の表 (core_mozc・core_mozcprefix) の語は、本体の辞書では 1 語で出ず (語を組み合わせた形だけ)、表を読むと 1 語で出る
+    /// Mozc でよく使う語の表 (core_mozc・core_mozcprefix・core_mozcrenyou) の語は、本体の辞書では 1 語で出ず (語を組み合わせた形だけ)、表を読むと 1 語で出る
     func testMozcWordsAppearAsOneWord() throws {
         let dir = try self.dictionaries()
         let memory = try self.temporaryDirectory("HaniWordMozc")
         defer { try? FileManager.default.removeItem(at: memory) }
         let converter = KanaKanjiConverter.withDefaultDictionary()
-        let samples = [("しようばん", "試用版"), ("かくきかく", "各規格")]
+        let samples = [("しようばん", "試用版"), ("かくきかく", "各規格"), ("のばしぼう", "伸ばし棒")]
         let oneWord = { (reading: String, word: String) in
             self.candidates(converter, reading, memory: memory).contains { $0.text == word && $0.data.count == 1 }
         }
