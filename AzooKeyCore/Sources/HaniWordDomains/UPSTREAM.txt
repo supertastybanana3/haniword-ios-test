@@ -69,12 +69,14 @@ Dictionaries/ の中身
   並び: いつも読む追加辞書 + オンの分野 + 選んだ方言 + オンのくだけた言葉
   core_misreadings の語には isReadingCorrection、core_rare_kanji の語には isRareSpelling の印を付ける
 
-Mozc でよく使う語の表 (domain_core_mozc.*・domain_core_mozcprefix.*、いつも読む追加辞書、2026-12-06)
+Mozc でよく使う語の表 (domain_core_mozc.*・domain_core_mozcprefix.*・domain_core_mozcrenyou.*、いつも読む追加辞書、2026-12-06)
   出どころ: HaniWord for Windows の作業の枝 c/mozcgaps-v020 (commit 9e1e61e) の extra_dictionaries/core_mozc.tsv (5,785 行)・core_mozcprefix.tsv (1,196 行)。
   iPad 版の本体の辞書 (4d41852) は Windows 版と版が違うので、iPad 版の本体の辞書といつも読む追加辞書に同じ読み・表記がある行 (147 行) と、
   iPad 版の本体の辞書で同じ表記が別の読みで新しく出る行 (5 行) を外し、名詞の行で読みが本体の辞書の動詞・形容詞の活用形の行の読みと同じ物
   (音ズレ オトズレ・使用可 シヨウカ など 37 行。訪れ・しようか を押しのけるため) を外した (core_mozc 5,603 行・core_mozcprefix 1,189 行。値は Windows 版のまま)。
   書き出し: fa41fbb の tools/domain/build_domain.py で --always core_mozc core_mozcprefix、--chid は iPad 版の本体の辞書の charID.chid (12 ファイル・398KB)。
+  動詞の連用形＋名詞の 1 語の表 core_mozcrenyou (52 行、伸ばし棒 など) も同じ枝の commit 2e84035 の extra_dictionaries/core_mozcrenyou.tsv から、同じ引き直しで (外す行 0)
+  --always core_mozcrenyou として書き出した (3 ファイル・4KB)。
   ライセンス: LICENSE_extra.txt の「Mozc ではよく使う語」の節と「Mozc の公開辞書のファイルの許諾」。
 
 iPad 版だけの追加の語 (domain_core_ipad_words.*、いつも読む追加辞書)

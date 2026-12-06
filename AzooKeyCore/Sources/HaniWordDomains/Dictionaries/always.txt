@@ -5,6 +5,7 @@ core_ipad_words
 core_misreadings
 core_mozc
 core_mozcprefix
+core_mozcrenyou
 core_names
 core_phrases
 core_products

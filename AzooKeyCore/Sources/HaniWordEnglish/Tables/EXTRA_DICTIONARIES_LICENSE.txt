@@ -193,15 +193,17 @@ HaniWord のプログラム (MIT License) とは別に、次の材料ごとの�
   取得を断っているサイト (robots.txt や AI の取得を断る表示) のページは使っていません。
 caution_notes.txt と、misuse_notes.tsv の 差別・言い換え の行は CC BY-SA 4.0 で配布します。作り方は tools/caution/README.md にあります。
 
-■ Mozc ではよく使う語 (core_mozc・core_mozcprefix、2026-12-06)
+■ Mozc ではよく使う語 (core_mozc・core_mozcprefix・core_mozcrenyou、2026-12-06)
 - Mozc の公開辞書 (上の活用形と同じ。下の「Mozc の公開辞書のファイルの許諾」) の読みと表記を選びました (編集・加工)。
   Mozc の公開辞書の内容語のうち、Mozc の値がよく使う側にあり、azooKey の辞書といつも入れる追加辞書に同じ読みと表記が無く、
   配る版の変換で見出しどおりに出なかった語です。句・表記の揺れ・珍しい表記・標準でない読みは除きました (表記と読みの確かめに
   JMdict と SudachiDict の正規化表記を使いましたが、表に入るのは Mozc の公開辞書の読みと表記だけです)。
   core_mozcprefix は、そのうち接頭語＋名詞の 1 語 (誤入力 など) を、同じ考えで別の表にしたものです。
-  core_mozc.tsv・core_mozcprefix.tsv と、そこから作る domain_core_mozc.*・domain_core_mozcprefix.* には、下の「Mozc の公開辞書のファイルの許諾」の表示が当たります。
+  core_mozcrenyou は、そのうち動詞の連用形＋名詞の 1 語 (伸ばし棒 など) を、同じ考えで別の表にしたものです (JMdict か SudachiDict に
+  1 つの見出しとしてある語だけを選びました。表に入るのは Mozc の公開辞書の読みと表記だけです)。
+  core_mozc.tsv・core_mozcprefix.tsv・core_mozcrenyou.tsv と、そこから作る domain_core_mozc.*・domain_core_mozcprefix.*・domain_core_mozcrenyou.* には、下の「Mozc の公開辞書のファイルの許諾」の表示が当たります。
 
-■ Mozc の公開辞書のファイルの許諾 (core_forms・core_words・core_mozc・core_mozcprefix・core_misreadings の読み間違い・misreading_candidates.tsv の読み間違い・japanese_names_romaji.txt・hyouki_groups.tsv の種類。Mozc の LICENSE の次の項を原文のまま)
+■ Mozc の公開辞書のファイルの許諾 (core_forms・core_words・core_mozc・core_mozcprefix・core_mozcrenyou・core_misreadings の読み間違い・misreading_candidates.tsv の読み間違い・japanese_names_romaji.txt・hyouki_groups.tsv の種類。Mozc の LICENSE の次の項を原文のまま)
 
 Files: src/data/dictionary*
 
