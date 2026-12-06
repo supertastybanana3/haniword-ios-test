@@ -32,7 +32,8 @@ final class HaniWordDomainsTests: XCTestCase {
     ]
 
     static let expectedAlways = [
-        "core_forms", "core_interjections", "core_ipad_words", "core_misreadings", "core_names", "core_phrases", "core_products", "core_rare_kanji", "core_reading_fixes", "core_roles", "core_words",
+        "core_forms", "core_interjections", "core_ipad_words", "core_misreadings", "core_mozc", "core_mozcprefix", "core_names", "core_phrases", "core_products", "core_rare_kanji",
+        "core_reading_fixes", "core_roles", "core_words",
     ]
 
     /// いつも読む追加辞書の語 (感動詞・製品名・役割語の表は、かなやカタカナのままで本体の辞書だけでも出る語ばかりなので、例は置かない)
@@ -228,6 +229,25 @@ final class HaniWordDomainsTests: XCTestCase {
             HaniWordDomainDictionaries.parseValueOverrides("# 説明\nくつわ\t轡\t-14.5\nカタ\t型\t-3\nたか\t高\t5\nやす\t安\tx\n"),
             ["クツワ\t轡": -14.5, "カタ\t型": -3]
         )
+    }
+
+    /// Mozc でよく使う語の表 (core_mozc・core_mozcprefix) の語は、本体の辞書では 1 語で出ず (語を組み合わせた形だけ)、表を読むと 1 語で出る
+    func testMozcWordsAppearAsOneWord() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordMozc")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let samples = [("しようばん", "試用版"), ("かくきかく", "各規格")]
+        let oneWord = { (reading: String, word: String) in
+            self.candidates(converter, reading, memory: memory).contains { $0.text == word && $0.data.count == 1 }
+        }
+        for (reading, word) in samples {
+            XCTAssertFalse(oneWord(reading, word), "本体の辞書だけで 1 語で出る: \(word)")
+        }
+        self.apply(converter, directory: dir, off: Self.expectedNames)
+        for (reading, word) in samples {
+            XCTAssertTrue(oneWord(reading, word), "Mozc の表の語が 1 語で出ない: \(word)")
+        }
     }
 
     /// いつも読む追加辞書の語は、設定によらず (分野を全部オフにしても) 候補に出る。
