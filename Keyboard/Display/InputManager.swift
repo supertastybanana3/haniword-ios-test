@@ -102,6 +102,12 @@ final class InputManager {
     private var collocMemo: [String: DicdataElement?] = [:]
     /// HaniWord: 同音語の全文で引いた読みごとの同音語 (入力を終えるまで覚える。手が止まるたびの AI の清書で同じ読みを引き直さない)
     private var homophoneMemo: [String: [[DicdataElement]]] = [:]
+    /// HaniWord: 辞書だけの変換で左の語の品詞からつないだ結果を採ったときの、その始まりの品詞 (文頭からの結果を採ったら nil。辞書に無い語の救いの左に使う)
+    private var leftWordStartUsed: Int?
+    /// HaniWord: 辞書に無い語の救いで出した候補の表記 (確定しても学習に書かない)
+    private var rescuedCandidateTexts: Set<String> = []
+    /// HaniWord: 読み (カタカナ) が、左右とも数接続でない接頭詞の辞書の語にあるかの覚え
+    private var prefixReadingMemo: [String: Bool] = [:]
     /// HaniWord: 今の一覧に同音語の全文として入れた候補の表記 (大文字小文字のもう一方の形をそのすぐ後ろに置くため)
     private var homophoneAddedTexts: Set<String> = []
     /// HaniWord: 同音の語の組み合わせの表 (キーボードを出したときに裏で写像して読む。読み終わるまでは選び直さない)
@@ -525,8 +531,9 @@ final class InputManager {
             return
         }
         self.altInputHandler?.noteCommitted(candidate)
-        // 読み間違いの本来の形 (「もしかして」の候補) は、読み間違いの読みで覚えない (読み間違いを強めない)
-        if HaniWordLearningGuard.admit(candidate) && candidate.misreadingNote == nil {
+        // 読み間違いの本来の形 (「もしかして」の候補) は、読み間違いの読みで覚えない (読み間違いを強めない)。
+        // 辞書に無い語の救いで出した候補 (継ぎはぎを 1 語のかなにした形) も覚えない
+        if HaniWordLearningGuard.admit(candidate) && candidate.misreadingNote == nil && !self.rescuedCandidateTexts.contains(candidate.text) {
             self.kanaKanjiConverter.updateLearningData(candidate)
         } else {
             self.kanaKanjiConverter.updateLearningData(HaniWordLearningGuard.notLearned(candidate))
@@ -1521,6 +1528,7 @@ final class InputManager {
             self.leftTailRcid(key, options: options)
         }
         self.kanaKanjiConverter.updateLeftContext(rcid: nil)
+        self.leftWordStartUsed = nil
         let bos = self.kanaKanjiConverter.requestCandidates(input, options: options)
         // HaniWord: 左の文脈の記録 (字数と終わりの字の種類・決めた品詞の番号だけ。字そのものは出さない)
         let leftShape = "leftpos len=\(leftText.count) last=\(HaniWordHostEventLog.characterClass(leftText.last)) committed=\(self.lastCommittedLeft.map { leftText.hasSuffix($0.text) } ?? false) start=\(start.map(String.init) ?? "nil") input=\(input.convertTarget.count)"
@@ -1549,6 +1557,7 @@ final class InputManager {
         self.leftWordDecisionMemo[key] = useLeft
         HaniWordHostEventLog.note(leftShape + " bosLcid=\(bosFirst.lcid) leftLcid=\(first.lcid) -> \(useLeft ? "left" : "bos")")
         if useLeft {
+            self.leftWordStartUsed = start
             return converted
         }
         // 文頭からの結果を使う。変換器の格子も文頭からの物に戻す (頭の文節を確定するときに、変換器が今の格子を使う)
@@ -1616,6 +1625,12 @@ final class InputManager {
         // 1 番目に来ても、次候補 (空白) で選ぶのは打った読みの変換。誤り直しの候補は 2 番目以降に残る)
         if LiveConversionManager.prefersExactReading && HaniWordAutoEnglish.pendingRomanTail(of: inputData).isEmpty {
             HaniWordCandidates.preferExactReading(&conversion.mainResults, reading: inputData.convertTarget)
+        }
+        // HaniWord: 辞書に無い語の読みが 接頭詞の お・ご ＋ 別の語 や短い語の細切れの継ぎはぎになった 1 番を、区間ごとに 1 語のカタカナ・かなに
+        // (辞書だけの変換だけ。替えた形を 1 番目に、もう一方の表記を 2 番目に、元の 1 番目をその後ろに残す。Windows 版と同じ決まり)
+        self.rescuedCandidateTexts = []
+        if !useAI, HaniWordUnknownRescue.isEnabled {
+            self.insertingUnknownRescue(&conversion.mainResults, inputData: inputData, options: options)
         }
         // HaniWord: かなで書いた語の途中に短い読みを差し込んだら、辞書だけの変換では左のかなとつなげて引き、語の途中ならかなのまま (Windows 版と同じ)
         if !useAI, let kana = self.insertionJoinKana(inputData, restoring: options) {
@@ -2224,6 +2239,45 @@ extension InputManager {
         let alternate = Candidate(text: data.map(\.word).joined(), value: head.value, composingCount: .surfaceCount(data.map(\.ruby).joined().count),
                                   lastMid: data.last?.mid ?? head.lastMid, data: data)
         return HaniWordCaseAlternate.placing(candidates, alternate: alternate, homophones: self.homophoneAddedTexts, keepSecond: keepSecond, text: \.text)
+    }
+
+    /// HaniWord: 辞書に無い語の救い (HaniWordUnknownRescue) を 1 番目の候補 (読みが打った読みとちょうど同じとき) に当て、替わったら一覧の頭に入れる
+    @MainActor private func insertingUnknownRescue(_ candidates: inout [Candidate], inputData: ComposingText, options: ConvertRequestOptions) {
+        guard let first = candidates.first, HaniWordCandidates.reading(of: first) == HaniWordCandidates.katakana(inputData.convertTarget) else {
+            return
+        }
+        let converter = self.kanaKanjiConverter
+        let isPrefixReading = { (reading: String) -> Bool in
+            if let hit = self.prefixReadingMemo[reading] {
+                return hit
+            }
+            var composing = ComposingText()
+            composing.insertAtCursorPosition(reading.toHiragana(), inputStyle: .direct)
+            let found = converter.dictionaryWordCandidates(composing, options: options).contains {
+                $0.ruby == reading && $0.lcid == $0.rcid && HaniWordUnknownRescue.prefixCids.contains($0.lcid)
+            }
+            if self.prefixReadingMemo.count >= 256 {
+                self.prefixReadingMemo.removeAll()
+            }
+            self.prefixReadingMemo[reading] = found
+            return found
+        }
+        let connection = { (left: Int, right: Int) in converter.connectionValue(left, right) }
+        guard let katakana = HaniWordUnknownRescue.rescue(first.data, leftRcid: self.leftWordStartUsed, plain: .katakana, connection: connection, isPrefixReading: isPrefixReading),
+              let hiragana = HaniWordUnknownRescue.rescue(first.data, leftRcid: self.leftWordStartUsed, plain: .hiragana, connection: connection, isPrefixReading: isPrefixReading) else {
+            return
+        }
+        @KeyboardSetting(.haniwordUnknownRescueKatakana) var katakanaFirst
+        let make = { (rescue: HaniWordUnknownRescue.Rescue) in
+            Candidate(text: rescue.text, value: first.value, composingCount: first.composingCount, lastMid: first.lastMid, data: rescue.data)
+        }
+        var inserted = katakanaFirst ? [make(katakana), make(hiragana)] : [make(hiragana), make(katakana)]
+        if inserted[0].text == inserted[1].text {
+            inserted.removeLast()
+        }
+        candidates.removeAll { candidate in inserted.contains { $0.text == candidate.text } }
+        candidates.insert(contentsOf: inserted, at: 0)
+        self.rescuedCandidateTexts = Set(inserted.map(\.text))
     }
 
     /// HaniWord: 読み間違いの「もしかして」と読みのゆれの形を一覧に足し、注記を覚える (HaniWordMisreadings。表に当たらない読みでは何もしない)
