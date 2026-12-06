@@ -19,6 +19,10 @@ on:
         description: "marked_e2e で流す試験の名前 (空なら HaniWordMarkedRangeUITests の全部。例: test10_UIKitInsideKanaWord)"
         type: string
         default: ""
+      leftpos_mode:
+        description: "leftpos_dump の形 (before か after)"
+        type: string
+        default: "before"
       leftpos_dump:
         description: "IPA を作らず、暗号にして置いた組 (probe_data/particle_head.tsv.enc) で、左の文脈のあとに打った続きの変換を書き出す (成果物は暗号)"
         type: boolean
@@ -724,6 +728,7 @@ jobs:
           TEST_RUNNER_HANIWORD_ZENZ_WEIGHT="$PWD/../zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf" \
           TEST_RUNNER_HANIWORD_LEFTPOS_INPUT="$RUNNER_TEMP/leftpos/input.tsv" \
           TEST_RUNNER_HANIWORD_LEFTPOS_OUTPUT="$RUNNER_TEMP/leftpos/out" \
+          TEST_RUNNER_HANIWORD_LEFTPOS_MODE="${{ inputs.leftpos_mode || 'before' }}" \
           xcodebuild test -scheme AzooKeyCore-Package -configuration Release ENABLE_TESTABILITY=YES \
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:HaniWordEnglishTests/HaniWordLeftPosDumpTests \
