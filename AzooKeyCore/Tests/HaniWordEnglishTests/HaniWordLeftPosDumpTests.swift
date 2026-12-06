@@ -65,7 +65,7 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
             readingCorrectionIdentifiers: HaniWordDomainDictionaries.readingCorrectionIdentifiers(),
             rareSpellingIdentifiers: HaniWordDomainDictionaries.rareSpellingIdentifiers()
         )
-        var scenes: [String: [String]] = ["dict": [], "ai": [], "space": [], "ai_left": [], "space_left": []]
+        var scenes: [String: [String]] = ["dict": [], "ai": [], "space": [], "ai_left": [], "space_left": [], "dict_kl": [], "ai_kl": [], "space_kl": []]
         let encoder = JSONEncoder()
         var currentTarget = ""
         var currentStyles = ""
@@ -132,6 +132,9 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
                 HaniWordCandidates.preferExactReading(&dictList, reading: composing.convertTarget)
             }
             scenes["dict"]?.append(line(id, dictList))
+            // 設定「かなで打った所を英字に変えた候補を自動で選ぶ」がオフ (既定) のときの並べ方
+            let klDict = HaniWordKanaLatin.keepingRewritesOutOfFirst(dictList, composing: composing)
+            scenes["dict_kl"]?.append(line(id, klDict))
             let dictFirst = dictList.first?.text ?? "-"
             let short = HaniWordLiveStaging.isShort(composing.convertTarget)
             var aiFirst = "-"
@@ -147,6 +150,9 @@ final class HaniWordLeftPosDumpTests: XCTestCase {
                 let aiBest = HaniWordCandidates.firstExactReading(ai, reading: composing.convertTarget) ?? ai.first
                 let space = short ? HaniWordLiveStaging.mixAIBesideDictionary(dictList, ai: aiBest) : ai
                 scenes["space"]?.append(line(id, space))
+                let klAI = HaniWordKanaLatin.keepingRewritesOutOfFirst(ai, composing: composing)
+                scenes["ai_kl"]?.append(line(id, klAI))
+                scenes["space_kl"]?.append(line(id, short ? HaniWordLiveStaging.mixAIBesideDictionary(klDict, ai: aiBest) : klAI))
                 spaceFirst = space.first?.text ?? "-"
                 if mode == "after" {
                     // 参考: AI の清書にも左の品詞を効かせた場 (見分けなし)
