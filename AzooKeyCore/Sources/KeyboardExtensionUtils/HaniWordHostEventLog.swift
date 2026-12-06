@@ -26,6 +26,35 @@ public enum HaniWordHostEventLog {
         self.lock.unlock()
     }
 
+    /// 字の種類 (記録用。字そのものは出さない): none・kanji・hira・kata・latin・digit・space・newline・punct・other
+    public static func characterClass(_ c: Character?) -> String {
+        guard let c, let scalar = c.unicodeScalars.first else {
+            return "none"
+        }
+        switch scalar.value {
+        case 0x3041 ... 0x309F: return "hira"
+        case 0x30A0 ... 0x30FF, 0xFF66 ... 0xFF9F: return "kata"
+        case 0x4E00 ... 0x9FFF, 0x3400 ... 0x4DBF, 0xF900 ... 0xFAFF, 0x3005: return "kanji"
+        default: break
+        }
+        if c.isNewline {
+            return "newline"
+        }
+        if c.isWhitespace {
+            return "space"
+        }
+        if c.isASCII && c.isLetter || (0xFF21 ... 0xFF5A).contains(scalar.value) {
+            return "latin"
+        }
+        if c.isNumber {
+            return "digit"
+        }
+        if c.isPunctuation || c.isSymbol {
+            return "punct"
+        }
+        return "other"
+    }
+
     /// 1 行出す
     public static func note(_ message: @autoclosure () -> String) {
         self.lock.lock()
