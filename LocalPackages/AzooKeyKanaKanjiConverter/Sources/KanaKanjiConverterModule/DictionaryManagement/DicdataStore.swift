@@ -572,7 +572,9 @@ public final class DicdataStore {
             return
         }
         for i in data.indices where !data[i].metadata.contains(.isLearned) {
-            if let value = state.valueOverrides[data[i].ruby + "\t" + data[i].word] {
+            // HaniWord (iPad): 品詞の番号まで見る行 (読み<TAB>表記<TAB>左の品詞の番号) を先に、無ければ読みと表記だけの行
+            let key = data[i].ruby + "\t" + data[i].word
+            if let value = state.valueOverrides[key + "\t" + String(data[i].lcid)] ?? state.valueOverrides[key] {
                 data[i].baseValue = value
             }
         }
