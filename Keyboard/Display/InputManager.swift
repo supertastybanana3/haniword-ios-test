@@ -102,6 +102,8 @@ final class InputManager {
     private var collocMemo: [String: DicdataElement?] = [:]
     /// HaniWord: 同音語の全文で引いた読みごとの同音語 (入力を終えるまで覚える。手が止まるたびの AI の清書で同じ読みを引き直さない)
     private var homophoneMemo: [String: [[DicdataElement]]] = [:]
+    /// HaniWord: 今の一覧に同音語の全文として入れた候補の表記 (大文字小文字のもう一方の形をそのすぐ後ろに置くため)
+    private var homophoneAddedTexts: Set<String> = []
     /// HaniWord: 同音の語の組み合わせの表 (キーボードを出したときに裏で写像して読む。読み終わるまでは選び直さない)
     static let collocLoader = HaniWordColloc.Loader(url: HaniWordColloc.tableURL)
 
@@ -1467,7 +1469,7 @@ final class InputManager {
         self.aiConvertedReading = inputData.convertTarget
         let aiBest = HaniWordCandidates.firstExactReading(ai, reading: inputData.convertTarget) ?? ai.first
         let mixedAI = HaniWordLiveStaging.mixAIBesideDictionary(self.draftResults, ai: aiBest)
-        // HaniWord: 2 番目に AI の変換を混ぜたら、大文字小文字のもう一方の形は 3 番目に戻す (Windows 版の「遅れて来た候補を足したあとも同じ所に戻す」)
+        // HaniWord: 2 番目に AI の変換を混ぜたら、大文字小文字のもう一方の形は 3 番目より後ろ (同音語の全文のすぐ後ろ) に戻す (Windows 版の「遅れて来た候補を足したあとも同じ所に戻す」)
         let aiSecond = mixedAI.count > 1 && aiBest.map { mixedAI[1].text == $0.text && mixedAI[0].text != $0.text } == true
         let mixed = HaniWordKaomoji.movingToEnd(self.placingCaseAlternate(mixedAI, keepSecond: aiSecond))
         self.shownResults = mixed
@@ -1628,6 +1630,7 @@ final class InputManager {
         // HaniWord: 1 番の全文のうち、同音語に替えたときの辞書の道の点の差がいちばん小さい所 1 か所を、その所の同音語 2 つまでに替えた全文を 2・3 番に
         // (Windows 版と同じ決まり。AI ありの一覧は全文が AI の 1 つだけになり、別の同音語の全文が出なかった。同音語は辞書だけで引き、AI はもう 1 回回さない。
         // 学習・絵文字・もしかして・英字の形の 2〜4 番の決まりは、このあとにかける)
+        self.homophoneAddedTexts = []
         if useAI || HaniWordHomophoneList.appliesToDictionaryOnly {
             conversion.mainResults = self.insertingHomophoneVariants(conversion.mainResults, inputData: inputData)
         }
@@ -1642,7 +1645,8 @@ final class InputManager {
         // HaniWord: 読み間違いの本来の形 (ごちゅう → 御中) を一覧の 4 番目に「もしかして」の注記つきで、読みのゆれ (せろん → 世論) を後ろに (Windows 版と同じ。
         // 並べ直しをみなかけたあとに足すので、4 番目から動かない)
         conversion.mainResults = self.insertingMisreadings(conversion.mainResults, inputData: inputData)
-        // HaniWord: 英字の語の大文字小文字のもう一方の形 (表記直しの表の形と打ったままの小文字の形の、頭でない方) を一覧の 2 番目に (Windows 版 c6dcf49。1 番目は替えない)
+        // HaniWord: 英字の語の大文字小文字のもう一方の形 (表記直しの表の形と打ったままの小文字の形の、頭でない方) を、語だけの候補にして
+        // 同音語の全文のすぐ後ろに (無ければ 2 番目。全文の形のもう一方は出さない。1 番目は替えない)
         conversion.mainResults = self.placingCaseAlternate(conversion.mainResults, keepSecond: false)
         // HaniWord: 顔文字 ((^_^;) など・顔文字の追加辞書の行) を交ぜた候補は一覧の一番下に (1 番目に出さない。絵文字の 3 番目の決まりとは別)。
         // 頭の文節の候補 (ライブ変換で頭を確定するときの元) でも同じ
@@ -2127,7 +2131,7 @@ extension InputManager {
         guard let mergedTypo = HaniWordTypo.merge(self.shownResults, typo: candidate) else {
             return
         }
-        // HaniWord: 2 番目に「直」の候補を入れたら、大文字小文字のもう一方の形は 3 番目に戻す
+        // HaniWord: 2 番目に「直」の候補を入れたら、大文字小文字のもう一方の形は 3 番目より後ろ (同音語の全文のすぐ後ろ) に戻す
         let merged = HaniWordKaomoji.movingToEnd(self.placingCaseAlternate(mergedTypo, keepSecond: mergedTypo.count > 1 && mergedTypo[1] == candidate))
         Self.typoMarkedCandidates = [candidate]
         self.shownResults = merged
@@ -2206,20 +2210,13 @@ extension InputManager {
             return candidates
         }
         let alternates = self.autoEnglish.caseAlternates
-        guard !alternates.isEmpty, let found = HaniWordCaseAlternate.alternateText(head: head.text, alternates: alternates) else {
+        guard !alternates.isEmpty, let data = HaniWordCaseAlternate.wordOnly(data: head.data, text: head.text, alternates: alternates) else {
             return candidates
         }
-        var alternate = head
-        alternate.text = found.text
-        alternate.data = head.data.map { element in
-            guard element.word == found.shown else {
-                return element
-            }
-            var replaced = element
-            replaced.word = found.other
-            return replaced
-        }
-        return HaniWordCaseAlternate.placing(candidates, alternate: alternate, keepSecond: keepSecond, text: \.text)
+        // 語だけの候補 (語が入力の頭なら語だけ、途中なら頭から語まで)。選ぶと確定はその語まで、残りは入力のまま
+        let alternate = Candidate(text: data.map(\.word).joined(), value: head.value, composingCount: .surfaceCount(data.map(\.ruby).joined().count),
+                                  lastMid: data.last?.mid ?? head.lastMid, data: data)
+        return HaniWordCaseAlternate.placing(candidates, alternate: alternate, homophones: self.homophoneAddedTexts, keepSecond: keepSecond, text: \.text)
     }
 
     /// HaniWord: 読み間違いの「もしかして」と読みのゆれの形を一覧に足し、注記を覚える (HaniWordMisreadings。表に当たらない読みでは何もしない)
@@ -2343,12 +2340,16 @@ extension InputManager {
         let reading = inputData.convertTarget
         let margin = HaniWordHomophoneList.defaultMargin
         if !HaniWordHomophoneList.replacesSpans && HaniWordHomophoneList.fallsBackToSpans {
-            return HaniWordHomophoneList.insertingWithFallback(candidates, reading: reading, margin: margin, alternatives: lookup,
-                                                               pathValue: { converter.pathValue($0) }).candidates
+            let found = HaniWordHomophoneList.insertingWithFallback(candidates, reading: reading, margin: margin, alternatives: lookup,
+                                                                    pathValue: { converter.pathValue($0) })
+            self.homophoneAddedTexts = Set(found.added.keys)
+            return found.candidates
         }
         let spans = HaniWordHomophoneList.replacesSpans
-        return HaniWordHomophoneList.inserting(candidates, reading: reading, margin: margin, spans: spans, alternatives: { lookup($0, spans) },
-                                               pathValue: { converter.pathValue($0) }).candidates
+        let found = HaniWordHomophoneList.inserting(candidates, reading: reading, margin: margin, spans: spans, alternatives: { lookup($0, spans) },
+                                                    pathValue: { converter.pathValue($0) })
+        self.homophoneAddedTexts = Set(found.added.keys)
+        return found.candidates
     }
 
     @MainActor func okuriganaLookup(ruby: String, word: String, lcid: Int, rcid: Int) -> DicdataElement? {
