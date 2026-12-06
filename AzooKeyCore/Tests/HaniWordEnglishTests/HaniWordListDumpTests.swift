@@ -24,6 +24,7 @@ final class HaniWordListDumpTests: XCTestCase {
     /// 同音語の全文の線 (nil なら足さない)。AI ありの一覧だけにかける (キーボードと同じ)
     private var homophoneMargin: Float?
     private var homophoneSpans = false
+    private var homophoneFallback = false
 
     private static var zenzWeight: URL? {
         ProcessInfo.processInfo.environment["HANIWORD_ZENZ_WEIGHT"].map { URL(fileURLWithPath: $0) }
@@ -104,17 +105,25 @@ final class HaniWordListDumpTests: XCTestCase {
             var lookupOptions = self.options(zenz: nil, left: "")
             lookupOptions.N_best = 20
             var memo: [String: [[DicdataElement]]] = [:]
-            let spans = self.homophoneSpans
-            list = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, spans: spans, alternatives: { element in
-                if let hit = memo[element.ruby] {
+            let lookup = { (element: DicdataElement, useSpans: Bool) -> [[DicdataElement]] in
+                let key = "\(element.ruby)\t\(useSpans)"
+                if let hit = memo[key] {
                     return hit
                 }
                 var composing = ComposingText()
                 composing.insertAtCursorPosition(Self.hiragana(element.ruby), inputStyle: .direct)
-                let found = converter.dictionaryCoverCandidates(composing, options: lookupOptions, maxWords: spans ? 3 : 2)
-                memo[element.ruby] = found
+                let found = converter.dictionaryCoverCandidates(composing, options: lookupOptions, maxWords: useSpans ? 3 : 2)
+                memo[key] = found
                 return found
-            }, pathValue: { converter.pathValue($0) }).candidates
+            }
+            if self.homophoneFallback {
+                list = HaniWordHomophoneList.insertingWithFallback(list, reading: reading, margin: margin, alternatives: lookup,
+                                                                   pathValue: { converter.pathValue($0) }).candidates
+            } else {
+                let spans = self.homophoneSpans
+                list = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, spans: spans, alternatives: { lookup($0, spans) },
+                                                       pathValue: { converter.pathValue($0) }).candidates
+            }
             note("3b_homophones", list)
         }
         HaniWordEmojiCandidates.promote(&list, reading: reading)
@@ -213,6 +222,7 @@ final class HaniWordListDumpTests: XCTestCase {
         let margin = label == "off" ? nil : Float(label.dropFirst(letters.count))
         self.homophoneMargin = margin
         self.homophoneSpans = letters.hasPrefix("z")
+        self.homophoneFallback = letters == "xz"
         for (variant, zenz) in variants {
             let converter = KanaKanjiConverter.withDefaultDictionary()
             converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)

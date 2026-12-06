@@ -68,6 +68,8 @@ final class HaniWordStageDumpTests: XCTestCase {
     /// 案 Z (替える所を 自立語＋付属語 のまとまりに)。印は hm＋線の頭の字 (hmx・hmz・hmzp)
     private var homophoneSpans = false
     private var homophoneTag = "hmx"
+    /// x を先に、何も出なかったときだけ z (線の名前 xz5)
+    private var homophoneFallback = false
     /// 同音語の全文を足すのにかかった時間 (ミリ秒、一覧ごと)
     private var homophoneMilliseconds: [Double] = []
 
@@ -291,22 +293,36 @@ final class HaniWordStageDumpTests: XCTestCase {
             var lookupOptions = self.options(zenz: nil, left: "")
             lookupOptions.N_best = 20
             var memo: [String: [[DicdataElement]]] = [:]
-            let spans = self.homophoneSpans
-            let result = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, spans: spans, alternatives: { element in
-                if let hit = memo[element.ruby] {
+            let lookup = { (element: DicdataElement, useSpans: Bool) -> [[DicdataElement]] in
+                let key = "\(element.ruby)\t\(useSpans)"
+                if let hit = memo[key] {
                     return hit
                 }
                 var composing = ComposingText()
                 composing.insertAtCursorPosition(Self.hiragana(element.ruby), inputStyle: .direct)
-                let found = converter.dictionaryCoverCandidates(composing, options: lookupOptions, maxWords: spans ? 3 : 2)
-                memo[element.ruby] = found
+                let found = converter.dictionaryCoverCandidates(composing, options: lookupOptions, maxWords: useSpans ? 3 : 2)
+                memo[key] = found
                 return found
-            }, pathValue: { converter.pathValue($0) })
-            self.homophoneMilliseconds.append(Date().timeIntervalSince(started) * 1000)
-            list = result.candidates
-            // 印: Windows と同じ形にそろえた形 (2 語で覆う・かなだけの元の語は替えない・一覧の後ろから移す) は hmx、2 語は y、移した物は p を足す
-            for (text, tag) in result.added {
-                tags[text] = self.homophoneTag + tag.dropFirst(2)
+            }
+            if self.homophoneFallback {
+                // 語だけの形 (x) を先に、何も出なかったときだけまとまりの形 (z)。印は x の分が hmx…、z の分が hmz…
+                let result = HaniWordHomophoneList.insertingWithFallback(list, reading: reading, margin: margin, alternatives: lookup,
+                                                                         pathValue: { converter.pathValue($0) })
+                self.homophoneMilliseconds.append(Date().timeIntervalSince(started) * 1000)
+                list = result.candidates
+                for (text, tag) in result.added {
+                    tags[text] = (result.usedSpans ? "hmz" : "hmx") + tag.dropFirst(2)
+                }
+            } else {
+                let spans = self.homophoneSpans
+                let result = HaniWordHomophoneList.inserting(list, reading: reading, margin: margin, spans: spans, alternatives: { lookup($0, spans) },
+                                                             pathValue: { converter.pathValue($0) })
+                self.homophoneMilliseconds.append(Date().timeIntervalSince(started) * 1000)
+                list = result.candidates
+                // 印: Windows と同じ形にそろえた形 (2 語で覆う・かなだけの元の語は替えない・一覧の後ろから移す) は hmx、2 語は y、移した物は p を足す
+                for (text, tag) in result.added {
+                    tags[text] = self.homophoneTag + tag.dropFirst(2)
+                }
             }
         }
         HaniWordEmojiCandidates.promote(&list, reading: reading)
@@ -432,6 +448,7 @@ final class HaniWordStageDumpTests: XCTestCase {
         let letters = String(label.prefix { $0.isLetter })
         self.homophoneMargin = Float(label.dropFirst(letters.count))
         self.homophoneSpans = letters.hasPrefix("z")
+        self.homophoneFallback = letters == "xz"
         self.homophoneTag = "hm" + (letters.isEmpty ? "x" : letters)
         let zenz: URL? = variant == "ai" ? Self.zenzWeight : nil
         if variant == "ai" && zenz == nil {
@@ -458,7 +475,7 @@ final class HaniWordStageDumpTests: XCTestCase {
             .compactMap { try? decoder.decode(Input.self, from: Data($0.utf8)) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
-        print("HANIWORD_STAGEDUMP_START inputs=\(inputs.count) variant=\(variant) hm=\(self.homophoneMargin.map { String($0) } ?? "off") spans=\(self.homophoneSpans) colloc=\(!self.collocTable.isEmpty) english_ready=\(HaniWordAutoEnglish.isReady)")
+        print("HANIWORD_STAGEDUMP_START inputs=\(inputs.count) variant=\(variant) hm=\(self.homophoneMargin.map { String($0) } ?? "off") spans=\(self.homophoneSpans) fallback=\(self.homophoneFallback) colloc=\(!self.collocTable.isEmpty) english_ready=\(HaniWordAutoEnglish.isReady)")
         let started = Date()
         let converter = KanaKanjiConverter.withDefaultDictionary()
         converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
