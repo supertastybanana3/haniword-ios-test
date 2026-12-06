@@ -112,6 +112,19 @@ public extension KeyboardSettingKey where Self == HaniWordKanaToLatinSetting {
     static var haniwordKanaToLatin: Self { .init() }
 }
 
+/// 辞書に無い語の読みが継ぎはぎになった変換を 1 語に戻すとき (HaniWordUnknownRescue)、カタカナを 1 番目にするか (オフならひらがなを 1 番目に)。
+/// もう一方の表記は 2 番目に出す。外来語らしい読み (ー・ヴ・ティ など) はいつもカタカナ
+public struct HaniWordUnknownRescueKatakanaSetting: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "辞書に無い語をカタカナにする"
+    public static let explanation: LocalizedStringKey = "辞書に無い語の読みが、お＋数字の語のような継ぎはぎに変換されたとき、1 語に戻した形をカタカナで 1 番目に出します。オフのときはひらがなを 1 番目に出します。もう一方の書き方は 2 番目に出ます。"
+    public static let defaultValue = true
+    public static let key: String = "haniword_unknown_rescue_katakana"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordUnknownRescueKatakanaSetting {
+    static var haniwordUnknownRescueKatakana: Self { .init() }
+}
+
 public struct HaniWordModeKContextSetting: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "切り替えた入力で左の字を渡す"
     public static let explanation: LocalizedStringKey = "日本語の配列の 1 段目の左のキーで切り替えた入力で、入力欄の左の字と、同じ入力の中の前のかたまりの表記を変換に渡します。オフにすると渡しません（前の形）。"

@@ -62,6 +62,10 @@
   (RegisteredNode.getCandidateData。意味の連接は 0)。前は頭の助詞だけの文節が次の文節との意味の連接 (平均 -6 ほど) を払い、文節を作らない崩れた形に負けていた。
   動詞の活用の行ごとの品詞の連接のまばらさを、活用形のまとまりの控えで埋める (ConjugationRowBackoff、既定オン。元の点の方が高い組は替わらない)。
   試しのつまみ (既定は切): 意味の連接の中心化 (DicdataStore.semanticCenteringRatio)
+- iPad 版だけ (Windows 版も同じ決まりを入れる): 辞書だけの変換の格子 (FullInputProcessing の updateNextNodes) で、数接続でない接頭詞 (形容詞接続 557・動詞接続 559・
+  名詞接続 560) で、読みが オ・ゴ (お・ご・御) で終わる語のすぐ後ろに、かなで打った数字の語 (表記の頭が数字で読みに数字の無い語。サンコ → 3個) をつながない
+  (Kana2Kanji.isKanaNumeralAfterPrefix。全・各 のような数の前に普通に来る接頭詞のあとは今までどおり)。
+  AI の答えで縛る格子 (FullInputProcessingWithPrefixConstraint) には入れない。辞書に無い語の救い (HaniWordEnglish の HaniWordUnknownRescue) と組で使う
 
 ## 写していないもの
 - 5a9c4f6 で本家が同じ所を直しているもの: 壊れた学習のファイルの扱い (Windows 版の 2026-11-23 の点検 12。本家は #367 で、壊れた項目を飛ばして落ちない形にした)、
