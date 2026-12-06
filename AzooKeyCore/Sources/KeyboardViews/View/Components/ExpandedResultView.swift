@@ -70,9 +70,7 @@ struct ExpandedResultView<Extension: ApplicationSpecificKeyboardViewExtension>: 
     private func content(availableWidth: CGFloat) -> some View {
         VStack {
             HStack(alignment: .center) {
-                Spacer()
-                    .frame(height: 18)
-                // 候補をしまうボタン
+                // 候補をしまうボタン (HaniWord: 候補欄の広げるボタンと同じ左端)
                 Button {
                     self.collapse()
                 } label: {
@@ -86,7 +84,9 @@ struct ExpandedResultView<Extension: ApplicationSpecificKeyboardViewExtension>: 
                 }
                 .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight))
                 .accessibilityLabel("変換候補を閉じる")
-                .padding(.trailing, 10)
+                .padding(.leading, 10)
+                Spacer()
+                    .frame(height: 18)
             }
             .padding(.top, 10)
             ScrollView {

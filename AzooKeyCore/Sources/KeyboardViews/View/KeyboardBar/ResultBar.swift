@@ -145,6 +145,23 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                         tabBarButton
                         Spacer()
                     }
+                    if variableStates.resultModel.displayState == .results {
+                        // 候補を展開するボタン (HaniWord: 候補欄の左端。広げた一覧の閉じるボタンも左端)
+                        Button {
+                            self.expand()
+                        } label: {
+                            ZStack {
+                                Color(white: 1, opacity: 0.001)
+                                    .frame(width: buttonWidth)
+                                Image(systemName: "chevron.down")
+                                    .font(Design.fonts.iconImageFont(keyViewFontSizePreference: Extension.SettingProvider.keyViewFontSize, theme: theme))
+                                    .frame(height: 18)
+                            }
+                        }
+                        .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight))
+                        .accessibilityLabel("変換候補を広げる")
+                        .padding(.leading, 10)
+                    }
                     // HaniWord: 確定の直後で、次の語の予測が出ているときも「取り消す」を出す
                     if variableStates.resultModel.displayState == .predictions, let undo = currentUndoAction {
                         Button("取り消す", systemImage: "arrow.uturn.backward") {
@@ -237,22 +254,6 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                         }
                     }
                     .zIndex(0)
-                    if variableStates.resultModel.displayState == .results {
-                        // 候補を展開するボタン
-                        Button {
-                            self.expand()
-                        } label: {
-                            ZStack {
-                                Color(white: 1, opacity: 0.001)
-                                    .frame(width: buttonWidth)
-                                Image(systemName: "chevron.down")
-                                    .font(Design.fonts.iconImageFont(keyViewFontSizePreference: Extension.SettingProvider.keyViewFontSize, theme: theme))
-                                    .frame(height: 18)
-                            }
-                        }
-                        .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight))
-                        .padding(.trailing, 10)
-                    }
                 }
             }
         }
