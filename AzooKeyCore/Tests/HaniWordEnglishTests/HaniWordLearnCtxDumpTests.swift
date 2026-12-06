@@ -90,12 +90,18 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
             if learnPolicy != nil {
                 // キーボードと同じ学習の守り (表を読み終えるまで待つ)
                 HaniWordLearningGuard.install()
-                let guardDeadline = Date().addingTimeInterval(60)
+                let guardStart = Date()
+                let guardDeadline = guardStart.addingTimeInterval(900)
                 while !HaniWordLearningGuard.isReady && Date() < guardDeadline {
                     Thread.sleep(forTimeInterval: 0.05)
                 }
                 _ = HaniWordLearningGuard.consumeTablesJustLoaded()
-                print("HANIWORD_LEFTPOS_DUMP_START learn=\(learnPolicy ?? "-") guardReady=\(HaniWordLearningGuard.isReady)")
+                print("HANIWORD_LEFTPOS_DUMP_START learn=\(learnPolicy ?? "-") guardReady=\(HaniWordLearningGuard.isReady) waited=\(Int(Date().timeIntervalSince(guardStart)))s")
+                // 守りの表を読み終える前は確定を覚えない (キーボードと同じ) ので、読めないまま流すと学習の通しにならない。その形は流さない
+                guard HaniWordLearningGuard.isReady else {
+                    XCTFail("学習の守りの表を読み終えなかった (\(modeName))")
+                    continue
+                }
             }
             print("HANIWORD_LEFTPOS_DUMP_START rows=\(rows.count) mode=\(modeName) ai=\(Self.zenzWeight != nil && !skipAI) knobs=\(HaniWordLearnCtxDumpKnobs.describe())")
             // 覚えた物の置き場は形ごとに新しく空のもの
