@@ -233,8 +233,13 @@ public enum HaniWordUnknownRescue {
                     found.append("E3n")
                 }
             }
-            if count >= 3 && PValue(length) / PValue(count) <= 2.0
-                && spanAll.filter({ Self.isProper($0.lcid) || $0.value <= -11.0 }).count >= 2 && internalPerChar < Self.fragmentPerChar {
+            // 細切れに数える語: 固有名詞か値 -11.0 以下の語。ただし表記に漢字があり読みが 2 字以上で値が -11.0 より上の固有名詞 (辞書でよく引ける
+            // 漢字の名前。織田・大和 の並び) は数えない
+            let fragments = spanAll.filter { word in
+                let solidName = Self.hasKanji(word.word) && word.ruby.count >= 2 && word.value > -11.0
+                return (Self.isProper(word.lcid) && !solidName) || word.value <= -11.0
+            }
+            if count >= 3 && PValue(length) / PValue(count) <= 2.0 && fragments.count >= 2 && internalPerChar < Self.fragmentPerChar {
                 found.append("E4")
             }
             guard !found.isEmpty else {
