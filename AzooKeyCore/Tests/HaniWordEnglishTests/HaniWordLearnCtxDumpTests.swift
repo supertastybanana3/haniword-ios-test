@@ -7,10 +7,13 @@
 //  - ローマ字の欄が空の行: 読みを、場 dict は一度に入れて変換し、場 inc は短い頭から 1 字ずつ打ち足して (打つたびに変換) 最後の一覧を書く
 //  入力は HANIWORD_LEFTPOS_INPUT、書き出す先は HANIWORD_LEFTPOS_OUTPUT、形は HANIWORD_LEFTPOS_MODE (カンマで並べると順に流す)。
 //  形の名前: t7on を含めば型 7 の案 1 (文頭の下限 −3.5) を入れる (ほかは切)。_noai で終われば AI を流さない。記録には数だけを出す
+//  learn_gold / learn_top を含めば学習ありの通し: 行の順に打ち、一覧 (dict) を書いてから、キーボードの確定と同じく学習の守りを通して覚える
+//  (覚える候補は、一覧に正解と同じ字の候補があればそれ。無ければ learn_gold は覚えない、learn_top は 1 番目)。覚えた物は形の中で積もる
 //
 
 import Foundation
 import HaniWordDomains
+@testable import HaniWordLearning
 @testable import HaniWordEnglish
 @testable import KanaKanjiConverterModule
 @testable import KanaKanjiConverterModuleWithDefaultDictionary
@@ -82,6 +85,17 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
         for modeName in modeNames {
             HaniWordLearnCtxDumpKnobs.apply(t7on: modeName.contains("t7on"))
             let skipAI = modeName.hasSuffix("_noai") || modeName == "noai"
+            let learnPolicy: String? = modeName.contains("learn_gold") ? "gold" : modeName.contains("learn_top") ? "top" : nil
+            if learnPolicy != nil {
+                // キーボードと同じ学習の守り (表を読み終えるまで待つ)
+                HaniWordLearningGuard.install()
+                let guardDeadline = Date().addingTimeInterval(60)
+                while !HaniWordLearningGuard.isReady && Date() < guardDeadline {
+                    Thread.sleep(forTimeInterval: 0.05)
+                }
+                _ = HaniWordLearningGuard.consumeTablesJustLoaded()
+                print("HANIWORD_LEFTPOS_DUMP_START learn=\(learnPolicy ?? "-") guardReady=\(HaniWordLearningGuard.isReady)")
+            }
             print("HANIWORD_LEFTPOS_DUMP_START rows=\(rows.count) mode=\(modeName) ai=\(Self.zenzWeight != nil && !skipAI) knobs=\(HaniWordLearnCtxDumpKnobs.describe())")
             // 覚えた物の置き場は形ごとに新しく空のもの
             self.directory = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_learnctx_\(UUID().uuidString)", isDirectory: true)
@@ -150,6 +164,21 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                 write("dict", line(id, dictList, composing))
                 counts["\(kind)_n", default: 0] += 1
                 if dictList.first?.text == gold { counts["\(kind)_dict", default: 0] += 1 }
+                if let learnPolicy {
+                    // キーボードの complete と同じ: 守りを通れば覚える (ふつうの強さ)、通らなければ覚えない形で渡す
+                    if let pick = dictList.first(where: { $0.text == gold }) ?? (learnPolicy == "top" ? dictList.first : nil) {
+                        if HaniWordLearningGuard.admit(pick) {
+                            converter.updateLearningData(pick, strength: .normal)
+                            counts["learned", default: 0] += 1
+                        } else {
+                            converter.updateLearningData(HaniWordLearningGuard.notLearned(pick))
+                            counts["not_admitted", default: 0] += 1
+                        }
+                        if pick.text == gold { counts["picked_gold", default: 0] += 1 }
+                    }
+                    converter.stopComposition()
+                    continue
+                }
                 if !skipAI, let zenz = Self.zenzWeight {
                     let ai = self.arranged(converter.requestCandidates(composing, options: self.options(zenz: zenz)).mainResults, composing: composing)
                     write("ai", line(id, ai, composing))

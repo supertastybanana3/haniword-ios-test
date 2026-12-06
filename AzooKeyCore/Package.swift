@@ -130,6 +130,8 @@ let package = Package(
                 "KeyboardExtensionUtils",
                 // 左の文脈のあとの続きの書き出し (HaniWordLeftPosDumpTests。作業の枝だけ): キーボードと同じ分野辞書を引く
                 "HaniWordDomains",
+                // 学習ありの書き出し (HaniWordLearnCtxDumpTests。作業の枝だけ): キーボードと同じ学習の守り
+                "HaniWordLearning",
                 .product(name: "SwiftUtils", package: "AzooKeyKanaKanjiConverter"),
                 .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"),
             ],
