@@ -75,9 +75,21 @@ public enum HaniWordKanaLatin {
         !Self.latinMatchesReading(candidate.text, reading: reading)
     }
 
-    /// 1 番目がかなで打った所を英字に書き替えた候補なら、書き替えていない候補を 1 番目に上げる。上げる候補は、読みが打った読みとちょうど同じ
-    /// (終わりの打ちかけの n は ン と同じとみる。けいさn の 計算) で
-    /// 読みのかなのままでない物 (アイフォンを買った)、読みがちょうど同じ物 (ゲーム)、書き替えていない最初の物、の順に探す。
+    /// 半角カナを含むか
+    static func hasHalfwidthKana(_ text: String) -> Bool {
+        text.unicodeScalars.contains { (0xFF61 ... 0xFF9F).contains($0.value) }
+    }
+
+    /// 全角の英字を半角に、英字を小文字にした物 (読みのかなのままの候補の見分け用)
+    static func folded(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
+            (0xFF21 ... 0xFF3A).contains(scalar.value) || (0xFF41 ... 0xFF5A).contains(scalar.value) ? Unicode.Scalar(scalar.value - 0xFEE0) ?? scalar : scalar
+        })).lowercased()
+    }
+
+    /// 1 番目がかなで打った所を英字に書き替えた候補なら、書き替えていない候補を 1 番目に上げる。上げる候補は次の順に探す (同じ順なら一覧の前の物):
+    /// 読みが打った読みとちょうど同じ (終わりの打ちかけの n は ン と同じとみる。けいさn の 計算) で、読みのかなのまま (ひらがな・カタカナ・半角カナ。
+    /// 英字の大文字小文字と全角半角は見ない) でない物 (アイフォンを買った)、読みがちょうど同じで半角カナでない物 (ゲーム)、半角カナでない物、残り。
     /// 書き替えた候補は一覧の後ろに残す。書き替えていない候補が無ければそのまま
     public static func keepingRewritesOutOfFirst(_ candidates: [Candidate], composing: ComposingText) -> [Candidate] {
         let reading = composing.convertTarget
@@ -86,14 +98,27 @@ public enum HaniWordKanaLatin {
         }
         let target = HaniWordCandidates.katakana(reading)
         let targets: Set<String> = target.hasSuffix("n") ? [target, String(target.dropLast()) + "ン"] : [target]
-        let kept = { (candidate: Candidate) in !Self.rewritesKanaToLatin(candidate, reading: reading) }
-        let exact = { (candidate: Candidate) in kept(candidate) && targets.contains(HaniWordCandidates.reading(of: candidate)) }
-        let converted = candidates.firstIndex { exact($0) && $0.text != target && $0.text != reading }
-        guard let index = converted ?? candidates.firstIndex(where: exact) ?? candidates.firstIndex(where: kept) else {
+        let literals: Set<String> = [Self.folded(target), Self.folded(reading)]
+        let rank = { (candidate: Candidate) -> Int? in
+            guard !Self.rewritesKanaToLatin(candidate, reading: reading) else {
+                return nil
+            }
+            let halfwidth = Self.hasHalfwidthKana(candidate.text)
+            let exact = targets.contains(HaniWordCandidates.reading(of: candidate))
+            if exact && !halfwidth && !literals.contains(Self.folded(candidate.text)) {
+                return 0
+            }
+            if exact && !halfwidth {
+                return 1
+            }
+            return halfwidth ? 3 : 2
+        }
+        let ranked = candidates.indices.compactMap { index in rank(candidates[index]).map { (index: index, rank: $0) } }
+        guard let best = ranked.min(by: { ($0.rank, $0.index) < ($1.rank, $1.index) }) else {
             return candidates
         }
         var result = candidates
-        let moved = result.remove(at: index)
+        let moved = result.remove(at: best.index)
         result.insert(moved, at: 0)
         return result
     }
