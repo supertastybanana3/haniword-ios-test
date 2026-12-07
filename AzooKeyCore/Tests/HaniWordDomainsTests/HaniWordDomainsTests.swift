@@ -374,6 +374,8 @@ final class HaniWordDomainsTests: XCTestCase {
         let table = HaniWordDomainDictionaries.suppressedReadings
         XCTAssertEqual(table["良く\tイク"], false)
         XCTAssertEqual(table["良かっ\tイカッ"], false)
+        // 良・善・好・宜 の前に字がある形は入れない (読み全体とぶつかる語が無く、抑えると切れ切れの候補しか残らない)
+        XCTAssertNil(table["カッコ良く\tカッコイク"])
         let converter = KanaKanjiConverter.withDefaultDictionary()
         self.apply(converter, directory: dir)
         converter.updateSuppressedReadings(table)
