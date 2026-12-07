@@ -128,6 +128,9 @@ let package = Package(
                 // 未確定の字の試験: キーボードの拡張のライブ変換 (Keyboard/Display/LiveConversionManager.swift へのリンク) と表示 (DisplayedTextManager) をそのまま通す
                 "AzooKeyUtils",
                 "KeyboardExtensionUtils",
+                // 書き出し (HaniWordLearnCtxDumpTests。作業の枝だけ): キーボードと同じ分野辞書と学習の守り
+                "HaniWordDomains",
+                "HaniWordLearning",
                 .product(name: "SwiftUtils", package: "AzooKeyKanaKanjiConverter"),
                 .product(name: "KanaKanjiConverterModuleWithDefaultDictionary", package: "AzooKeyKanaKanjiConverter"),
             ],
