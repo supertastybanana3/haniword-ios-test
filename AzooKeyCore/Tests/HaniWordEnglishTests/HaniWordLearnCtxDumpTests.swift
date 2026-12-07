@@ -126,7 +126,8 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                 let object: [String: AnyEncodable] = ["id": AnyEncodable(id), "shown": AnyEncodable(list.prefix(5).map(\.text)), "data": AnyEncodable(data),
                                                       "target": AnyEncodable(composing.convertTarget),
                                                       "styles": AnyEncodable(String(composing.input.map { $0.inputStyle == .direct ? "d" : "r" })),
-                                                      "values": AnyEncodable(list.prefix(5).map { Double($0.value) })]
+                                                      "values": AnyEncodable(list.prefix(5).map { Double($0.value) }),
+                                                      "dvalues": AnyEncodable(list.first?.data.map { Double($0.value()) } ?? [])]
                 return (try? encoder.encode(object)).map { String(decoding: $0, as: UTF8.self) } ?? ""
             }
             var counts: [String: Int] = [:]
