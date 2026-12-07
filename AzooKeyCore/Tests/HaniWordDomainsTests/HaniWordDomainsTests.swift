@@ -366,6 +366,24 @@ final class HaniWordDomainsTests: XCTestCase {
         }
     }
 
+    /// 良い・善い・好い の読み いい から機械で作られた活用 (良く/イク・良かっ/イカッ など) は、表で後ろへ回り 1 番に出ない
+    func testMachineMadeIiInflectionsAreNotFirst() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordSuppressIi")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let table = HaniWordDomainDictionaries.suppressedReadings
+        XCTAssertEqual(table["良く\tイク"], false)
+        XCTAssertEqual(table["良かっ\tイカッ"], false)
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        self.apply(converter, directory: dir)
+        converter.updateSuppressedReadings(table)
+        converter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides)
+        for kana in ["いく", "いかった", "いければ"] {
+            let first = self.mainResults(converter, kana, memory: memory).first
+            XCTAssertFalse(first.map { DicdataStore.hasSuppressedReading($0.data, table: table) } ?? false, "\(kana) の 1 番に表の組が入る: \(first?.text ?? "")")
+        }
+    }
+
     /// 方言 (関西) とネットスラングの辞書は、設定で選んだときだけ引く (初期値はどちらも使わない。Windows 版と同じ)。替えたらすぐ効く
     func testDialectAndSlangOnlyWhenChosen() throws {
         let dir = try self.dictionaries()
