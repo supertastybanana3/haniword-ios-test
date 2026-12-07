@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Sources/HaniWordLearning/FromWindows/learning_admission.swift

@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Sources/KeyboardViews/HaniWordRechoice.swift

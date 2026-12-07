@@ -347,6 +347,25 @@ final class HaniWordDomainsTests: XCTestCase {
         }
     }
 
+    /// 短い入力の文頭の下限 (HaniWordShortInput.headRelax、既定は切) を入れても、変換に出さない語と読みの組 (本体の辞書の読み違いの項目) は 1 番に上がらない
+    func testHeadRelaxDoesNotPromoteSuppressedReadings() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordSuppressHeadRelax")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let saved = HaniWordShortInput.headRelax
+        defer { HaniWordShortInput.headRelax = saved }
+        HaniWordShortInput.headRelax = true
+        let table = HaniWordDomainDictionaries.suppressedReadings
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        self.apply(converter, directory: dir)
+        converter.updateSuppressedReadings(table)
+        converter.updateValueOverrides(HaniWordDomainDictionaries.valueOverrides)
+        for kana in ["たく", "めんどいい"] {
+            let first = self.mainResults(converter, kana, memory: memory).first
+            XCTAssertFalse(first.map { DicdataStore.hasSuppressedReading($0.data, table: table) } ?? false, "\(kana) の 1 番に表の組が入る: \(first?.text ?? "")")
+        }
+    }
+
     /// 方言 (関西) とネットスラングの辞書は、設定で選んだときだけ引く (初期値はどちらも使わない。Windows 版と同じ)。替えたらすぐ効く
     func testDialectAndSlangOnlyWhenChosen() throws {
         let dir = try self.dictionaries()
