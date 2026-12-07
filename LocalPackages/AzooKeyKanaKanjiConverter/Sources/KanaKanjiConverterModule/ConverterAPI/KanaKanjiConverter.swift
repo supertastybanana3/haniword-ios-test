@@ -726,11 +726,6 @@ public final class KanaKanjiConverter {
         self.converter.dicdataStore.getCCValue(former, latter)
     }
 
-    /// HaniWord: 読み (カタカナ) がちょうど合う本体の辞書の語 (格子や変換の覚えには触らない)
-    func haniwordMainDictionaryElements(ruby: String) -> [DicdataElement] {
-        self.converter.dicdataStore.mainDictionaryElements(ruby: ruby, state: self.dicdataStoreState)
-    }
-
     /// 賢い変換候補を生成する関数。
     /// - Parameters:
     ///   - string: 入力されたString
@@ -1554,6 +1549,7 @@ public final class KanaKanjiConverter {
         if options.shouldResetMemory {
             self.resetMemory()
         }
+        HaniWordShortInput.inputLength = inputData.convertTarget.count
         self.dicdataStoreState.updateIfRequired(options: options)
         let needTypoCorrection = self.isClassicTypoCorrectionEnabled(options)
 
@@ -1561,12 +1557,7 @@ public final class KanaKanjiConverter {
             return ConversionResult(mainResults: [], predictionResults: [], englishPredictionResults: [], firstClauseResults: [])
         }
         // HaniWord (iPad): 変換に出さない語と読みの組を含む候補は後ろへ (Windows 版の reading_suppress.tsv)
-        var processed = self.demotingSuppressedReadings(self.processResult(inputData: inputData, result: result, options: options))
-        // HaniWord (試し、既定は切): 短い入力の動詞・形容詞の基本形を、文頭のつながりに下限を付けた値で比べ直す (HaniWordShortInput.headRelax。AI を使わない変換だけ)
-        if HaniWordShortInput.headRelax, !options.zenzaiMode.enabled {
-            processed.mainResults = self.haniwordRelaxingShortHead(processed.mainResults, reading: inputData.convertTarget)
-        }
-        return processed
+        return self.demotingSuppressedReadings(self.processResult(inputData: inputData, result: result, options: options))
     }
 
     private func isClassicTypoCorrectionEnabled(_ options: ConvertRequestOptions) -> Bool {

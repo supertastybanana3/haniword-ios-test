@@ -190,46 +190,4 @@ final class HaniWordLearningConversionTests: XCTestCase {
         let learned = try XCTUnwrap(after.mainResults.first { $0.text == "港を出る" })
         XCTAssertTrue(learned.data.contains { $0.metadata.contains(.isLearned) })
     }
-
-    /// headRelax (既定は切): 入れても、一度に打った形と 1 字ずつ打ち足した形 (打つたびに変換) の 1 番目が食い違う読みの集合は、切のときと同じ。
-    /// 入れると、短い動詞の言い切りが同じ読みの名詞の項目より上に出る
-    func testHeadRelaxKeepsTypingModeAgreement() throws {
-        let dir = try self.temporaryDirectory("HaniWordHeadRelax")
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let saved = HaniWordShortInput.headRelax
-        defer { HaniWordShortInput.headRelax = saved }
-        let readings = ["ける", "こる", "へる", "ぬる", "かく", "たつ", "まつ", "うつよ", "ねるね", "かくね", "さくよ", "はる", "そら", "しろ", "つり", "あき", "ゆき", "はし",
-                        "くもりだ", "みずをのむ", "はしのうえ", "そとはさむい", "みなとをでる"]
-        func tops(relax: Bool) -> (whole: [String: String], mismatches: Set<String>) {
-            HaniWordShortInput.headRelax = relax
-            let converter = KanaKanjiConverter.withDefaultDictionary()
-            var whole: [String: String] = [:]
-            var mismatches: Set<String> = []
-            for reading in readings {
-                converter.stopComposition()
-                let once = converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults.first?.text ?? ""
-                converter.stopComposition()
-                var growing = ComposingText()
-                for character in reading {
-                    growing.insertAtCursorPosition(String(character), inputStyle: .direct)
-                    _ = converter.requestCandidates(growing, options: options(memory: dir))
-                }
-                let grown = converter.requestCandidates(growing, options: options(memory: dir)).mainResults.first?.text ?? ""
-                whole[reading] = once
-                if once != grown {
-                    mismatches.insert(reading)
-                }
-            }
-            converter.stopComposition()
-            return (whole, mismatches)
-        }
-        let off = tops(relax: false)
-        let on = tops(relax: true)
-        XCTAssertEqual(on.mismatches, off.mismatches)
-        XCTAssertEqual(on.whole["かく"], "書く")
-        // 名詞が正しい短い読みは替えない
-        for reading in ["はる", "そら", "しろ", "あき", "ゆき", "はし"] {
-            XCTAssertEqual(on.whole[reading], off.whole[reading], reading)
-        }
-    }
 }

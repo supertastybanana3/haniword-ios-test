@@ -1,11 +1,8 @@
 //
 //  HaniWordShortInput.swift
 //  HaniWord (2026-12-06、試し。どれも既定は切ったまま): 短い入力で、単漢字・送り仮名のない形・語幹・カタカナの 1 字が、ふつうの表記より上に出る型の直しのつまみ。
-//  - headRelax: 短い入力 (読み headMaxLength 字まで) で、読みの全体が「動詞・形容詞 (自立) の基本形 1 語 (＋終助詞 2 つまで)」と読めるとき、
-//    その語の並びを本体の辞書から直に引いて作り、文頭 → 頭の語 のつながりの値に下限を付けた道の値が 1 番目の候補の道の値を越えれば 1 番目に置く。
-//    格子の値は替えない。比べる相手の 1 番目の候補のほかは、読みと辞書だけで決まる (一覧にどの候補が残っているかに左右されない:
-//    一度に打った形と打ち足した形では一覧の中身が違うことがあり、一覧から候補を拾う形では 2 つの形の 1 番目の食い違いが増えた)。
-//    AI を使わない変換だけ。命令形・未然形・連用形で始まる並びは作らない
+//  - headRelax: 文頭 → 動詞・形容詞 (自立) の基本形 のつながりの値に下限を付ける。入力が短いときだけ (読み 5 字まで全部、9 字で 0)。
+//    命令形・未然形・連用形・付属語には触らない (文頭に立ちにくい形を下げる文法の値はそのまま)
 //  - okuriRule: 同じ読みに、漢字だけの字 W と W＋送り仮名 の両方があるとき、W＋送り仮名 の品詞と値で W を下げる (表を持たない)
 //      1. W＋送り仮名 が動詞・形容詞の基本形: W を「W＋送り仮名 の値 − okuriVerbGap」まで (W が固有名詞なら − okuriProperGap まで)
 //      2. W＋送り仮名 が名詞: W のほうがはっきり高く (okuriKeepMargin 以上)、よく使う語 (okuriKeepValue 以上) なら触らない。ほかは W を okuriNounDrop 下げる
@@ -15,13 +12,12 @@
 //
 
 import Foundation
-import SwiftUtils
 
 public enum HaniWordShortInput {
     nonisolated(unsafe) public static var headRelax = false
-    nonisolated(unsafe) public static var headFloor: PValue = -3.5
-    /// headRelax をかける入力の読みの字数の上限
-    nonisolated(unsafe) public static var headMaxLength = 6
+    nonisolated(unsafe) public static var headFloor: PValue = -3.0
+    nonisolated(unsafe) public static var headFullLength = 5
+    nonisolated(unsafe) public static var headZeroLength = 9
     nonisolated(unsafe) public static var okuriRule = false
     /// okuriRule の 3 つの場合のうち使うもの (1・2・3)
     nonisolated(unsafe) public static var okuriCases: Set<Int> = [1, 2, 3]
@@ -37,6 +33,9 @@ public enum HaniWordShortInput {
     nonisolated(unsafe) public static var singleKatakana = false
     nonisolated(unsafe) public static var singleKatakanaValue: PValue = -20
 
+    /// いま変換している入力の読みの字数 (requestCandidates の頭で置く)
+    nonisolated(unsafe) static var inputLength = 0
+
     // 品詞の番号 (IPADIC の left-id の並び)
     static let verbBasic: Set<Int> = [563, 573, 583, 592, 599, 612, 619, 628, 637, 639, 645, 651, 657, 663, 669, 679, 680, 695, 696, 711, 712, 723, 731, 738, 746, 754, 762, 772, 773, 792, 802, 803, 817, 818, 819, 836, 841, 846, 851, 856, 857, 863]
     static let adjectiveBasic: Set<Int> = [19, 20, 37, 43, 52]
@@ -47,21 +46,27 @@ public enum HaniWordShortInput {
     static let properNouns: ClosedRange<Int> = 1288 ... 1294
 
     @inline(__always) static var adjustsConnection: Bool {
-        stemTail
+        headRelax || stemTail
     }
 
-    /// つながりの値の直し (stemTail)
+    /// つながりの値の直し (headRelax・stemTail)
     static func connectionValue(_ former: Int, _ latter: Int, _ value: PValue) -> PValue {
         var value = value
+        if headRelax, former == CIDData.BOS.cid, value < headFloor, verbBasic.contains(latter) || adjectiveBasic.contains(latter) {
+            let weight: PValue
+            if inputLength <= headFullLength {
+                weight = 1
+            } else if inputLength >= headZeroLength {
+                weight = 0
+            } else {
+                weight = PValue(headZeroLength - inputLength) / PValue(headZeroLength - headFullLength)
+            }
+            value += weight * (headFloor - value)
+        }
         if stemTail, stems.contains(former), latter == CIDData.EOS.cid || finalParticles.contains(latter) {
             value -= stemTailDrop
         }
         return value
-    }
-
-    /// 動詞・形容詞 (自立) の基本形の品詞か
-    static func isBasicPredicate(_ cid: Int) -> Bool {
-        verbBasic.contains(cid) || adjectiveBasic.contains(cid)
     }
 
     private static func isKanjiOnly(_ word: String) -> Bool {
@@ -134,96 +139,5 @@ public enum HaniWordShortInput {
             }
         }
         elements.append(contentsOf: added)
-    }
-}
-
-extension KanaKanjiConverter {
-    /// 語の並びの道の値 (文頭 → 頭の語・となりどうし・最後の語 → 文末 のつながりの値と語の値の和)。relaxHead が真なら文頭のつながりに下限
-    func haniwordPathValue(_ data: [DicdataElement], relaxHead: Bool) -> PValue {
-        guard let first = data.first else {
-            return -.infinity
-        }
-        var value = self.haniwordConnectionValue(CIDData.BOS.cid, first.lcid)
-        if relaxHead {
-            value = max(value, HaniWordShortInput.headFloor)
-        }
-        var previous = first.rcid
-        value += first.value()
-        for element in data.dropFirst() {
-            value += self.haniwordConnectionValue(previous, element.lcid) + element.value()
-            previous = element.rcid
-        }
-        return value + self.haniwordConnectionValue(previous, CIDData.EOS.cid)
-    }
-
-    /// 読み (カタカナ) とかな (ひらがな) がちょうど合う、本体の辞書の終助詞のうち値のいちばん高いもの
-    private func haniwordFinalParticle(ruby: Substring, kana: Substring) -> DicdataElement? {
-        self.haniwordMainDictionaryElements(ruby: String(ruby))
-            .filter { HaniWordShortInput.finalParticles.contains($0.lcid) && $0.word == kana }
-            .max { $0.value() < $1.value() }
-    }
-
-    /// 読みの後ろの部分を終助詞 1 つか 2 つで覆う並び (空なら、空の並び 1 つ)
-    private func haniwordFinalParticleSequences(ruby: Substring, kana: Substring) -> [[DicdataElement]] {
-        guard !ruby.isEmpty else {
-            return [[]]
-        }
-        var result: [[DicdataElement]] = []
-        if let whole = self.haniwordFinalParticle(ruby: ruby, kana: kana) {
-            result.append([whole])
-        }
-        if ruby.count >= 2 {
-            for k in 1 ..< ruby.count {
-                if let a = self.haniwordFinalParticle(ruby: ruby.prefix(k), kana: kana.prefix(k)),
-                   let b = self.haniwordFinalParticle(ruby: ruby.dropFirst(k), kana: kana.dropFirst(k)) {
-                    result.append([a, b])
-                }
-            }
-        }
-        return result
-    }
-
-    /// headRelax: 上の説明のとおり。1 番目がすでにその字のとき・1 番目が打った読みと違う読みの候補のときは何もしない
-    func haniwordRelaxingShortHead(_ candidates: [Candidate], reading: String) -> [Candidate] {
-        guard HaniWordShortInput.headRelax, let top = candidates.first else {
-            return candidates
-        }
-        let kana = reading.toHiragana()
-        let ruby = reading.toKatakana()
-        guard ruby.count >= 2, ruby.count <= HaniWordShortInput.headMaxLength, kana.count == ruby.count,
-              top.data.map(\.ruby).joined() == ruby else {
-            return candidates
-        }
-        var best: (data: [DicdataElement], value: PValue)? = nil
-        for tailCount in 0 ... min(3, ruby.count - 2) {
-            let heads = self.haniwordMainDictionaryElements(ruby: String(ruby.dropLast(tailCount))).filter { HaniWordShortInput.isBasicPredicate($0.lcid) }
-            guard !heads.isEmpty else {
-                continue
-            }
-            for tail in self.haniwordFinalParticleSequences(ruby: ruby.suffix(tailCount), kana: kana.suffix(tailCount)) {
-                for head in heads {
-                    let data = [head] + tail
-                    let value = self.haniwordPathValue(data, relaxHead: true)
-                    if best == nil || value > best!.value {
-                        best = (data, value)
-                    }
-                }
-            }
-        }
-        guard let best, best.value > self.haniwordPathValue(top.data, relaxHead: false) else {
-            return candidates
-        }
-        let text = best.data.map(\.word).joined()
-        guard text != top.text else {
-            return candidates
-        }
-        var result = candidates
-        if let index = result.firstIndex(where: { $0.text == text }) {
-            let moved = result.remove(at: index)
-            result.insert(moved, at: 0)
-        } else {
-            result.insert(Candidate(text: text, value: best.value, composingCount: top.composingCount, lastMid: best.data.last?.mid ?? top.lastMid, data: best.data), at: 0)
-        }
-        return result
     }
 }

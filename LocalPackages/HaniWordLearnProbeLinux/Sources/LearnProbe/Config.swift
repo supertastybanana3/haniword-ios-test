@@ -17,7 +17,7 @@ enum HaniWordLearnProbeConfig {
         HaniWordShortInput.okuriRule = false
         HaniWordShortInput.stemTail = false
         HaniWordShortInput.singleKatakana = false
-        HaniWordShortInput.headFloor = -3.5
+        HaniWordShortInput.headFloor = -3.0
         HaniWordShortInput.okuriVerbGap = 4.5
         switch parts[0] {
         case "old":

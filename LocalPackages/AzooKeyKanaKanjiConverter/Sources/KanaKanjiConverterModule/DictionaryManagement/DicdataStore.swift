@@ -897,14 +897,6 @@ public final class DicdataStore {
         return data.filter { !guard_($0, { ruby, word in self.mainDictionaryContains(ruby: ruby, word: word, state: state) }) }
     }
 
-    /// HaniWord: 読み (カタカナ) がちょうど合う本体の辞書の語 (学習・利用者の辞書・分野辞書は見ない。格子や変換の覚えには触らない)
-    func mainDictionaryElements(ruby: String, state: DicdataStoreState) -> [DicdataElement] {
-        guard let first = ruby.first else { return [] }
-        let charIDs = ruby.map(self.character2charId)
-        let indices = self.perfectMatchingSearch(query: String(first), charIDs: charIDs, state: state)
-        return self.getDicdataFromLoudstxt3(identifier: String(first), indices: indices, state: state)
-    }
-
     /// azooKey-Windows (2026-11-20): 読み (カタカナ) と字が、本体の辞書に 1 語で載っているか (学習・利用者の辞書・分野辞書は見ない)
     func mainDictionaryContains(ruby: String, word: String, state: DicdataStoreState) -> Bool {
         guard let first = ruby.first else { return false }
