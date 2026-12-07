@@ -749,6 +749,10 @@ public final class DicdataStore {
         }
         self.markNewLearnedWords(&pendingElements, state: state)
         self.markLearnedReadingCorrections(&pendingElements, state: state)
+        // HaniWord (iPad、学習の効きすぎの根の直し): 辞書に同じ読み・同じ字の語がある学習の語の点を、辞書の値＋持ち上げまでに抑える
+        self.capLearnedValues(&pendingElements, state: state)
+        // HaniWord (試し、既定は切): 同じ読みの 漢字だけの字 と その字＋送り仮名 の組で、送り仮名のない形を下げる (HaniWordShortInput.okuriRule)
+        HaniWordShortInput.applyOkuriRule(&pendingElements)
         // HaniWord (iPad): 変換に出さない語と読みの組 (head でないもの) は、値を大きく下げて変換の道から外す (格子には残すので、候補の一覧の後ろには出る)
         if !state.suppressedReadings.isEmpty {
             for i in pendingElements.indices where state.suppressedReadings[pendingElements[i].element.word + "\t" + pendingElements[i].element.ruby] == false {
@@ -770,10 +774,135 @@ public final class DicdataStore {
 
     // MARK: azooKey-Windows (HaniWord) の学習の直し
 
+    /// HaniWord (iPad、2026-12-05 学習の効きすぎの根の直し、HaniWordLearningLift): 同じ探しで引いた要素のうち、学習の語で、同じ読み・同じ字の
+    /// 学習でない語 (本体の辞書・分野辞書・読みから作った形) があるものは、点を「その語の値 (いちばん高いもの) ＋ 持ち上げ」までに抑える。
+    /// 持ち上げは学習の回数 (azooKey の学習の点から戻す) で決まる。今の点のほうが低ければそのまま。
+    /// 2026-12-06: 同じ字の語が無い学習の要素 (となりとつないだ要素・文節の並び) も、辞書の語だけで切り分けられるなら、
+    /// 切り分けた道の値 (語の値とつながりの値の和) ＋ 持ち上げまでに抑える (前は固定の点のままで、別の文の同じ読みの並びに割り込んだ)。
+    /// 辞書の語で切り分けられない要素と、内容語だけを並べた要素 (どちらも利用者が新しく作った語) は今の点のまま。
+    /// 入力の全体がその要素の読みとちょうど同じとき (同じ並びの打ち直し) の持ち上げとの差は、候補を並べるとき (HaniWordLearningLift.promotingExactLearned) のために覚える
+    func capLearnedValues(_ elements: inout [(element: DicdataElement, endIndex: Lattice.LatticeIndex)], state: DicdataStoreState) {
+        guard !self.checkingComposedWords else {
+            return
+        }
+        // 抑えるのは、辞書の語を助詞・助動詞でつないだ要素 (文節のつながりの学習。isComposedOfDictionaryWords) だけ。
+        // 内容語だけを並べた要素 (利用者が新しく作った語。markNewLearnedWords がユーザ辞書の印を付けるもの) は今の点のまま:
+        // 切り分けた道の値は語の数だけ低く、そこまで下げると格子から外れて (shouldBeRemoved)、作った語が候補に出なくなる
+        Self.capLearnedValues(&elements) { ruby, word in
+            self.isComposedOfDictionaryWords(ruby: ruby, word: word, state: state)
+                ? self.composedDictionaryValue(ruby: ruby, word: word, state: state)
+                : nil
+        }
+    }
+
+    /// composedValue は (読み, 表記) → 辞書の語だけで切り分けた道の値 (切り分けられなければ nil)。渡さなければ、同じ字の語が無い要素はそのまま
+    static func capLearnedValues(_ elements: inout [(element: DicdataElement, endIndex: Lattice.LatticeIndex)], composedValue: ((String, String) -> PValue?)? = nil) {
+        guard HaniWordLearningLift.enabled, elements.contains(where: { $0.element.metadata.contains(.isLearned) }) else {
+            return
+        }
+        var twins: [String: PValue] = [:]
+        for (element, _) in elements where !element.metadata.contains(.isLearned) {
+            let key = element.ruby + "\t" + element.word
+            let value = element.value()
+            if let old = twins[key], old >= value {
+                continue
+            }
+            twins[key] = value
+        }
+        for i in elements.indices where elements[i].element.metadata.contains(.isLearned) {
+            let element = elements[i].element
+            let key = element.ruby + "\t" + element.word
+            let base: PValue
+            if let twin = twins[key] {
+                base = twin
+            } else if HaniWordLearningLift.capsComposedElements, element.ruby.count >= 2,
+                      let composed = composedValue?(element.ruby, element.word) {
+                base = composed
+            } else {
+                continue
+            }
+            let learned = element.value()
+            let units = HaniWordLearningLift.units(fromLearnedValue: Float(learned), rubyCount: element.ruby.count)
+            let lift = HaniWordLearningLift.lift(units: units)
+            let capped = min(learned, base + PValue(lift))
+            let exact = min(learned, base + PValue(max(lift, HaniWordLearningLift.exactLift)))
+            HaniWordLearningLift.noteWithheld(key: key, amount: Float(exact - capped))
+            if capped < learned {
+                elements[i].element = element.adjustedData(capped - learned)
+            }
+        }
+    }
+
+    /// 切り分けた道の値の覚え ((読み<TAB>表記) → 値。切り分けられないものは nil)
+    private var composedDictionaryValueCache: [String: PValue?] = [:]
+
+    /// HaniWord (2026-12-06): 読み ruby (カタカナ) と表記 word を、頭から辞書の語 (学習でない語) だけで切り分けた道のうち、
+    /// いちばん値の高い道の値 (語の値と、となりどうしのつながりの値の和。両端のつながりは入れない)。2 語以上に切り分けられなければ nil。
+    /// 学習の要素の「辞書ならこの値」を知るために使う (isComposedOfDictionaryWords と同じ引き方)
+    func composedDictionaryValue(ruby: String, word: String, state: DicdataStoreState) -> PValue? {
+        let key = ruby + "\t" + word
+        if let cached = self.composedDictionaryValueCache[key] {
+            return cached
+        }
+        self.checkingComposedWords = true
+        defer { self.checkingComposedWords = false }
+        let rubyChars = Array(ruby)
+        let wordChars = Array(word)
+        var composing = ComposingText()
+        composing.insertAtCursorPosition(ruby.toHiragana(), inputStyle: .direct)
+        var result: PValue? = nil
+        if composing.convertTarget.count == rubyChars.count && rubyChars.count >= 2 && rubyChars.count <= 24 {
+            // best[i][表記の字の位置 × 2048 + 最後の語の右の品詞] = (値, 語の数)
+            var best: [[Int: (value: PValue, pieces: Int)]] = Array(repeating: [:], count: rubyChars.count + 1)
+            best[0][-1] = (0, 0)
+            for i in 0 ..< rubyChars.count where !best[i].isEmpty {
+                for j in i + 1 ... rubyChars.count {
+                    let part = String(rubyChars[i ..< j])
+                    for node in self.lookupDicdata(composingText: composing, surfaceRange: (startIndex: i, endIndexRange: (j - 1) ..< j), needTypoCorrection: false, includeWiseData: false, state: state)
+                    where !node.data.metadata.contains(.isLearned) && node.data.ruby == part {
+                        let piece = Array(node.data.word)
+                        let wValue = node.data.value()
+                        for (stateKey, reach) in best[i] {
+                            let p = stateKey < 0 ? 0 : stateKey / 2048
+                            guard p + piece.count <= wordChars.count, Array(wordChars[p ..< p + piece.count]) == piece else {
+                                continue
+                            }
+                            let connection: PValue = stateKey < 0 ? 0 : self.getCCValue(stateKey % 2048, node.data.lcid)
+                            let value = reach.value + wValue + connection
+                            let nextKey = (p + piece.count) * 2048 + node.data.rcid
+                            if let old = best[j][nextKey], old.value >= value {
+                                continue
+                            }
+                            best[j][nextKey] = (value, reach.pieces + 1)
+                        }
+                    }
+                }
+            }
+            for (stateKey, reach) in best[rubyChars.count] where stateKey >= 0 && stateKey / 2048 == wordChars.count && reach.pieces >= 2 {
+                if result == nil || reach.value > result! {
+                    result = reach.value
+                }
+            }
+        }
+        if self.composedDictionaryValueCache.count > 4096 {
+            self.composedDictionaryValueCache.removeAll()
+        }
+        self.composedDictionaryValueCache[key] = result
+        return result
+    }
+
     /// azooKey-Windows (2026-11-20、学習の効きすぎ): 学習の要素を learnedElementGuard で選り分ける (置かれていなければそのまま)
     func filterLearned(_ data: [DicdataElement], state: DicdataStoreState) -> [DicdataElement] {
         guard let guard_ = Self.learnedElementGuard, !data.isEmpty else { return data }
         return data.filter { !guard_($0, { ruby, word in self.mainDictionaryContains(ruby: ruby, word: word, state: state) }) }
+    }
+
+    /// HaniWord: 読み (カタカナ) がちょうど合う本体の辞書の語 (学習・利用者の辞書・分野辞書は見ない。格子や変換の覚えには触らない)
+    func mainDictionaryElements(ruby: String, state: DicdataStoreState) -> [DicdataElement] {
+        guard let first = ruby.first else { return [] }
+        let charIDs = ruby.map(self.character2charId)
+        let indices = self.perfectMatchingSearch(query: String(first), charIDs: charIDs, state: state)
+        return self.getDicdataFromLoudstxt3(identifier: String(first), indices: indices, state: state)
     }
 
     /// azooKey-Windows (2026-11-20): 読み (カタカナ) と字が、本体の辞書に 1 語で載っているか (学習・利用者の辞書・分野辞書は見ない)
@@ -1064,7 +1193,7 @@ public final class DicdataStore {
             } else {
                 // カタカナとひらがなが異なる場合は両方追加
                 let hiraganaElement = DicdataElement(word: hiragana, ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -13)
-                let katakanaElement = DicdataElement(ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -14)
+                let katakanaElement = DicdataElement(ruby: katakana, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: HaniWordShortInput.singleKatakana ? HaniWordShortInput.singleKatakanaValue : -14)
                 result.append(hiraganaElement)
                 result.append(katakanaElement)
             }
@@ -1240,7 +1369,8 @@ public final class DicdataStore {
         if !self.ccParsed[former] {
             self.loadCCLine(former)
         }
-        return self.ccLines[former]?[latter] ?? -25
+        let value = self.ccLines[former]?[latter] ?? -25
+        return HaniWordShortInput.adjustsConnection ? HaniWordShortInput.connectionValue(former, latter, value) : value
     }
 
     struct CCLatter: ~Copyable {
@@ -1248,7 +1378,8 @@ public final class DicdataStore {
         let ccLine: [PValue]?
 
         borrowing func get(_ latter: Int) -> PValue {
-            self.ccLine?[latter] ?? -25
+            let value = self.ccLine?[latter] ?? -25
+            return HaniWordShortInput.adjustsConnection ? HaniWordShortInput.connectionValue(self.former, latter, value) : value
         }
     }
 

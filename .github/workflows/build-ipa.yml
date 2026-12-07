@@ -19,6 +19,10 @@ on:
         description: "marked_e2e で流す試験の名前 (空なら HaniWordMarkedRangeUITests の全部。例: test10_UIKitInsideKanaWord)"
         type: string
         default: ""
+      learning_measure:
+        description: "IPA は作らない。学習の点の抑えを入れる前と後を、暗号にした組で数える (Linux・辞書だけ、結果も暗号にして上げる)"
+        type: boolean
+        default: false
       snapshot_runner:
         description: "job の runner（macOS arm64 が混んでいるときは macos-15-intel）。IPA を作るときも使う"
         type: string
@@ -27,7 +31,7 @@ on:
 
 jobs:
   build:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure }}
     runs-on: ${{ inputs.snapshot_runner || 'macos-15' }}
     timeout-minutes: 60
     env:
@@ -186,7 +190,7 @@ jobs:
 
   # HaniWord: 英字の打ち分けの Rust の試験 (Windows 版の試験のうち Windows の API に関わらないもの) と、本物の表での打ち分けの例
   rust_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -210,7 +214,7 @@ jobs:
 
   # HaniWord: 英字の打ち分けの入口 (Swift) と iPad 版と同じ版の変換器を Linux で組んで試す (HaniWordEnglish/linux。macOS が使えないときも確かめられる)
   swift_linux_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 45
@@ -255,7 +259,7 @@ jobs:
 
   # HaniWord: 変換器の写し (本家 5a9c4f6 に Windows 版の変換器の直しを写し替えたもの) の試験。本家の試験と、写した直しの試験 (Tests/*/HaniWord)
   converter_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 60
@@ -288,7 +292,7 @@ jobs:
   # HaniWord: 分野辞書・いつも読む追加辞書・方言とくだけた言葉の辞書 (AzooKeyCore/Sources/HaniWordDomains) を、iPad 版と同じ変換器の写しで引く試験を Linux で
   # (分野ごとのオン・オフ、追加辞書と印、方言・ネットスラングの切り替え、設定を替えたときの読み直し、メモリと時間の見積もり)
   domain_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 45
@@ -321,7 +325,7 @@ jobs:
 
   # HaniWord: 学習の守り (AzooKeyCore/Sources/HaniWordLearning、Windows 版の learn_guard・learning_admission の写し) の試験を Linux で
   learning_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 45
@@ -354,7 +358,7 @@ jobs:
 
   # HaniWord: キーボードの画面に結びつかない決まり (shift の状態の移り方) の試験を Linux で
   keyboard_logic_tests:
-    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e }}
+    if: ${{ !inputs.snapshots && !inputs.english_tests && !inputs.marked_e2e && !inputs.learning_measure }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 20
@@ -662,4 +666,61 @@ jobs:
             e2e_test.log
             e2e_build.log
             e2e_keyboard_log.txt
+          if-no-files-found: warn
+
+  # HaniWord: 学習の効きすぎの根の直し (HaniWordLearningLift) の前後を、比べの組で数える (手で起こすときだけ流れる)。
+  # 組は鍵で暗号にした物 (probe_data/learn_plan.jsonl.enc) を鍵で戻して使い、結果 (数の表・文ごとの変換) も記録も鍵で暗号にして上げる。
+  # Actions の記録には数だけを出す
+  learning_measure:
+    if: ${{ inputs.learning_measure }}
+    runs-on: ubuntu-latest
+    container: swift:6.2-noble
+    timeout-minutes: 178
+    env:
+      HW_PACK_KEY: ${{ secrets.HW_PACK_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Fetch the dictionary submodules of the converter
+        run: |
+          apt-get update -qq && apt-get install -y -qq gobjc openssl > /dev/null
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git submodule update --init --depth 1 \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_dictionary_storage \
+            LocalPackages/AzooKeyKanaKanjiConverter/Sources/KanaKanjiConverterModuleWithDefaultDictionary/azooKey_emoji_dictionary_storage
+
+      - name: Unseal the comparison set
+        run: |
+          test -n "$HW_PACK_KEY"
+          mkdir -p "$RUNNER_TEMP/learn"
+          .github/scripts/addon.sh unseal probe_data/learn_plan.jsonl.enc "$RUNNER_TEMP/learn/plan.jsonl"
+          echo "lines: $(wc -l < "$RUNNER_TEMP/learn/plan.jsonl")"
+
+      - name: Count before and after
+        timeout-minutes: 168
+        run: |
+          set +e
+          HANIWORD_DOMAIN_DICTIONARIES=$PWD/AzooKeyCore/Sources/HaniWordDomains/Dictionaries \
+          HANIWORD_LEARNING_TABLES=$PWD/AzooKeyCore/Sources/HaniWordLearning/Tables \
+          HANIWORD_LEARN_PLAN="$RUNNER_TEMP/learn/plan.jsonl" HANIWORD_LEARN_OUT="$RUNNER_TEMP/learn/out" \
+            swift test -c release --package-path LocalPackages/HaniWordLearningMeasureLinux > learning_measure.log 2>&1
+          status=$?
+          # 記録には数だけ (組み立ての誤りの行と、組ごとの数)
+          grep -E "HANIWORD_LEARN_MEASURE|\.swift:[0-9]+:[0-9]+: error: |Executed" learning_measure.log | head -200
+          exit $status
+
+      - name: Seal the outputs
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/learn/plan.jsonl"
+          mkdir -p learn_out
+          cp "$RUNNER_TEMP"/learn/out/* learn_out/ 2>/dev/null || true
+          mv learning_measure.log learn_out/ 2>/dev/null || true
+          .github/scripts/addon.sh seal learn_out/*
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: learning_measure
+          path: learn_out/*.enc
           if-no-files-found: warn

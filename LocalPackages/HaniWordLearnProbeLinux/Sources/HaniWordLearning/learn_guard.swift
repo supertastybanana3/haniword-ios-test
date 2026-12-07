@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Sources/HaniWordLearning/FromWindows/learn_guard.swift

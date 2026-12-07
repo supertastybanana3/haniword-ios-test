@@ -112,6 +112,39 @@ final class HaniWordLearningConversionTests: XCTestCase {
         XCTAssertTrue(learnedTargetAppears(converter.requestCandidates(composing(reading), options: options(memory: dir))))
     }
 
+    /// HaniWord (iPad、学習の効きすぎの根の直し): Enter で 1 番目をそのまま確定したときの refreshLearningData は新しくは覚えない。
+    /// 弱め (ライブ変換が自分で確定した頭の文節) で覚えた語の点は、ふつうで覚えた語の点より低い (どちらも辞書の値＋持ち上げまで)
+    func testRefreshDoesNotLearnAndWeakLiftsLess() throws {
+        let dir = try self.temporaryDirectory("HaniWordLearnStrength")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let reading = "かがく"
+        let katakana = "カガク"
+        let before = converter.requestCandidates(composing(reading), options: options(memory: dir))
+        let top = try XCTUnwrap(before.mainResults.first?.text)
+        let target = try XCTUnwrap(before.mainResults.first { $0.text != top && $0.data.count == 1 && $0.data[0].ruby == katakana })
+        converter.stopComposition()
+        func learnedValue() -> PValue? {
+            let result = converter.requestCandidates(self.composing(reading), options: self.options(memory: dir))
+            converter.stopComposition()
+            return result.mainResults.lazy.compactMap { $0.data.count == 1 && $0.data[0].metadata.contains(.isLearned) && $0.data[0].word == target.text ? $0.data[0].value() : nil }.first
+        }
+        converter.refreshLearningData(target)
+        converter.stopComposition()
+        XCTAssertNil(learnedValue(), "refresh で覚えた")
+
+        converter.updateLearningData(target, strength: .weak)
+        converter.stopComposition()
+        let weak = try XCTUnwrap(learnedValue())
+        converter.resetMemory()
+        converter.updateLearningData(target, strength: .normal)
+        converter.stopComposition()
+        let normal = try XCTUnwrap(learnedValue())
+        XCTAssertLessThan(weak, normal)
+        let dictionaryValue = try XCTUnwrap(target.data.first?.value())
+        XCTAssertLessThanOrEqual(Float(normal), Float(dictionaryValue) + HaniWordLearningLift.firstLift + 0.05)
+    }
+
     /// 利用者が新しく作った語 (辞書に無い語の学習) にはユーザ辞書の印も付く。辞書の語を助詞でつないだ学習には付けない
     func testLearnedNewWordsAreMarkedAsUserDictionary() throws {
         let dir = try self.temporaryDirectory("HaniWordNewWords")
@@ -126,11 +159,77 @@ final class HaniWordLearningConversionTests: XCTestCase {
         let learnedNew = try XCTUnwrap(newResult.mainResults.flatMap(\.data).first { $0.word == "雲猫堂" && $0.metadata.contains(.isLearned) })
         XCTAssertTrue(learnedNew.metadata.contains(.isFromUserDictionary))
 
-        let composed = DicdataElement(word: "空を", ruby: "ソラヲ", cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: -10)
-        converter.updateLearningData(Candidate(text: composed.word, value: -10, composingCount: .inputCount(3), lastMid: MIDData.一般.mid, data: [composed]))
+        // 辞書の語を助詞でつないだ要素。「空を」は本体の辞書に 1 語で載っていて (つないだ要素にならない)、2 語の道が無いので、辞書に 1 語では無い「港を」(港 ＋ を) で見る。
+        // 変換器が確定を覚えるときと同じ形 (頭の語の左の品詞・最後の語の右の品詞) で作る。右の品詞が名詞のままだと文末へのつながりの値が辞書の道と違ってしまう
         converter.stopComposition()
-        let composedResult = converter.requestCandidates(composing("そらを"), options: options(memory: dir))
-        let learnedComposed = try XCTUnwrap(composedResult.mainResults.flatMap(\.data).first { $0.word == "空を" && $0.metadata.contains(.isLearned) })
+        let plain = converter.requestCandidates(composing("みなとを"), options: options(memory: dir))
+        let parts = try XCTUnwrap(plain.mainResults.first { $0.text == "港を" && $0.data.count >= 2 }?.data)
+        let head = try XCTUnwrap(parts.first)
+        let tail = try XCTUnwrap(parts.last)
+        converter.stopComposition()
+        let composed = DicdataElement(word: "港を", ruby: "ミナトヲ", lcid: head.lcid, rcid: tail.rcid, mid: tail.mid, value: -10)
+        converter.updateLearningData(Candidate(text: composed.word, value: -10, composingCount: .inputCount(4), lastMid: MIDData.一般.mid, data: [composed]))
+        converter.stopComposition()
+        let composedResult = converter.requestCandidates(composing("みなとを"), options: options(memory: dir))
+        let learnedComposed = try XCTUnwrap(composedResult.mainResults.flatMap(\.data).first { $0.word == "港を" && $0.metadata.contains(.isLearned) })
         XCTAssertFalse(learnedComposed.metadata.contains(.isFromUserDictionary))
+    }
+
+    /// 実際の覚え方 (2 つの文節を 1 回で確定。変換器が語・文節の二つ組・全体を覚える) のあと、同じ読みの変換で、
+    /// 確定した字の候補が一覧に残り、その語の並びに学習の印が付いている (学習の点を抑えても、印は同じ字の辞書の道に負けて消えない)
+    func testLearnedMarkSurvivesForRealTwoClauseLearning() throws {
+        let dir = try self.temporaryDirectory("HaniWordTwoClause")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let before = converter.requestCandidates(composing("みなとをでる"), options: options(memory: dir))
+        let chosen = try XCTUnwrap(before.mainResults.first { $0.text == "港を出る" })
+        XCTAssertFalse(chosen.data.contains { $0.metadata.contains(.isLearned) })
+        converter.updateLearningData(chosen)
+        converter.stopComposition()
+        let after = converter.requestCandidates(composing("みなとをでる"), options: options(memory: dir))
+        let learned = try XCTUnwrap(after.mainResults.first { $0.text == "港を出る" })
+        XCTAssertTrue(learned.data.contains { $0.metadata.contains(.isLearned) })
+    }
+
+    /// headRelax (既定は入): 入れても、一度に打った形と 1 字ずつ打ち足した形 (打つたびに変換) の 1 番目が食い違う読みの集合は、切のときと同じ。
+    /// 入れると、短い動詞の言い切りが同じ読みの名詞の項目より上に出る
+    func testHeadRelaxKeepsTypingModeAgreement() throws {
+        let dir = try self.temporaryDirectory("HaniWordHeadRelax")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let saved = HaniWordShortInput.headRelax
+        defer { HaniWordShortInput.headRelax = saved }
+        let readings = ["ける", "こる", "へる", "ぬる", "かく", "たつ", "まつ", "うつよ", "ねるね", "かくね", "さくよ", "はる", "そら", "しろ", "つり", "あき", "ゆき", "はし",
+                        "くもりだ", "みずをのむ", "はしのうえ", "そとはさむい", "みなとをでる"]
+        func tops(relax: Bool) -> (whole: [String: String], mismatches: Set<String>) {
+            HaniWordShortInput.headRelax = relax
+            let converter = KanaKanjiConverter.withDefaultDictionary()
+            var whole: [String: String] = [:]
+            var mismatches: Set<String> = []
+            for reading in readings {
+                converter.stopComposition()
+                let once = converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults.first?.text ?? ""
+                converter.stopComposition()
+                var growing = ComposingText()
+                for character in reading {
+                    growing.insertAtCursorPosition(String(character), inputStyle: .direct)
+                    _ = converter.requestCandidates(growing, options: options(memory: dir))
+                }
+                let grown = converter.requestCandidates(growing, options: options(memory: dir)).mainResults.first?.text ?? ""
+                whole[reading] = once
+                if once != grown {
+                    mismatches.insert(reading)
+                }
+            }
+            converter.stopComposition()
+            return (whole, mismatches)
+        }
+        let off = tops(relax: false)
+        let on = tops(relax: true)
+        XCTAssertEqual(on.mismatches, off.mismatches)
+        XCTAssertEqual(on.whole["かく"], "書く")
+        // 名詞が正しい短い読みは替えない
+        for reading in ["はる", "そら", "しろ", "あき", "ゆき", "はし"] {
+            XCTAssertEqual(on.whole[reading], off.whole[reading], reading)
+        }
     }
 }
