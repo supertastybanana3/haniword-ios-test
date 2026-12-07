@@ -9,6 +9,8 @@
 //    いちばん値の高い並びの頭がかなだけの語のときは、漢字を含む頭の並びが kanaHeadMargin 以内にあればそちらを取り、無ければ何もしない
 //    (かなで書く動詞を漢字に替えない・かなの動詞の項目で漢字の動詞を押しのけない)。
 //    AI を使わない変換だけ。命令形・未然形・連用形で始まる並びは作らない
+//    作る並びは本体の辞書の語だけ (値の上書きは辞書を引く所で当たる)。変換に出さない語と読みの組を含む並びは作らず、
+//    読みどおりの候補が学習・利用者の辞書・読み間違いの本来の形の語を含むときは何もしない
 //  - okuriRule: 同じ読みに、漢字だけの字 W と W＋送り仮名 の両方があるとき、W＋送り仮名 の品詞と値で W を下げる (表を持たない)
 //      1. W＋送り仮名 が動詞・形容詞の基本形: W を「W＋送り仮名 の値 − okuriVerbGap」まで (W が固有名詞なら − okuriProperGap まで)
 //      2. W＋送り仮名 が名詞: W のほうがはっきり高く (okuriKeepMargin 以上)、よく使う語 (okuriKeepValue 以上) なら触らない。ほかは W を okuriNounDrop 下げる
@@ -204,6 +206,11 @@ extension KanaKanjiConverter {
             return candidates
         }
         let top = candidates[topIndex]
+        // 読みどおりの候補が、学習・利用者の辞書・単語登録・読み間違いの本来の形の語を含むときは、本体の辞書から作った並びで押しのけない
+        let keptMarks: DicdataElementMetadata = [.isLearned, .isFromUserDictionary, .isUserRegistered, .isReadingCorrection]
+        guard !top.data.contains(where: { !$0.metadata.isDisjoint(with: keptMarks) }) else {
+            return candidates
+        }
         func hasKanji(_ word: String) -> Bool {
             word.unicodeScalars.contains { (0x4E00 ... 0x9FFF).contains($0.value) || $0.value == 0x3005 }
         }
@@ -217,6 +224,10 @@ extension KanaKanjiConverter {
             for tail in self.haniwordFinalParticleSequences(ruby: ruby.suffix(tailCount), kana: kana.suffix(tailCount)) {
                 for head in heads {
                     let data = [head] + tail
+                    // 格子の道と同じく、変換に出さない語と読みの組 (読み違いの項目) を含む並びは作らない
+                    guard !self.haniwordHasSuppressedReading(data) else {
+                        continue
+                    }
                     let value = self.haniwordPathValue(data, relaxHead: true)
                     if best == nil || value > best!.value {
                         best = (data, value)

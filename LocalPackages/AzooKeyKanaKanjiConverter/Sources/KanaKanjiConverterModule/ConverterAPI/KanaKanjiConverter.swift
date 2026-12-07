@@ -649,6 +649,11 @@ public final class KanaKanjiConverter {
         self.converter.dicdataStore.mainDictionaryElements(ruby: ruby, state: self.dicdataStoreState)
     }
 
+    /// HaniWord: 語の並びに、変換に出さない語と読みの組 (updateSuppressedReadings の表) があるか
+    func haniwordHasSuppressedReading(_ data: [DicdataElement]) -> Bool {
+        DicdataStore.hasSuppressedReading(data, table: self.dicdataStoreState.suppressedReadings)
+    }
+
     /// 賢い変換候補を生成する関数。
     /// - Parameters:
     ///   - string: 入力されたString
