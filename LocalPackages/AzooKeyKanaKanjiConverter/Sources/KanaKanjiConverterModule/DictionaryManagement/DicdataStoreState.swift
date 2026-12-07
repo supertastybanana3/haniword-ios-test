@@ -314,17 +314,23 @@ package final class DicdataStoreState {
 
     // 学習を反映する
     // TODO: previousの扱いを改善したい
-    func updateLearningData(_ candidate: Candidate, with previous: DicdataElement?) {
+    /// - units: 回数に足す数 (HaniWord: 確定の仕方ごと。HaniWordLearningLift.Strength。0 は覚えている語の最後に使った日だけを新しく)
+    func updateLearningData(_ candidate: Candidate, with previous: DicdataElement?, units: UInt8 = HaniWordLearningLift.unitsPerSelection) {
         // 学習対象外の候補は無視
         if !candidate.isLearningTarget {
             return
         }
         if let previous {
-            self.learningMemoryManager.update(data: [previous] + candidate.data)
+            self.learningMemoryManager.update(data: [previous] + candidate.data, units: units)
         } else {
-            self.learningMemoryManager.update(data: candidate.data)
+            self.learningMemoryManager.update(data: candidate.data, units: units)
         }
     }
+    /// HaniWord (iPad): 覚えている語の最後に使った日だけを新しくする (回数は足さない)
+    func touchLearningData(_ data: [DicdataElement]) {
+        self.learningMemoryManager.touch(data: data)
+    }
+
     // 予測変換に基づいて学習を反映する
     // TODO: previousの扱いを改善したい
     func updateLearningData(_ candidate: Candidate, with predictionCandidate: PostCompositionPredictionCandidate) {

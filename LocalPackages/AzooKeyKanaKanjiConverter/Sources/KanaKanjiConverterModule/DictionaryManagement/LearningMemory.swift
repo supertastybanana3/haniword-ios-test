@@ -192,7 +192,7 @@ struct LongTermLearningMemory {
     static let discardedWords = ["単漢字…", "姿陀"]
 
     /// 一時記憶と長期記憶の学習データをマージする
-    static func merge(tempTrie: consuming TemporalLearningMemoryTrie, forgetTargets: [DicdataElement] = [], directoryURL: URL, maxMemoryCount: Int, char2UInt8: [Character: UInt8]) throws {
+    static func merge(tempTrie: consuming TemporalLearningMemoryTrie, forgetTargets: [DicdataElement] = [], touches: Set<String> = [], directoryURL: URL, maxMemoryCount: Int, char2UInt8: [Character: UInt8]) throws {
         // MARK: `.pause`ファイルが存在する場合、`merge`を行う前に`.2`ファイルの復活を試み、失敗した場合は`merge`を諦める。
         if fileExist(pauseFileURL(directoryURL: directoryURL)) {
             debug("LongTermLearningMemory merge collapsion detected, trying recovery...")
@@ -291,6 +291,10 @@ struct LongTermLearningMemory {
                     guard metadataElement.count > 0 else {
                         debug("LongTermLearningMemory merge stopped because count is zero", dicdataElement, metadataElement)
                         continue
+                    }
+                    // HaniWord: Enter で 1 番目をそのまま確定したときに使った語は、最後に使った日だけを新しくする (回数は足さない)
+                    if !touches.isEmpty, touches.contains(TemporalLearningMemoryTrie.touchKey(dicdataElement)) {
+                        metadataElement.lastUsedDay = today
                     }
                     dicdataElement.baseValue = valueForData(metadata: metadataElement, dicdata: dicdataElement)
                     newDicdata.append(dicdataElement)
@@ -519,9 +523,10 @@ struct TemporalLearningMemoryTrie {
         left.lcid == right.lcid && left.rcid == right.rcid && left.word == right.word
     }
 
-    mutating func memorize(dicdataElement: DicdataElement, chars: [UInt8]) {
+    /// - units: 回数に足す数 (HaniWord: 確定の仕方ごと。HaniWordLearningLift.Strength)
+    mutating func memorize(dicdataElement: DicdataElement, chars: [UInt8], units: UInt8 = HaniWordLearningLift.unitsPerSelection) {
         // Reject before creating nodes or metadata, including synthesized phrase entries.
-        guard Loudstxt3Builder.isValidText(ruby: dicdataElement.ruby, word: dicdataElement.word) else {
+        guard units > 0, Loudstxt3Builder.isValidText(ruby: dicdataElement.ruby, word: dicdataElement.word) else {
             return
         }
         var index = 0
@@ -539,7 +544,7 @@ struct TemporalLearningMemoryTrie {
         let day = LearningManager.today
         if let dataIndex = nodes[index].dataIndices.first(where: {Self.sameDicdataIfRubyIsEqual(left: self.dicdata[$0], right: dicdataElement)}) {
             withMutableValue(&self.metadata[dataIndex]) {
-                $0.count += min(.max - $0.count, 1)
+                $0.count += min(.max - $0.count, units)
                 $0.lastUsedDay = day
             }
             // adjustを更新する
@@ -549,7 +554,7 @@ struct TemporalLearningMemoryTrie {
         } else {
             let dataIndex = self.dicdata.endIndex
             var dicdataElement = dicdataElement
-            let metadataElement = MetadataElement(day: day, count: 1)
+            let metadataElement = MetadataElement(day: day, count: units)
             // adjustを更新する
             let rank = nodes[index].dataIndices.count
             dicdataElement.adjust = LongTermLearningMemory.valueForData(metadata: metadataElement, dicdata: dicdataElement, earlierRank: rank, persisted: false) - dicdataElement.baseValue
@@ -561,6 +566,27 @@ struct TemporalLearningMemoryTrie {
     }
 
     @discardableResult
+    /// HaniWord: 短期の記憶にある語なら、最後に使った日だけを新しくして真 (回数は足さない)。無ければ何もしないで偽
+    mutating func touchIfPresent(dicdataElement: DicdataElement, chars: [UInt8]) -> Bool {
+        var index = 0
+        for char in chars {
+            guard let nextIndex = nodes[index].children[char] else {
+                return false
+            }
+            index = nextIndex
+        }
+        guard let dataIndex = nodes[index].dataIndices.first(where: {Self.sameDicdataIfRubyIsEqual(left: self.dicdata[$0], right: dicdataElement)}) else {
+            return false
+        }
+        self.metadata[dataIndex].lastUsedDay = LearningManager.today
+        return true
+    }
+
+    /// HaniWord: 最後に使った日だけを新しくする語の鍵 (読み・字・左右の品詞)
+    static func touchKey(_ element: DicdataElement) -> String {
+        "\(element.ruby)\t\(element.word)\t\(element.lcid)\t\(element.rcid)"
+    }
+
     mutating func forget(dicdataElement: DicdataElement, chars: [UInt8]) -> Bool {
         var index = 0
         for char in chars {
@@ -682,6 +708,8 @@ final class LearningManager {
     }
 
     private var temporaryMemory: TemporalLearningMemoryTrie = .init()
+    /// HaniWord: 保存のときに最後に使った日だけを新しくする長期の記憶の語 (TemporalLearningMemoryTrie.touchKey)
+    private var touches: Set<String> = []
     private var options_: ConvertRequestOptions?
     private(set) var config = LearningConfig()
     private var memoryCollapsed: Bool = false
@@ -763,12 +791,13 @@ final class LearningManager {
         return self.temporaryMemory.prefixMatch(charOptions: charOptions, maxCount: maxCount)
     }
 
-    func update(data: [DicdataElement]) {
-        self.update(data: [], updatePart: data)
+    func update(data: [DicdataElement], units: UInt8 = HaniWordLearningLift.unitsPerSelection) {
+        self.update(data: [], updatePart: data, units: units)
     }
 
     /// `updatePart`のみを更新する。`data`の部分は更新しない。
-    func update(data: [DicdataElement], updatePart: [DicdataElement]) {
+    /// - units: 回数に足す数 (HaniWord: 確定の仕方ごと)
+    func update(data: [DicdataElement], updatePart: [DicdataElement], units: UInt8 = HaniWordLearningLift.unitsPerSelection) {
         guard self.config.learningType.needUpdateMemory else {
             return
         }
@@ -777,7 +806,7 @@ final class LearningManager {
             guard let chars = Self.keyToChars(datum.ruby, char2UInt8: char2UInt8) else {
                 continue
             }
-            self.temporaryMemory.memorize(dicdataElement: datum, chars: chars)
+            self.temporaryMemory.memorize(dicdataElement: datum, chars: chars, units: units)
         }
 
         if data.count + updatePart.count == 1 {
@@ -811,7 +840,7 @@ final class LearningManager {
                                 continue
                             }
                             debug("LearningManager update first/second", element)
-                            self.temporaryMemory.memorize(dicdataElement: element, chars: chars)
+                            self.temporaryMemory.memorize(dicdataElement: element, chars: chars, units: units)
                         } else {
                             // firstClauseとsecondClauseがあって文節境界でない場合, secondClauseをアップデート
                             newSecondClause.word.append(contentsOf: datum.word)
@@ -854,7 +883,7 @@ final class LearningManager {
                 )
                 if let chars = Self.keyToChars(element.ruby, char2UInt8: char2UInt8) {
                     debug("LearningManager update first/second rest", element)
-                    self.temporaryMemory.memorize(dicdataElement: element, chars: chars)
+                    self.temporaryMemory.memorize(dicdataElement: element, chars: chars, units: units)
                 }
             }
         }
@@ -872,7 +901,23 @@ final class LearningManager {
             return
         }
         debug("LearningManager update all", element)
-        self.temporaryMemory.memorize(dicdataElement: element, chars: chars)
+        self.temporaryMemory.memorize(dicdataElement: element, chars: chars, units: units)
+    }
+
+    /// HaniWord (iPad): Enter で 1 番目をそのまま確定したときに使った、覚えている語の最後に使った日だけを新しくする (回数は足さない。新しくは覚えない)。
+    /// 短期の記憶にあればその場で、無ければ保存のときに長期の記憶の同じ語を
+    func touch(data: [DicdataElement]) {
+        guard self.config.learningType.needUpdateMemory else {
+            return
+        }
+        for datum in data {
+            guard let chars = Self.keyToChars(datum.ruby, char2UInt8: char2UInt8) else {
+                continue
+            }
+            if !self.temporaryMemory.touchIfPresent(dicdataElement: datum, chars: chars) {
+                self.touches.insert(TemporalLearningMemoryTrie.touchKey(datum))
+            }
+        }
     }
 
     /// データに含まれる語彙の学習をリセットする関数
@@ -911,14 +956,15 @@ final class LearningManager {
             debug(#function, "config.learningType=\(self.config.learningType as _?)", "skip memory update")
             return false
         }
-        guard !self.temporaryMemory.isEmpty else {
+        guard !self.temporaryMemory.isEmpty || !self.touches.isEmpty else {
             debug(#function, "skip because there is no pending memory")
             return false
         }
         do {
-            try LongTermLearningMemory.merge(tempTrie: self.temporaryMemory, directoryURL: memoryURL, maxMemoryCount: self.config.maxMemoryCount, char2UInt8: char2UInt8)
+            try LongTermLearningMemory.merge(tempTrie: self.temporaryMemory, touches: self.touches, directoryURL: memoryURL, maxMemoryCount: self.config.maxMemoryCount, char2UInt8: char2UInt8)
             // マージが済んだので、temporaryMemoryを空にする
             self.temporaryMemory = TemporalLearningMemoryTrie()
+            self.touches = []
         } catch {
             // アップデートに失敗した場合、そのまま諦める。
             debug("LearningManager save: Failed to save LongTermLearningMemory", error)
@@ -930,6 +976,7 @@ final class LearningManager {
 
     func resetMemory() {
         self.temporaryMemory = TemporalLearningMemoryTrie()
+        self.touches = []
         guard let memoryURL = config.memoryURL else {
             debug(#function, "memoryURL is nil")
             return

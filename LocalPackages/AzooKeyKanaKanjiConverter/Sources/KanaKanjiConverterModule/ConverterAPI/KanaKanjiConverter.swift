@@ -670,7 +670,23 @@ public final class KanaKanjiConverter {
     /// - Warning:
     ///   `commitUpdateLearningData`を呼び出すまで永続化されません。
     public func updateLearningData(_ candidate: Candidate) {
-        self.dicdataStoreState.updateLearningData(candidate, with: self.currentSessionState.lastData)
+        self.updateLearningData(candidate, strength: .normal)
+    }
+
+    /// HaniWord (iPad、学習の効きすぎの根の直し): 確定の仕方ごとの強さで学習する (ふつう・弱め〈ライブ変換が自分で確定した頭の文節〉・強め〈選び直し〉)
+    public func updateLearningData(_ candidate: Candidate, strength: HaniWordLearningLift.Strength) {
+        self.dicdataStoreState.updateLearningData(candidate, with: self.currentSessionState.lastData, units: strength.units)
+        self.updateCurrentSessionState {
+            $0.lastData = candidate.data.last
+        }
+    }
+
+    /// HaniWord (iPad): Enter で 1 番目をそのまま確定したとき。新しくは覚えず、覚えている語 (学習の印のある語) の最後に使った日だけを新しくする
+    public func refreshLearningData(_ candidate: Candidate) {
+        let learned = candidate.data.filter { $0.metadata.contains(.isLearned) }
+        if !learned.isEmpty {
+            self.dicdataStoreState.touchLearningData(learned)
+        }
         self.updateCurrentSessionState {
             $0.lastData = candidate.data.last
         }
@@ -696,11 +712,23 @@ public final class KanaKanjiConverter {
     /// 確定操作後の学習メモリの更新を確定させます。
     public func forgetMemory(_ candidate: Candidate) {
         self.dicdataStoreState.forgetMemory(candidate)
+        HaniWordLearningLift.clearWithheld()
     }
 
     /// 確定操作後の学習メモリの更新を確定させます。
     public func resetMemory() {
         self.dicdataStoreState.resetMemory()
+        HaniWordLearningLift.clearWithheld()
+    }
+
+    /// HaniWord: 品詞どうしのつながりの値 (Windows 版の connectionValue と同じ)
+    public func haniwordConnectionValue(_ former: Int, _ latter: Int) -> PValue {
+        self.converter.dicdataStore.getCCValue(former, latter)
+    }
+
+    /// HaniWord: 読み (カタカナ) がちょうど合う本体の辞書の語 (格子や変換の覚えには触らない)
+    func haniwordMainDictionaryElements(ruby: String) -> [DicdataElement] {
+        self.converter.dicdataStore.mainDictionaryElements(ruby: ruby, state: self.dicdataStoreState)
     }
 
     /// 賢い変換候補を生成する関数。
@@ -726,9 +754,8 @@ public final class KanaKanjiConverter {
         textIndex.reserveCapacity(candidates.underestimatedCount)
         for candidate in candidates where !candidate.text.isEmpty && !seenCandidates.contains(candidate.text) {
             if let index = textIndex[candidate.text] {
-                if result[index].value < candidate.value || result[index].rubyCount < candidate.rubyCount {
-                    result[index] = candidate
-                }
+                // HaniWord: 残すほうの決め方は今までどおり (値の高いほう・読みの長いほう)。残すほうに学習の印が無く、もう一方にあれば、中身は印のあるほうに (値は残すほうの値)
+                result[index] = HaniWordLearningLift.mergingSameText(result[index], candidate)
             } else {
                 textIndex[candidate.text] = result.endIndex
                 result.append(candidate)
@@ -1534,7 +1561,12 @@ public final class KanaKanjiConverter {
             return ConversionResult(mainResults: [], predictionResults: [], englishPredictionResults: [], firstClauseResults: [])
         }
         // HaniWord (iPad): 変換に出さない語と読みの組を含む候補は後ろへ (Windows 版の reading_suppress.tsv)
-        return self.demotingSuppressedReadings(self.processResult(inputData: inputData, result: result, options: options))
+        var processed = self.demotingSuppressedReadings(self.processResult(inputData: inputData, result: result, options: options))
+        // HaniWord (試し、既定は切): 短い入力の動詞・形容詞の基本形を、文頭のつながりに下限を付けた値で比べ直す (HaniWordShortInput.headRelax。AI を使わない変換だけ)
+        if HaniWordShortInput.headRelax, !options.zenzaiMode.enabled {
+            processed.mainResults = self.haniwordRelaxingShortHead(processed.mainResults, reading: inputData.convertTarget)
+        }
+        return processed
     }
 
     private func isClassicTypoCorrectionEnabled(_ options: ConvertRequestOptions) -> Bool {
