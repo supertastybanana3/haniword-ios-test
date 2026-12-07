@@ -5,6 +5,9 @@
 //    その語の並びを本体の辞書から直に引いて作り、文頭 → 頭の語 のつながりの値に下限を付けた道の値が 1 番目の候補の道の値を越えれば 1 番目に置く。
 //    格子の値は替えない。比べる相手の 1 番目の候補のほかは、読みと辞書だけで決まる (一覧にどの候補が残っているかに左右されない:
 //    一度に打った形と打ち足した形では一覧の中身が違うことがあり、一覧から候補を拾う形では 2 つの形の 1 番目の食い違いが増えた)。
+//    比べる相手は、打った読みとちょうど同じ読みの候補のうちいちばん前のもの (予測の候補が前にあっても、その後ろの読みどおりの候補と比べ、その位置に置く)。
+//    いちばん値の高い並びの頭がかなだけの語のときは、漢字を含む頭の並びが kanaHeadMargin 以内にあればそちらを取り、無ければ何もしない
+//    (かなで書く動詞を漢字に替えない・かなの動詞の項目で漢字の動詞を押しのけない)。
 //    AI を使わない変換だけ。命令形・未然形・連用形で始まる並びは作らない
 //  - okuriRule: 同じ読みに、漢字だけの字 W と W＋送り仮名 の両方があるとき、W＋送り仮名 の品詞と値で W を下げる (表を持たない)
 //      1. W＋送り仮名 が動詞・形容詞の基本形: W を「W＋送り仮名 の値 − okuriVerbGap」まで (W が固有名詞なら − okuriProperGap まで)
@@ -20,6 +23,8 @@ import SwiftUtils
 public enum HaniWordShortInput {
     nonisolated(unsafe) public static var headRelax = false
     nonisolated(unsafe) public static var headFloor: PValue = -3.5
+    /// いちばん値の高い並びの頭がかなだけの語のとき、漢字を含む頭の並びを取る値の差の上限
+    nonisolated(unsafe) public static var kanaHeadMargin: PValue = 1.0
     /// headRelax をかける入力の読みの字数の上限
     nonisolated(unsafe) public static var headMaxLength = 6
     nonisolated(unsafe) public static var okuriRule = false
@@ -43,6 +48,10 @@ public enum HaniWordShortInput {
     static let verbContinuative: Set<Int> = [570, 580, 610, 616, 625, 635, 643, 649, 655, 661, 667, 674, 689, 690, 705, 706, 719, 720, 728, 735, 743, 751, 759, 767, 788, 789, 799, 812, 813, 832, 833, 834, 839, 844, 849, 854, 861, 867]
     static let stems: Set<Int> = [11, 12, 39, 564, 565, 574, 575, 600, 601, 620, 774, 775, 776, 777]
     static let finalParticles: ClosedRange<Int> = 264 ... 295
+    /// 文の終わりに付く助詞か: 終助詞と、か (副助詞／並立助詞／終助詞。かな の品詞もこれ)
+    static func isSentenceFinalParticle(_ cid: Int) -> Bool {
+        finalParticles.contains(cid) || cid == 359
+    }
     static let nouns: Set<Int> = [1283, 1285]
     static let properNouns: ClosedRange<Int> = 1288 ... 1294
 
@@ -159,7 +168,7 @@ extension KanaKanjiConverter {
     /// 読み (カタカナ) とかな (ひらがな) がちょうど合う、本体の辞書の終助詞のうち値のいちばん高いもの
     private func haniwordFinalParticle(ruby: Substring, kana: Substring) -> DicdataElement? {
         self.haniwordMainDictionaryElements(ruby: String(ruby))
-            .filter { HaniWordShortInput.finalParticles.contains($0.lcid) && $0.word == kana }
+            .filter { HaniWordShortInput.isSentenceFinalParticle($0.lcid) && $0.word == kana }
             .max { $0.value() < $1.value() }
     }
 
@@ -183,18 +192,23 @@ extension KanaKanjiConverter {
         return result
     }
 
-    /// headRelax: 上の説明のとおり。1 番目がすでにその字のとき・1 番目が打った読みと違う読みの候補のときは何もしない
+    /// headRelax: 上の説明のとおり。読みどおりの候補のいちばん前がすでにその字のときは何もしない
     func haniwordRelaxingShortHead(_ candidates: [Candidate], reading: String) -> [Candidate] {
-        guard HaniWordShortInput.headRelax, let top = candidates.first else {
+        guard HaniWordShortInput.headRelax, !candidates.isEmpty else {
             return candidates
         }
         let kana = reading.toHiragana()
         let ruby = reading.toKatakana()
         guard ruby.count >= 2, ruby.count <= HaniWordShortInput.headMaxLength, kana.count == ruby.count,
-              top.data.map(\.ruby).joined() == ruby else {
+              let topIndex = candidates.firstIndex(where: { $0.data.map(\.ruby).joined() == ruby }) else {
             return candidates
         }
+        let top = candidates[topIndex]
+        func hasKanji(_ word: String) -> Bool {
+            word.unicodeScalars.contains { (0x4E00 ... 0x9FFF).contains($0.value) || $0.value == 0x3005 }
+        }
         var best: (data: [DicdataElement], value: PValue)? = nil
+        var bestKanji: (data: [DicdataElement], value: PValue)? = nil
         for tailCount in 0 ... min(3, ruby.count - 2) {
             let heads = self.haniwordMainDictionaryElements(ruby: String(ruby.dropLast(tailCount))).filter { HaniWordShortInput.isBasicPredicate($0.lcid) }
             guard !heads.isEmpty else {
@@ -207,23 +221,39 @@ extension KanaKanjiConverter {
                     if best == nil || value > best!.value {
                         best = (data, value)
                     }
+                    if hasKanji(head.word), bestKanji == nil || value > bestKanji!.value {
+                        bestKanji = (data, value)
+                    }
                 }
             }
         }
-        guard let best, best.value > self.haniwordPathValue(top.data, relaxHead: false) else {
+        guard var chosen = best else {
             return candidates
         }
-        let text = best.data.map(\.word).joined()
+        if !hasKanji(chosen.data[0].word) {
+            guard let bestKanji, bestKanji.value >= chosen.value - HaniWordShortInput.kanaHeadMargin else {
+                return candidates
+            }
+            chosen = bestKanji
+        }
+        guard chosen.value > self.haniwordPathValue(top.data, relaxHead: false) else {
+            return candidates
+        }
+        let text = chosen.data.map(\.word).joined()
         guard text != top.text else {
             return candidates
         }
         var result = candidates
+        let promoted: Candidate
         if let index = result.firstIndex(where: { $0.text == text }) {
-            let moved = result.remove(at: index)
-            result.insert(moved, at: 0)
+            guard index > topIndex else {
+                return candidates
+            }
+            promoted = result.remove(at: index)
         } else {
-            result.insert(Candidate(text: text, value: best.value, composingCount: top.composingCount, lastMid: best.data.last?.mid ?? top.lastMid, data: best.data), at: 0)
+            promoted = Candidate(text: text, value: chosen.value, composingCount: top.composingCount, lastMid: chosen.data.last?.mid ?? top.lastMid, data: chosen.data)
         }
+        result.insert(promoted, at: topIndex)
         return result
     }
 }
