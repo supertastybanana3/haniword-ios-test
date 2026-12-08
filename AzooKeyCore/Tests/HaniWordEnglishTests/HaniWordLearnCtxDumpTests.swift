@@ -30,14 +30,14 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
     private var directory = FileManager.default.temporaryDirectory
 
     /// キーボードの getConvertRequestOptions と同じ (学習は入力と出力。覚えた物の置き場は空)
-    private func options(zenz: URL?) -> ConvertRequestOptions {
+    private func options(zenz: URL?, left: String = "") -> ConvertRequestOptions {
         ConvertRequestOptions(
             N_best: 10, requireJapanesePrediction: .autoMix, requireEnglishPrediction: .autoMix, keyboardLanguage: .ja_JP,
             englishCandidateInRoman2KanaInput: true, fullWidthRomanCandidate: true, halfWidthKanaCandidate: true,
             learningType: .inputAndOutput, maxMemoryCount: 65536, memoryDirectoryURL: self.directory, sharedContainerURL: self.directory,
             textReplacer: .withDefaultEmojiDictionary(),
             specialCandidateProviders: [.calendar, .commaSeparatedNumber, .emailAddress, .timeExpression, .unicode, .version, .typography],
-            zenzaiMode: zenz.map { .on(weight: $0, inferenceLimit: 3, personalizationMode: nil, versionDependentMode: .v3(.init(leftSideContext: "", maxLeftSideContextLength: 20))) } ?? .off,
+            zenzaiMode: zenz.map { .on(weight: $0, inferenceLimit: 3, personalizationMode: nil, versionDependentMode: .v3(.init(leftSideContext: left, maxLeftSideContextLength: 20))) } ?? .off,
             metadata: .init(versionString: "HaniWord learnctx dump")
         )
     }
@@ -121,12 +121,15 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                 handles[scene]?.write(Data((line + "\n").utf8))
             }
             defer { handles.values.forEach { try? $0.close() } }
+            // 種類 probe の行は、一覧の頭 40 まで (all) も書く (語が一覧に出るかの確かめ)
+            let allFor = Set(rows.filter { $0[1] == "probe" }.map { $0[0] })
             func line(_ id: String, _ list: [Candidate], _ composing: ComposingText) -> String {
                 let data = list.first?.data.map { "\($0.word)|\($0.ruby)|\($0.lcid)|\($0.metadata.rawValue)" } ?? []
                 let object: [String: AnyEncodable] = ["id": AnyEncodable(id), "shown": AnyEncodable(list.prefix(5).map(\.text)), "data": AnyEncodable(data),
                                                       "target": AnyEncodable(composing.convertTarget),
                                                       "styles": AnyEncodable(String(composing.input.map { $0.inputStyle == .direct ? "d" : "r" })),
-                                                      "values": AnyEncodable(list.prefix(5).map { Double($0.value) })]
+                                                      "values": AnyEncodable(list.prefix(5).map { Double($0.value) }),
+                                                      "all": AnyEncodable(allFor.contains(id) ? list.prefix(40).map(\.text) : [])]
                 return (try? encoder.encode(object)).map { String(decoding: $0, as: UTF8.self) } ?? ""
             }
             var counts: [String: Int] = [:]
@@ -135,6 +138,7 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                 let (id, kind, gold, reading, keys) = (row[0], row[1], row[5], row[6], row[7])
                 converter.stopComposition()
                 HaniWordAutoEnglish.forgetContext()
+                converter.haniwordAtSentenceStart = true
                 if keys.isEmpty {
                     // 一度に入れた読み
                     var whole = ComposingText()
@@ -157,18 +161,53 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                     if wholeList.first?.text != growingList.first?.text { counts["\(kind)_incdiff", default: 0] += 1 }
                     continue
                 }
+                // 左の文脈 (欄 4・5)。キーボードの setResult と同じく、文や句の始まりでなければ短い入力の文頭の下限を当てない
+                let (left, leftReading) = (row[3], row[4])
+                converter.haniwordAtSentenceStart = HaniWordLeftPos.endsSentence(left)
+                converter.updateLeftContext(rcid: nil)
                 var english = HaniWordAutoEnglish()
                 var composing = ComposingText()
                 for c in keys {
                     let key = String(c)
-                    if !english.scriptInput(key, composingText: &composing, textBefore: composing.isEmpty ? "" : nil) {
-                        english.willInput(key, inputStyle: .roman2kana, composingText: composing, textBefore: composing.isEmpty ? "" : nil)
+                    if !english.scriptInput(key, composingText: &composing, textBefore: composing.isEmpty ? left : nil) {
+                        english.willInput(key, inputStyle: .roman2kana, composingText: composing, textBefore: composing.isEmpty ? left : nil)
                         composing.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: .roman2kana)
                         english.didInput(composingText: &composing)
                     }
                     _ = converter.requestCandidates(composing, options: plain)
                 }
-                let dictList = self.arranged(converter.requestCandidates(composing, options: plain).mainResults, composing: composing)
+                var dictList = self.arranged(converter.requestCandidates(composing, options: plain).mainResults, composing: composing)
+                if !left.isEmpty {
+                    // キーボードの requestCandidatesFromLeftWord と同じ: 文頭からの結果と、左の語の品詞からつないだ結果を見分けで選ぶ
+                    var leftComposing = ComposingText()
+                    leftComposing.insertAtCursorPosition(leftReading, inputStyle: .direct)
+                    let committedRcid = leftReading.isEmpty ? nil : converter.requestCandidates(leftComposing, options: plain).mainResults.first { $0.text == left }?.data.last?.rcid
+                    converter.stopComposition()
+                    let start = HaniWordLeftPos.startRcid(leftText: left, committed: committedRcid.map { (text: left, rcid: $0) }) { key in
+                        var tail = ComposingText()
+                        tail.insertAtCursorPosition(key, inputStyle: .direct)
+                        let rcid = converter.requestCandidates(tail, options: plain).mainResults.first { $0.text == key }?.data.last?.rcid
+                        converter.stopComposition()
+                        return rcid
+                    }
+                    let bos = converter.requestCandidates(composing, options: plain).mainResults
+                    if let start, let bosFirst = HaniWordCandidates.firstExactReading(bos, reading: composing.convertTarget)?.data.first {
+                        converter.updateLeftContext(rcid: start)
+                        let converted = converter.requestCandidates(composing, options: plain).mainResults
+                        if let first = HaniWordCandidates.firstExactReading(converted, reading: composing.convertTarget)?.data.first,
+                           HaniWordLeftPos.gate(leftFirst: (first.lcid, first.ruby, first.value()), starterConnection: converter.connectionValue(CIDData.BOS.cid, first.lcid), bosFirst: {
+                               (bosFirst.lcid, bosFirst.ruby, bosFirst.value())
+                           }) {
+                            dictList = self.arranged(converted, composing: composing)
+                            counts["\(kind)_leftused", default: 0] += 1
+                        } else {
+                            dictList = self.arranged(bos, composing: composing)
+                        }
+                        converter.updateLeftContext(rcid: nil)
+                    } else {
+                        dictList = self.arranged(bos, composing: composing)
+                    }
+                }
                 write("dict", line(id, dictList, composing))
                 if modeName.contains("t7") {
                     // 型 7 の形では、同じローマ字を一度に入れて 1 回だけ変換した一覧も書く (場 once。英字の打ち分けは通さない)
@@ -218,7 +257,10 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                     continue
                 }
                 if !skipAI, let zenz = Self.zenzWeight {
-                    let ai = self.arranged(converter.requestCandidates(composing, options: self.options(zenz: zenz)).mainResults, composing: composing)
+                    // AI の清書は、キーボードと同じく英字の語のすぐ後ろだけ 名詞・一般 からつなぐ。AI には左の文脈の字も渡す
+                    converter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: left))
+                    let ai = self.arranged(converter.requestCandidates(composing, options: self.options(zenz: zenz, left: left)).mainResults, composing: composing)
+                    converter.updateLeftContext(rcid: nil)
                     write("ai", line(id, ai, composing))
                     if ai.first?.text == gold { counts["\(kind)_ai", default: 0] += 1 }
                 }
