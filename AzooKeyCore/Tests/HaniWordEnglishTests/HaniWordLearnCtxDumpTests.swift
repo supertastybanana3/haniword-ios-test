@@ -209,6 +209,32 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                     }
                 }
                 write("dict", line(id, dictList, composing))
+                if modeName.contains("kb") {
+                    // キーボードの setResult の後ろの段を順に当て、段ごとの一覧を書く (kb1 = 辞書に無い語の救い、kb2 = 英字のままの候補と英字の所のかな・カタカナ、
+                    // kb3 = かなで打った所を英字に替えた候補を 1 番目にしない・半角カナを後ろへ)。どの段で 1 番が替わるかを見る
+                    var kb = dictList
+                    if HaniWordUnknownRescue.isEnabled, let first = kb.first, HaniWordCandidates.reading(of: first) == HaniWordCandidates.katakana(composing.convertTarget) {
+                        let isPrefix = { (prefixReading: String) -> Bool in
+                            var c = ComposingText()
+                            c.insertAtCursorPosition(prefixReading.toHiragana(), inputStyle: .direct)
+                            return converter.dictionaryWordCandidates(c, options: plain).contains {
+                                $0.ruby == prefixReading && $0.lcid == $0.rcid && HaniWordUnknownRescue.prefixCids.contains($0.lcid)
+                            }
+                        }
+                        if let rescued = HaniWordUnknownRescue.rescue(first.data, leftRcid: nil, plain: .katakana, connection: { converter.connectionValue($0, $1) }, isPrefixReading: isPrefix) {
+                            kb.removeAll { $0.text == rescued.text }
+                            kb.insert(Candidate(text: rescued.text, value: first.value, composingCount: first.composingCount, lastMid: first.lastMid, data: rescued.data), at: 0)
+                            counts["\(kind)_rescued", default: 0] += 1
+                        }
+                    }
+                    write("kb1", line(id, kb, composing))
+                    HaniWordAutoEnglish.ensureLiteralCandidate(&kb, composingText: composing)
+                    english.insertKanaAlternatives(&kb, composingText: composing)
+                    write("kb2", line(id, kb, composing))
+                    kb = HaniWordKanaLatin.keepingRewritesOutOfFirst(kb, composing: composing)
+                    kb = HaniWordCandidates.movingHalfwidthKanaToEnd(kb, reading: composing.convertTarget)
+                    write("kb3", line(id, kb, composing))
+                }
                 if modeName.contains("t7") {
                     // 型 7 の形では、同じローマ字を一度に入れて 1 回だけ変換した一覧も書く (場 once。英字の打ち分けは通さない)
                     converter.stopComposition()
@@ -261,6 +287,15 @@ final class HaniWordLearnCtxDumpTests: XCTestCase {
                     converter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: left))
                     let ai = self.arranged(converter.requestCandidates(composing, options: self.options(zenz: zenz, left: left)).mainResults, composing: composing)
                     converter.updateLeftContext(rcid: nil)
+                    if modeName.contains("kb") {
+                        // AI の一覧にも、キーボードと同じ後ろの段 (救いは辞書だけなので当てない)
+                        var aikb = ai
+                        HaniWordAutoEnglish.ensureLiteralCandidate(&aikb, composingText: composing)
+                        english.insertKanaAlternatives(&aikb, composingText: composing)
+                        aikb = HaniWordKanaLatin.keepingRewritesOutOfFirst(aikb, composing: composing, fallback: dictList)
+                        aikb = HaniWordCandidates.movingHalfwidthKanaToEnd(aikb, reading: composing.convertTarget)
+                        write("aikb", line(id, aikb, composing))
+                    }
                     write("ai", line(id, ai, composing))
                     if ai.first?.text == gold { counts["\(kind)_ai", default: 0] += 1 }
                 }
