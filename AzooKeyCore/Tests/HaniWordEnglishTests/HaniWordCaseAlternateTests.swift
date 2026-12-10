@@ -70,7 +70,7 @@ final class HaniWordCaseAlternateTableTests: XCTestCase {
         while !HaniWordAutoEnglish.isReady && Date() < deadline {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        XCTAssertTrue(HaniWordAutoEnglish.isReady, "表を読めなかった (Bundle.module の Tables)")
+        XCTAssertTrue(HaniWordAutoEnglish.isReady, "Tables が無い (Bundle.module)")
         HaniWordAutoEnglish.forgetContext()
     }
 

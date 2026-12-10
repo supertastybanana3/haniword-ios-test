@@ -17,7 +17,7 @@ final class HaniWordAutoEnglishTests: XCTestCase {
         while !HaniWordAutoEnglish.isReady && Date() < deadline {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        XCTAssertTrue(HaniWordAutoEnglish.isReady, "表を読めなかった (Bundle.module の Tables)")
+        XCTAssertTrue(HaniWordAutoEnglish.isReady, "Tables が無い (Bundle.module)")
         // 前の試験の確定 (英語の文の続き・今の文に日本語があるか) を持ち越さない
         HaniWordAutoEnglish.forgetContext()
     }
