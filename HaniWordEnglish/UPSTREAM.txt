@@ -85,3 +85,7 @@ map_file: unix (iOS・Linux) では mmap で読み取り専用に写像する (�
 # さらに Windows 版の枝 a/phrasemix の commit を auto_english.rs に当てたもの (english_phrases・mixed_phrase・phrase_broken・all_table_words・finishing_tokens・MIXED_* の表・試験)
 de04c24  日本語と同じ並びに混ざった空白なしの英語の句にも、打ち終え (Space・Enter) で語の切れ目に空白を入れる
 a2cd294196cf183c4d8f7ce74564b038c92d896f  auto_english.rs (当てたあと。phrase_token_probe の試験は、前後の文脈が違うので手で同じ所に置いた)
+
+# さらに Windows 版の枝 l/smallkata の commit を auto_english.rs に当てたもの (patches/non_windows.patch と重ならない)
+af1b2e6  英字の語のすぐ後ろの や行・母音 (texyori・modelyori): 語の終わりの x・l と続きの頭が、前のかなとくっつかない小さい字の綴りに読めても、英字の語 + かな に
+4ee89f3605b873d83b35c84e0d8599908a1729c1  auto_english.rs (当てたあと。stray_small_kana_ends と試験 2 本)

@@ -1185,6 +1185,37 @@ fn small_kana_boundaries_with(run: &str, combined: bool) -> (Vec<bool>, Vec<bool
     (joined, protected)
 }
 
+/// 2026-12-21: l・x で打った小さい字 (ゃゅょ・ぁぃぅぇぉ・ゎ・ヵヶ) のうち、すぐ前のかなとくっつく形にならないもの (te + xyo = てょ・de + lyo = でょ・
+/// bo + xyo = ぼょ) の、l・x のすぐ後ろの位置。x・l で終わる英字の語のすぐ後ろに や行・母音で始まる読みを続けて打った並び (tex + yori・model + yori) は、
+/// 語の終わりの x・l と続きの頭が小さい字の綴りに読めて、全体がかなになっていた (てょり・もでょり)。
+/// 拗音や外来語の音としてくっつく形 (ki + xyo = きょ・te + xi = てぃ・fu + xa = ふぁ)、同じ母音を伸ばす形 (ma + xa = まぁ)、っ (xtu・ltu) は入れない
+/// (小さい字を打つふつうの打ち方は今までどおり)。まれな綴りでしか作れない形 (てょ・でょ・すぁ …) はくっつく形に数えない
+fn stray_small_kana_ends(run: &str) -> Vec<bool> {
+    let mut ends = vec![false; run.len() + 1];
+    if !run.is_ascii() { return ends; }
+    static KANA: OnceLock<HashSet<&'static str>> = OnceLock::new();
+    let kana = KANA.get_or_init(|| {
+        let table = super::romaji_table::ROMAJI_TABLE;
+        table.iter().map(|(_, kana)| *kana)
+            .filter(|kana| table.iter().any(|(input, other)| other == kana && !UNCOMMON_SMALL_KANA.contains(input))).collect()
+    });
+    let mut previous = String::new();
+    let mut previous_keys = String::new();
+    let mut offset = 0;
+    for unit in super::romaji_style::simulate(run) {
+        let keys = unit.keys.as_str();
+        if !unit.pending && SMALL_KANA.contains(&keys) && !keys.ends_with("tu") && !keys.ends_with("tsu")
+            && run[offset..offset + keys.len()].bytes().all(|byte| byte.is_ascii_lowercase())
+            && !kana.contains((previous.clone() + &unit.kana).as_str()) && !prolongs_vowel(&previous_keys, keys) {
+            ends[offset + 1] = true;
+        }
+        offset += unit.keys.len();
+        previous_keys = if unit.pending { String::new() } else { unit.keys.clone() };
+        previous = if unit.pending { String::new() } else { unit.kana };
+    }
+    ends
+}
+
 /// 2026-11-03 (仕事 11): 英字の語のすぐ後ろ (空白なし) に来る読みの頭 (2 音・3 音) の、日本語の Wikipedia での回数 (after_latin.txt。tools/after_latin)。
 /// 和文の中の英単語のすぐ後ろには、助詞 (で・の・を)・する (して・した)・接尾語 (版・系) の音が来る。来にくい並び (powers + たげ・powers + たちお) は、
 /// 英単語 + 英単語 (power + stage) を英単語 1 つ + 読めるローマ字に割った形のことが多い (split_rare_after_english)
@@ -1407,6 +1438,7 @@ fn segment_run_raw(run: &str, style: Style) -> (Vec<Token>, Vec<bool>) {
     let lower = run.to_ascii_lowercase();
     let n = lower.len();
     let japanese_suffixes = std::cell::OnceCell::new();
+    let stray_small_ends: std::cell::OnceCell<Vec<bool>> = std::cell::OnceCell::new();
     // 表に無い語の規則で使う、終わりまでの読み切り (打ちかけ込み・打ちかけなし)。語の切れ目は、ふつうの音節 (SYLLABLES) で読めるかで決める
     // (dwo = どぉ のようなまれな綴りで、argoc|dwo と切らない)
     let unknown_tables: std::cell::OnceCell<(Vec<bool>, Vec<bool>)> = std::cell::OnceCell::new();
@@ -1877,7 +1909,20 @@ fn segment_run_raw(run: &str, style: Style) -> (Vec<Token>, Vec<bool>) {
                     let suffixes = japanese_suffixes.get_or_init(|| native_romaji_suffixes(run, false));
                     j == n || (cap_boundary(&lower[j..]) && japanese_until_english(&lower, j, suffixes))
                 };
-                if (protected_small_kana[i] || protected_small_kana[j]) && !unprotected { continue; }
+                // 2026-12-21: 表の英字の語 (社名・製品名の表だけの語は除く。文脈用の表だけの語 regex は入れる) の終わりの l・x と続きの頭が、前のかなとくっつかない
+                // 小さい字の綴りに読める並び (tex + yori = te + xyo + ri・model + yori = mo + de + lyo + ri) は、続きが日本語として読めるなら、l・x を語の終わりにも
+                // 読めるようにする (stray_small_kana_ends): まれな形の小さい字の守り (protected) で止めず、語の終わりの l・x の割高 (splits_small_tsu) も足さない。
+                // 費用はほかの英字の語と同じ (優先にはしない)。確実な所だけ: 語は 4 字以上か表記の決まった語 (TeX)・優先の語、始まりは並びの頭か助詞のすぐ後ろ
+                // (小さい字を多く打つ書き方の かな + ぃ・ぅ・ょ を、短い語 tax・sex・mix や語の途中の並びで英字にしない)
+                let after_stray_small = j < n && !protected_small_kana[i] && stray_small_ends.get_or_init(|| stray_small_kana_ends(run))[j]
+                    && (is_lexicon_word(w) || context_only_word(w, false))
+                    && (w.len() >= 4 || canonical_case(w).is_some() || is_priority(w))
+                    && (i == 0 || (VOWEL_HEAD_PARTICLES.iter().any(|p| lower[..i].ends_with(p)) && native_romaji_readable(&lower[..i], false)))
+                    && (native_romaji_readable(&lower[j..], RUN_AT_END.get() && !FINISHING.get()) || {
+                        let suffixes = japanese_suffixes.get_or_init(|| native_romaji_suffixes(run, false));
+                        japanese_until_english(&lower, j, suffixes)
+                    });
+                if (protected_small_kana[i] || protected_small_kana[j]) && !unprotected && !after_stray_small { continue; }
                 // 2026-10-15: 小文字のすぐ後ろに大文字が来る並び (H + toO の toO) は、表記直しの表にその形で載っている語 (JavaScript・iPhone) でなければ
                 // 英単語として読まない (toO を too にして HtoO が英字のまま残っていた)
                 let typed = &run[i..j];
@@ -1892,7 +1937,7 @@ fn segment_run_raw(run: &str, style: Style) -> (Vec<Token>, Vec<bool>) {
                     && sentence_romaji_readable(&run[..i], false);
                 if (!suspicious_learned && (is_priority(w) || edge_priority_here(&lower, i, j)))
                     || (is_word(w) && n_split_english(&lower, i, j, style)) {
-                    relax_fine(j, -100 + splits_small_tsu(&lower, i, j), TokenKind::English, &mut cost, &mut from);
+                    relax_fine(j, -100 + if after_stray_small { 0 } else { splits_small_tsu(&lower, i, j) }, TokenKind::English, &mut cost, &mut from);
                 } else if is_detection_word(w, j == n) {
                     // 英語以外の単語表だけにある語 (uti・clon・ani) は不利に (英単語・日本語の読みに負けるように)
                     let latin_only = !words().set.contains(w) && !words().context.contains(w) && !learned_english(w) && !session_english(w);
@@ -1920,7 +1965,7 @@ fn segment_run_raw(run: &str, style: Style) -> (Vec<Token>, Vec<bool>) {
                         && ((i + 2)..j.saturating_sub(2)).any(|m| native_romaji_readable(&lower[i..m], false)
                             && SHORT_TERM_BOUNDARY.iter().any(|p| lower[i..m].ends_with(p))
                             && (is_detection_word(&lower[m..j], j == n) || words().context.contains(&lower[m..j])));
-                    relax_fine(j, if latin_only { 150 } else if brand_fits || caps { 99 } else { 100 } + splits_tch(&lower, j) + splits_small_tsu(&lower, i, j) + straddles(j)
+                    relax_fine(j, if latin_only { 150 } else if brand_fits || caps { 99 } else { 100 } + splits_tch(&lower, j) + if after_stray_small { 0 } else { splits_small_tsu(&lower, i, j) } + straddles(j)
                         + if mid_kana { 1 } else { 0 }, TokenKind::English, &mut cost, &mut from);
                 } else if context_left_fits && context_only_word(w, j == n) && {
                     // 2026-11-01: 打った字は小文字だけか、表記直しの表の表記どおり (CDmada の CDma を分野の略語 CDMA にしない)。
@@ -1937,7 +1982,7 @@ fn segment_run_raw(run: &str, style: Style) -> (Vec<Token>, Vec<bool>) {
                     // 前は 並びの頭・助詞、後ろは 並びの終わり・助詞で日本語が続く所 (bot + を が ぼ + two・bot + w + おつくる になっていた)。
                     // 語の途中 (adm + いんけんげん・n + vim) と英単語のすぐ後ろ (koreha + res の hares + tic) では使わない。
                     // 同じ所から始まる知っている語が切れ目まで届くなら、そちらに譲る (linode・pasmo)
-                    relax_fine(j, 100 + splits_tch(&lower, j) + splits_small_tsu(&lower, i, j), TokenKind::English, &mut cost, &mut from);
+                    relax_fine(j, 100 + splits_tch(&lower, j) + if after_stray_small { 0 } else { splits_small_tsu(&lower, i, j) }, TokenKind::English, &mut cost, &mut from);
                 } else if j == n && RUN_AT_END.get() && is_word_prefix(w) && !(i == 0 && leading_sokuon_kana(w)) {
                     // 2026-10-13: 語の頭でしかないもの (rha = rhapsody の頭) は、語として読める区切り (user + は) と並んだら負けるように
                     relax(j, 2, TokenKind::English, &mut cost, &mut from);
@@ -5693,6 +5738,55 @@ mod tests {
                         "sha", "cha", "fa", "dwo", "dwonn", "dwuxa", "dwula"] {
                 assert_eq!(show_with(raw, style), raw, "{raw}");
             }
+        }
+    }
+
+    /// 2026-12-21: くっつかない小さい字の位置 (stray_small_kana_ends)。表の語に依らない
+    #[test]
+    fn stray_small_kana_ends_mark_only_unjoined_units() {
+        let marks = |raw: &str| stray_small_kana_ends(raw).iter().enumerate().filter(|(_, flag)| **flag).map(|(k, _)| k).collect::<Vec<_>>();
+        // て + ょ・で + ょ・ぼ + ょ・て + ゃ・て + ぁ はくっつかない (l・x のすぐ後ろに印)
+        assert_eq!(marks("texyori"), vec![3]);
+        assert_eq!(marks("modelyori"), vec![5]);
+        assert_eq!(marks("indexyori"), vec![5]);
+        assert_eq!(marks("boxyori"), vec![3]);
+        assert_eq!(marks("texyasui"), vec![3]);
+        assert_eq!(marks("texarimasu"), vec![3]);
+        // 拗音・外来語の音 (きょ・しゃ・りょ・てぃ・でぃ・ふぁ)、同じ母音の伸ばし (まぁ・そぉ)、っ、並びの頭の小さい字には印を付けない
+        for raw in ["kixyou", "sixyasinn", "matorixyou", "texi-", "dexisupurei", "delisupurei", "fuxairu", "maxa", "soxo",
+                    "xtu", "ltu", "ixtutekimasu", "kawaiixtu", "attaltu", "kitte", "kyou", "TeXyori"] {
+            assert!(marks(raw).is_empty(), "{raw}: {:?}", marks(raw));
+        }
+        // 文の終わりの だ + ょ はくっつかない形 (印は付く)。手前が表の英字の語でなければ判定は変わらない (下の試験)
+        assert_eq!(marks("daxyo"), vec![3]);
+        assert!(marks("xyo").is_empty());
+    }
+
+    /// 2026-12-21: x・l で終わる英字の語 + や行・母音で始まる読み (tex + yori)。本物の表で確かめる (AZK_WORDS_DIR と AZK_STRAY_SMALL_CHECK を指定したときだけ)
+    #[test]
+    fn latin_word_before_unjoined_small_kana_spelling() {
+        if std::env::var_os("AZK_STRAY_SMALL_CHECK").is_none() { return; }
+        for style in [STANDARD, Style { kunrei_nn: true, adaptive: None }] {
+            set_english_sentence(false);
+            for finishing in [false, true] {
+                FINISHING.set(finishing);
+                // 語の終わりの x・l と続きの頭が、くっつかない小さい字の綴りに読める並びは、英字の語 + かな
+                for (raw, expected) in [("texyori", "[tex]yori"), ("texyasui", "[tex]yasui"), ("texarimasu", "[tex]arimasu"),
+                    ("latexyorimo", "[latex]yorimo"), ("indexyori", "[index]yori"), ("modelyori", "[model]yori"),
+                    ("hotelyori", "[hotel]yori"), ("regexyori", "[regex]yori"), ("kyouhatexyori", "kyouha[tex]yori"),
+                    ("kyouhaindexyori", "kyouha[index]yori")] {
+                    assert_eq!(show_with(raw, style), expected, "{raw} finishing={finishing}");
+                }
+                // 小さい字を x・l で打つふつうの打ち方は今までどおり全部かな (っ・拗音・外来語の音・同じ母音の伸ばし・文の終わりの ょ)。
+                // くっつく形 (りょ・みょ・しょ・でぃ) になる並び、3 字の語 (tax・box・max・mix・six)、語の途中 (いま + ゃ) も変えない
+                for raw in ["xtu", "ltu", "xya", "lyo", "xyo", "kixyou", "kilyou", "sixyasinn", "dexisupurei", "delisupurei", "texi-",
+                    "maxa", "soxo", "kawaiixtu", "ixtutekimasu", "iltutekimasu", "attaxtu", "kyouhaiitenkidaxyo", "sorehadexyo",
+                    "mixyori", "sixyori", "taxyori", "boxyori", "boxaru", "maxyori", "saxikinn", "nasalizo", "yominasalizo",
+                    "sonoyarikatahasaxikinnda"] {
+                    assert_eq!(show_with(raw, style), raw, "{raw} finishing={finishing}");
+                }
+            }
+            FINISHING.set(false);
         }
     }
 
