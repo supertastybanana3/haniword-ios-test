@@ -28,6 +28,24 @@ final class StraySmallKatakanaTests: XCTestCase {
         XCTAssertFalse(Kana2Kanji.isStraySmallKatakana(left: DicdataElement.BOSData, right: te))
     }
 
+    /// 辞書に無い外来語 (ツォルン など) は カタカナ + 小さいカタカナ 1 字 + カタカナ のつなぎで作られる。カタカナどうしのあいだは外さない
+    func testSingleSmallKatakanaBetweenKatakanaIsKept() throws {
+        let tsu = word("ツ", "ツ")
+        let o = word("ォ", "ォ")
+        XCTAssertFalse(Kana2Kanji.isStraySmallKatakana(left: tsu, right: o))
+        XCTAssertFalse(Kana2Kanji.isStraySmallKatakana(left: o, right: word("ルン", "ルン")))
+        XCTAssertFalse(Kana2Kanji.isStraySmallKatakana(left: word("コラー", "コラー"), right: word("ィ", "ィ")))
+        XCTAssertFalse(Kana2Kanji.isStraySmallKatakana(left: word("イ", "イ"), right: word("ッ", "ッ")))
+        XCTAssertFalse(Kana2Kanji.isStraySmallKatakana(left: word("ッ", "ッ"), right: word("キョク", "キョク")))
+        // 片側でも かな・漢字・英字 なら外す
+        XCTAssertTrue(Kana2Kanji.isStraySmallKatakana(left: word("つ", "ツ"), right: o))
+        XCTAssertTrue(Kana2Kanji.isStraySmallKatakana(left: word("津", "ツ"), right: o))
+        XCTAssertTrue(Kana2Kanji.isStraySmallKatakana(left: o, right: word("の", "ノ", 150)))
+        XCTAssertTrue(Kana2Kanji.isStraySmallKatakana(left: o, right: word("るん", "ルン")))
+        XCTAssertTrue(Kana2Kanji.isStraySmallKatakana(left: word("ッ", "ッ"), right: word("局", "キョク")))
+        XCTAssertTrue(Kana2Kanji.isStraySmallKatakana(left: word("ッ", "ッ"), right: word("k", "k", 1288)))
+    }
+
     func testWordEndingInSmallTsuAfterKanaOrKanjiIsNotContinued() throws {
         let itsu = word("いッ", "イッ", 19)
         let kawaii = word("可愛いッ", "カワイイッ", 43)

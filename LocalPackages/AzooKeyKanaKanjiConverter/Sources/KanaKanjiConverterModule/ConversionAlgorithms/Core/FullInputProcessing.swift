@@ -157,7 +157,8 @@ extension Kana2Kanji {
     /// HaniWord: 小さいカタカナを語のあいだに挟むつながりか。辞書には、強めの言い方の「いッ」「可愛いッ」のように ひらがな・漢字のすぐ後ろが ッ で終わる語と、
     /// 小さいカタカナ 1 字だけの語 (ョ・ッ など) がある。どちらも文や句の終わりで使う形だが、ほかの語と安くつながるため、
     /// 促音・拗音を含む読みの途中 (いっ + k、て + ょ + り) で「いッk」「てョり」のような継ぎはぎが一覧の上に出ていた。
-    /// 1. 小さいカタカナ 1 字だけの語は、前にも後ろにもほかの語をつながない (その 1 字だけを打ったときの候補は今までどおり)
+    /// 1. 小さいカタカナ 1 字だけの語は、カタカナで終わる語とカタカナで始まる語のあいだにだけつなぐ (その 1 字だけを打ったときの候補は今までどおり)。
+    ///    辞書に無い外来語の ツ + ォ + ルン は作れて、かな・漢字のすぐ後ろ (手 + ョ) と、かな・漢字のすぐ前 (ョ + 里) は作らない
     /// 2. ひらがな・漢字のすぐ後ろが ッ で終わる語の後ろには、字 (かな・漢字・英数字) で始まる語を続けない (記号・句読点・長音が続くのは今までどおり)
     /// カタカナの語の中の小さい字 (キャット・ラッシュ) と、ひらがなの小さい字 (いっ・きっと) には当てない。
     /// AI の答えで縛る格子 (FullInputProcessingWithPrefixConstraint) には入れない (答えの表記を作れなくしないため)
@@ -166,15 +167,23 @@ extension Kana2Kanji {
 
     static let smallKatakana: Set<Character> = ["ァ", "ィ", "ゥ", "ェ", "ォ", "ッ", "ャ", "ュ", "ョ", "ヮ"]
 
+    /// カタカナ (ァ〜ヺ) か長音
+    private static func isKatakana(_ scalar: Unicode.Scalar?) -> Bool {
+        guard let v = scalar?.value else {
+            return false
+        }
+        return (0x30A1 ... 0x30FA).contains(v) || v == 0x30FC
+    }
+
     static func isStraySmallKatakana(left: DicdataElement, right: DicdataElement) -> Bool {
         guard Self.blocksStraySmallKatakana else {
             return false
         }
         if right.word.count == 1, let c = right.word.first, Self.smallKatakana.contains(c) {
-            return true
+            return !Self.isKatakana(left.word.unicodeScalars.last)
         }
         if left.word.count == 1, let c = left.word.first, Self.smallKatakana.contains(c) {
-            return true
+            return !Self.isKatakana(right.word.unicodeScalars.first)
         }
         guard left.word.count >= 2, left.word.last == "ッ" else {
             return false

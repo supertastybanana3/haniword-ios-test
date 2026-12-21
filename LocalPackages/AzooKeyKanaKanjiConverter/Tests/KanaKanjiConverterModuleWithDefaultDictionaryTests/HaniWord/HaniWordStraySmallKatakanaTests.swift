@@ -33,10 +33,10 @@ final class HaniWordStraySmallKatakanaTests: XCTestCase {
         )
     }
 
-    private func candidates(_ roman: String, memory: URL) -> [Candidate] {
+    private func candidates(_ roman: String, memory: URL, inputStyle: InputStyle = .roman2kana) -> [Candidate] {
         let converter = KanaKanjiConverter.withDefaultDictionary()
         var composing = ComposingText()
-        composing.insertAtCursorPosition(roman, inputStyle: .roman2kana)
+        composing.insertAtCursorPosition(roman, inputStyle: inputStyle)
         return converter.requestCandidates(composing, options: self.options(memory: memory)).mainResults
     }
 
@@ -79,6 +79,19 @@ final class HaniWordStraySmallKatakanaTests: XCTestCase {
         XCTAssertTrue(self.candidates("kawaiixtu", memory: memory).contains { $0.text == "可愛いッ" })
         XCTAssertTrue(self.candidates("kittokuru", memory: memory).contains { $0.text == "きっと来る" })
         XCTAssertEqual(self.candidates("ikkainomi", memory: memory).first?.text, "1回のみ")
+    }
+
+    /// 辞書に無い外来語 (自作の ツォルン) は カタカナ + ォ + カタカナ のつなぎで作れる。かな・漢字と ォ の継ぎはぎは出ない
+    func testUnknownLoanwordWithSmallKatakanaIsStillBuilt() throws {
+        let memory = try self.temporaryMemory()
+        defer { try? FileManager.default.removeItem(at: memory) }
+        for kana in ["つぉるんのほだい", "このほだいのしょうめいでは、つぉるんのほだいをもちいる"] {
+            let results = self.candidates(kana, memory: memory, inputStyle: .direct)
+            print("HANIWORD_SMALL_KATAKANA \(kana) head=\(results.prefix(5).map(\.text))")
+            XCTAssertTrue(results.contains { $0.text.contains("ツォルンの補題") }, kana)
+            XCTAssertFalse(results.contains { $0.text.contains("つォ") || $0.text.contains("津ォ") || $0.text.contains("ォる") }, kana)
+            XCTAssertEqual(results.filter(self.hasStrayJoin).map(\.text), [], kana)
+        }
     }
 
     /// 決まりを切ると継ぎはぎが出る (上の試験が、本体の辞書の語を通っていることの確かめ)
