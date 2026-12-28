@@ -16,6 +16,9 @@ public struct HaniWordHitAreas: Sendable, Equatable {
     /// 境目を動かす量の上限 (キーの幅・高さの単位)。キーの真ん中は、いつもそのキーのまま
     public static let limit = 0.2
 
+    /// 1 段目のキーを上へ広げてよい高さ (pt)。候補の列の下の余白の分だけで、候補の字のある所には入らない
+    public static let barMargin = 6.0
+
     /// iPad の純正の並びの字のキー: 段ごとの字と、左端の列。字のキーは 2 列の幅
     static let rows: [(letters: [Character], start: Double)] = [
         (Array("qwertyuiop"), 2.5), (Array("asdfghjkl"), 3.2), (Array("zxcvbnm、。"), 4.1),
@@ -55,6 +58,11 @@ public struct HaniWordHitAreas: Sendable, Equatable {
             for i in edges[r + 1].indices {
                 edges[r + 1][i].top = moved
             }
+        }
+        // 1 段目の上は候補の列。候補の側の押し方は覚えていないので、上寄りに押す人のときだけ上へ広げる (下げてキーを狭めることはしない)
+        let raised = min(max(rowMeans[0], -Self.limit), 0)
+        for i in edges[0].indices {
+            edges[0][i].top = raised
         }
         self.edges = edges
     }

@@ -40,7 +40,7 @@ final class HaniWordHitAreasTests: XCTestCase {
         XCTAssertNil(HaniWordHitAreas(bias: self.bias { _ in CGPoint(x: Double.nan, y: 0) }))
     }
 
-    /// 境目は隣りあう 2 つのキーで同じだけ動く (空き・重なりができない)。段の外側の辺と、上の段の上・下の段の下は動かさない。上限を越えない
+    /// 境目は隣りあう 2 つのキーで同じだけ動く (空き・重なりができない)。段の外側の辺と、下の段の下は動かさない。上の段の上は上へだけ動く。上限を越えない
     func testSharedEdges() throws {
         var generator = SystemRandomNumberGenerator()
         for _ in 0 ..< 50 {
@@ -57,7 +57,7 @@ final class HaniWordHitAreasTests: XCTestCase {
                 XCTAssertEqual(Set(all.map(\.top)).count, 1)
                 XCTAssertEqual(Set(all.map(\.bottom)).count, 1)
                 if r == 0 {
-                    XCTAssertEqual(all[0].top, 0)
+                    XCTAssertLessThanOrEqual(all[0].top, 0)
                 } else {
                     XCTAssertEqual(all[0].top, try self.edges(areas, HaniWordHitAreas.rows[r - 1].letters[0]).bottom)
                 }
@@ -69,6 +69,18 @@ final class HaniWordHitAreasTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// 1 段目の上 (候補の列との境目): 上寄りに押す人だけ、くせの分だけ上へ。下寄りの人のキーは狭めない
+    func testTopRowRaisesTowardCandidateBar() throws {
+        func top(_ dy: Double) throws -> Double {
+            let areas = try XCTUnwrap(HaniWordHitAreas(bias: self.bias { "qwertyuiop".contains($0) ? CGPoint(x: 0, y: dy) : .zero }))
+            return try self.edges(areas, "t").top
+        }
+        XCTAssertEqual(try top(-0.1), -0.1, accuracy: 1e-9)
+        XCTAssertEqual(try top(-0.6), -HaniWordHitAreas.limit, accuracy: 1e-9)
+        XCTAssertEqual(try top(0), 0)
+        XCTAssertEqual(try top(0.3), 0)
     }
 
     /// 字のキーの場所でない所 (特殊キー・空白・幅の違うキー) は動かさない
