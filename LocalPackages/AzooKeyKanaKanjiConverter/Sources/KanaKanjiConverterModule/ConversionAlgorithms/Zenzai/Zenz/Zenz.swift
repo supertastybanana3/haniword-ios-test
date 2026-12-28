@@ -59,6 +59,11 @@ package final class Zenz {
         }
     }
 
+    /// HaniWord: モデルを読まない形 (試験用)。評価・点の計算はいつも「できなかった」になり、変換は辞書だけの下書きを使う
+    init(withoutModelAt resourceURL: URL) {
+        self.resourceURL = resourceURL
+    }
+
     package func endSession() {
         // contextはモデル単位で共有される。各呼び出し時にtoken prefixを照合して
         // 不一致範囲を除去するため、Converter単位のnative context再生成は不要。
@@ -94,6 +99,30 @@ package final class Zenz {
                 )
             }
             return .error
+        }
+    }
+
+    /// HaniWord: 読み convertTarget に対して outputs のそれぞれを書く対数確率 (文の終わりまで。候補どうしの差だけに意味がある)。
+    /// プロンプトは candidateEvaluate と同じ (「辞書:」の条件は付けない)。計算できなければ nil
+    func sequenceLogProbabilities(
+        convertTarget: String,
+        outputs: [String],
+        versionDependentConfig: ConvertRequestOptions.ZenzaiVersionDependentMode,
+        memoizationCache: ZenzaiMemoizationCache
+    ) -> [Float]? {
+        self.inferenceLock.withLock {
+            guard let zenzContext else {
+                return nil
+            }
+            let prompt = ZenzPromptBuilder.candidateEvaluationPrompt(
+                input: convertTarget.toKatakana(),
+                userDictionaryPrompt: "",
+                versionDependentConfig: versionDependentConfig
+            )
+            return zenzContext.sequenceLogProbabilities(
+                promptTokens: zenzContext.encodeEvaluationPrompt(prompt, memoizationCache: memoizationCache),
+                candidates: outputs.map { zenzContext.encode($0, addBOS: false, addEOS: true) }
+            )
         }
     }
 

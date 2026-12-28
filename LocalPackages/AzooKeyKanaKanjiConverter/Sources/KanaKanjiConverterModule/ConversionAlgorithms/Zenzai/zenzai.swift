@@ -184,6 +184,27 @@ extension Kana2Kanji {
         }
     }
 
+    /// HaniWord: candidate の道のうち、読みの区切りが best と同じ語を best の語に替えた道と候補 (HaniWordZenzFusion.keepingWords)
+    private func keepingWords(of best: RegisteredNode, in candidate: (RegisteredNode, Candidate)) -> (RegisteredNode, Candidate) {
+        func path(_ node: RegisteredNode) -> [RegisteredNode] {
+            Array(sequence(first: node, next: \.prev)).reversed()
+        }
+        let original = path(candidate.0)
+        let nodes = HaniWordZenzFusion.keepingWords(of: Array(path(best).dropFirst()), in: Array(original.dropFirst()), element: \.data)
+        guard let head = original.first, zip(nodes, original.dropFirst()).contains(where: { $0.data.word != $1.data.word }) else {
+            return candidate
+        }
+        let node = nodes.reduce(head) { previous, node in
+            RegisteredNode(
+                data: node.data,
+                registered: previous,
+                totalValue: previous.totalValue + self.dicdataStore.getCCValue(previous.data.rcid, node.data.lcid) + node.data.value(),
+                range: node.range
+            )
+        }
+        return (node, self.processClauseCandidate(node.getCandidateData()))
+    }
+
     /// zenzaiシステムによる完全変換。
     func all_zenzai(
         _ inputData: ComposingText,
@@ -194,7 +215,8 @@ extension Kana2Kanji {
         requestRichCandidates: Bool,
         personalizationMode: (mode: ConvertRequestOptions.ZenzaiMode.PersonalizationMode, base: EfficientNGram, personal: EfficientNGram)?,
         versionDependentConfig: ConvertRequestOptions.ZenzaiVersionDependentMode,
-        dicdataStoreState: DicdataStoreState
+        dicdataStoreState: DicdataStoreState,
+        pathValue: (([DicdataElement]) -> PValue)? = nil
     ) -> (result: LatticeNode, lattice: Lattice, cache: ZenzaiCache) {
         let latticeInputData = Self.zenzaiLatticeInputData(for: inputData)
         let zenzInputCursorPosition = Self.zenzaiInputCursorPosition(for: inputData)
@@ -279,6 +301,57 @@ extension Kana2Kanji {
         defer {
             eosNode.prevs = insertedCandidates.map(\.0)
         }
+        // HaniWord: AI の答え (insertedCandidates の先頭) を、途中で作った候補・辞書だけの変換と比べ直し、選んだ候補を先頭に入れる (HaniWordZenzFusion)。
+        // 次の打鍵に引き継ぐ制約 (ZenzaiCache) は AI の答えのまま (Windows 版と同じ)
+        var unconstrainedCandidates: [(RegisteredNode, Candidate)] = []
+        func reselectBest() {
+            guard HaniWordZenzFusion.isEnabled, let pathValue, prefixCandidate == nil, zenzInputCursorPosition == nil,
+                  let best = insertedCandidates.first, HaniWordZenzFusion.canReselect(best.1) else {
+                return
+            }
+            let reading = latticeInputData.convertTarget.toKatakana()
+            guard best.1.data.map(\.ruby).joined() == reading else {
+                return
+            }
+            if unconstrainedCandidates.isEmpty {
+                // 前の打鍵の制約を引き継いだ変換では、辞書だけの変換をしていない
+                let cached = latticeIsComplete ? lattice : !reusesPreviousLattice ? nil : zenzaiCache?.getPreprocessedLattice(
+                    for: latticeInputData, kanaKanji: self, dicdataStoreState: dicdataStoreState)
+                cached?.resetNodeStates()
+                let free = self.kana2lattice_all(latticeInputData, N_best: 2, needTypoCorrection: false, preprocessedLattice: cached, dicdataStoreState: dicdataStoreState)
+                unconstrainedCandidates = Array(zip(free.result.prevs, free.result.getCandidateData().map(self.processClauseCandidate)))
+            }
+            if !HaniWordZenzFusion.reselectsWhenDictionaryAgrees,
+               unconstrainedCandidates.max(by: { $0.1.value < $1.1.value })?.1.text == best.1.text {
+                return
+            }
+            let pool = HaniWordZenzFusion.pool(
+                best: best,
+                others: (insertedCandidates.dropFirst() + constructedCandidates + unconstrainedCandidates).map { self.keepingWords(of: best.0, in: $0) },
+                reading: reading,
+                isExcluded: { DicdataStore.hasSuppressedReading($0.data, table: dicdataStoreState.suppressedReadings) },
+                candidate: \.1,
+                pathValue: { Float(pathValue($0)) }
+            )
+            guard pool.count > 1, let logProbabilities = zenz.sequenceLogProbabilities(
+                convertTarget: latticeInputData.convertTarget,
+                outputs: pool.map(\.item.1.text),
+                versionDependentConfig: versionDependentConfig,
+                memoizationCache: zenzaiMemoizationCache
+            ) else {
+                return
+            }
+            let entries = zip(pool, logProbabilities).map {
+                HaniWordZenzFusion.Entry(data: $0.item.1.data, logProbability: $1, pathValue: $0.pathValue)
+            }
+            let selected = HaniWordZenzFusion.selectedIndex(entries, leftSideContext: HaniWordZenzFusion.leftSideContext(of: versionDependentConfig))
+            debug("reselected", pool[selected].item.1.text, "from", pool.map(\.item.1.text))
+            if selected > 0 {
+                insertedCandidates.insert(pool[selected].item, at: 0)
+            }
+        }
+        /// 前の入力から引き継いだ格子を使うか (HaniWord: 引き継いだ制約の下書きが見つからず、やり直すときは使わない)
+        var reusesPreviousLattice = true
         var inferenceLimit = inferenceLimit
         var draftIteration = 0
         // Only reuse an evaluated prefix within this search. Prediction can evaluate the
@@ -315,7 +388,7 @@ extension Kana2Kanji {
                 preprocessedLattice = lattice
             } else {
                 // latticeがまだemptyの場合、zenzaiCache側に存在するキャッシュの活用を試みる
-                preprocessedLattice = zenzaiCache?.getPreprocessedLattice(
+                preprocessedLattice = !reusesPreviousLattice ? nil : zenzaiCache?.getPreprocessedLattice(
                     for: latticeInputData,
                     kanaKanji: self,
                     dicdataStoreState: dicdataStoreState
@@ -379,6 +452,9 @@ extension Kana2Kanji {
             }
             let candidates = draftResult.result.getCandidateData().map(self.processClauseCandidate)
             constructedCandidates.append(contentsOf: zip(draftResult.result.prevs, candidates))
+            if constraint.isEmpty {
+                unconstrainedCandidates = Array(zip(draftResult.result.prevs, candidates))
+            }
             var best: (Int, Candidate)?
             for (i, cand) in candidates.enumerated() {
                 if let (_, c) = best, cand.value > c.value {
@@ -390,8 +466,18 @@ extension Kana2Kanji {
             draftIteration += 1
             guard var (index, candidate) = best else {
                 debug("best was not found!")
+                if insertedCandidates.isEmpty && !constraint.isEmpty {
+                    // HaniWord: 前の入力から引き継いだ制約を満たす下書きが 1 つも無い。このまま返すと変換した候補の無い一覧 (かな・カタカナの形だけ) に
+                    // なるので、制約と引き継いだ格子を捨てて、辞書だけの変換から 1 回だけやり直す (空の制約ではここに来ない。モデルの評価はまだ 1 回もしていない)
+                    constraint = PrefixConstraint([])
+                    lattice = Lattice()
+                    latticeIsComplete = true
+                    reusesPreviousLattice = false
+                    continue
+                }
                 // Emptyの場合
                 // 制約が満たせない場合は無視する
+                reselectBest()
                 return (eosNode, lattice, makeCache(constraint: PrefixConstraint([]), satisfyingCandidate: nil))
             }
 
@@ -403,6 +489,7 @@ extension Kana2Kanji {
                 if inferenceLimit == 0 {
                     debug("inference limit! \(candidate.text) is used for excuse")
                     // When inference occurs more than maximum times, then just return result at this point
+                    reselectBest()
                     return (eosNode, lattice, makeCache(constraint: constraint, satisfyingCandidate: candidate))
                 }
                 if defersEvaluationForPendingInput {
@@ -485,6 +572,7 @@ extension Kana2Kanji {
                             }
                         }
                     }
+                    reselectBest()
                     if satisfied {
                         if let resolvedConversionCacheKey,
                            insertedCandidates.allSatisfy({

@@ -1465,7 +1465,8 @@ public final class KanaKanjiConverter {
                 requestRichCandidates: zenzaiMode.requestRichCandidates,
                 personalizationMode: self.getZenzaiPersonalization(mode: zenzaiMode.personalizationMode),
                 versionDependentConfig: zenzaiMode.versionDependentMode,
-                dicdataStoreState: self.dicdataStoreState
+                dicdataStoreState: self.dicdataStoreState,
+                pathValue: self.pathValue
             )
             self.updateCurrentSessionState {
                 $0.previousInputData = inputData

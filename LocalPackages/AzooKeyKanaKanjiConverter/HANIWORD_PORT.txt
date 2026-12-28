@@ -49,6 +49,22 @@
 - 語の並びの辞書の道の点 (Windows 版の fusionPathValue の式。iPad 版の名前は pathValue)。HaniWordHomophoneList が使う。
 - 読み全体を maxWords 語までで覆う辞書の語の並び (Windows 版の dictionaryCoverCandidates。dictionaryWordCandidates と同じく今の入力の格子を替えない)。
   HaniWordHomophoneList が、替える語の読みを 2 語 (語幹＋かなだけの語) で覆う同音語を引くのに使う。
+- AI の答えの比べ直し (Windows 版の変換サーバーの fusionChoose と、変換器の fusionPool・fusionPrompt・scoreSequencesBatched の骨組み。
+  ConversionAlgorithms/Zenzai/HaniWordZenzFusion.swift・zenzai.swift の reselectBest・Zenz/ZenzContext.swift の sequenceLogProbabilities)。
+  AI の答え・途中で作った候補・辞書だけの変換の候補を、zenz の対数確率 (文の終わりまで) + 語数 × −0.25 + 辞書の道の点の差 (5 を超えた分、
+  語数が AI の答えより少ない候補だけ) × 0.3 − 文の頭の助詞 2 で比べ、いちばん高いものを 1 番に、AI の答えを 2 番に置く。重みは Windows 版と同じ。
+  学習した利用者の語・単語登録した語・読み間違いの本来の形を含む答えは比べ直さない。HaniWordZenzFusion.isEnabled を false にすると前の動き。
+  Windows 版と違う所: 変換サーバーではなく変換器の中 (all_zenzai) で選ぶ。次の打鍵に引き継ぐ制約は AI の答えのまま (同じ)。
+  読みの区切りが AI の答えと同じ語は AI の語を残し (読みをそのままカタカナにしただけの語は除く)、区切りが違う所だけを比べる
+  (同じ区切りの同音の語をモデルの点の合計で選び直すと、悪くなる方が多かった)。比べるのは、辞書の道の点が AI の答えより 5 を超えて良い候補だけで、
+  4 つまで (Windows 版は点の差を問わず 8 つまで)。
+  AI の答えが辞書だけの変換の 1 番と同じときは計算を省く。採点用の文脈は別に作らず、評価の文脈の別の系列で計算してすぐ消す (メモリを増やさない)。
+  写していないもの: 漢字 1 字の切れ端・分野の語の差し替え、文の終わりの句、成句の守り、名詞の並びの候補、絵文字・形容動詞の「な」の見分け。
+- iPad 版だけ: AI の変換で、前の入力から引き継いだ制約を満たす下書きが 1 つも無いときは、制約と引き継いだ格子を捨てて、辞書だけの変換から 1 回だけ
+  やり直す (zenzai.swift)。前はそのまま返し、変換した候補の無い一覧 (かな・カタカナの形だけ) になりえた。
+- iPad 版だけ: AI の計算に渡すトークンが文脈の長さ (n_ctx = 512) を超えるときは、計算せずに「できなかった」を返す (Zenz/ZenzContext.swift の getLogits)。
+  前は、まだ計算していない分が 512 個を超えると置き場の外に書いて、プロセスごと落ちた。超えるのは読みが 280 字を過ぎるあたりからで、
+  変換は辞書だけの下書きの答えになる。
 - iPad 版だけ: 前の格子を使い回すとき、前の変換の N_best が今より大きいと、遷移先の prevs が N_best より多いまま残り、updateNextNodes の insert が範囲の外で落ちた
   (組の表で語を N_best 50 で引いたあと、今の入力を N_best 10 で引き直したとき)。N_best 本までに詰めてから入れる (上流にもある形)。
 - iPad 版だけ: 英字 1 字の語 (表記＝読みの ASCII の英字・数字 1 字。日本語の入力で英字になった所は、その場で 1 字ずつ固有名詞の語になる) が続く所は、
@@ -72,7 +88,7 @@
   .loudstxt3 の読み出しの範囲の確かめ。
 - Windows 版の llama.cpp に合わせたもの: Sources/llama.cpp のヘッダ、ZenzContext の llama の新しい API (llama_memory_*・load_mode・kv_unified) と
   その上の直し (KV の使い回しの範囲の確かめ・n_ctx の開発用のつまみ)。iPad 版は本家どおり b4846 を使う。Info.plist (Windows の組み立てだけで使う)。
-- 変換サーバーだけが使う API (iPad 版では呼ぶ所がまだ無い): 融合採点 (fusionPool・zenzScoreSequences ほか、Zenz の採点用の文脈)、
+- 変換サーバーだけが使う API (iPad 版では呼ぶ所がまだ無い): 融合採点のうち上の比べ直しに要らないもの (fusionPool・zenzScoreSequences の口、Zenz の採点用の文脈)、
   常用外の字の表記を隠して一覧を作り直す (hideRareSpelling)、左の文脈の品詞からつなぐ (startRcid・setStartRcid)、
   格子の覚えを捨てる (resetLatticeCache)、文節の区切り (ClauseSplit)、表記を指定した辞書だけの候補 (dictionaryCandidate)、
   zenz と本体の辞書を裏で読む (ZenzPreload・PreloadedDictionary)、本体の辞書の .loudstxt3 を写像して覚える、学習をまっさらにする通知。
@@ -82,3 +98,5 @@
   (ZShortcutTests・LearningOrderTests は Windows 版の server-swift/Tests/azookey-serverTests の z_shortcut_tests.swift・learning_order_tests.swift と同じ例)
 - Tests/KanaKanjiConverterModuleWithDefaultDictionaryTests/HaniWord/HaniWordLearningConversionTests.swift
 - Tests/KanaKanjiConverterModuleWithDefaultDictionaryTests/HaniWord/HaniWordDomainDictionaryTests.swift (分野辞書。自作の 1 語の辞書をその場で書き出して使う)
+- Tests/KanaKanjiConverterModuleTests/HaniWord/HaniWordZenzFusionTests.swift (AI の答えの比べ直しの点の付け方・候補の並べ方)
+- Tests/KanaKanjiConverterModuleWithDefaultDictionaryTests/HaniWord/HaniWordZenzDraftRetryTests.swift (満たせない制約を引き継いだときのやり直し。モデルは読まない)
