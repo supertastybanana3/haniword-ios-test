@@ -299,6 +299,8 @@ final class KeyboardViewController: UIInputViewController {
                 orientation: UIScreen.main.bounds.width < UIScreen.main.bounds.height ? .vertical : .horizontal
             )
         }
+        // HaniWord: 押せる範囲のずらす量は、キーを並べる前に決める
+        Self.action.updateHitAreas()
         // キーボードのセットアップはこの段階で行う
         self.setupKeyboardView()
         // HaniWord: 文字入力の言語を今の面に合わせる (前回を特殊な面 (絵文字など、言語「なし」) で閉じていると、次に出した最初の 1 字が直に入っていた)

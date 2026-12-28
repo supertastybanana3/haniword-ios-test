@@ -47,6 +47,13 @@ public struct UnifiedKeysView<Extension: ApplicationSpecificKeyboardViewExtensio
             // iPad の純正の寸法では最下段の下に約 26pt の余白があるので、そこも最下段のキーとして押せるようにする
             expandedFrame.size.height = max(expandedFrame.height, gridBounds.maxY - expandedFrame.minY)
         }
+        if Design.usesNativePadMetrics(context: tabDesign.layoutContext) {
+            // HaniWord: 利用者の押す位置のくせの分だけ、字のキーどうしの境目をずらす (見た目は動かさない)
+            let areas = tabDesign.layoutContext.orientation == .horizontal ? HaniWordHitAreaStore.landscape : HaniWordHitAreaStore.portrait
+            if let edges = areas?.edges(column: Double(position.x), row: Double(position.y), width: Double(position.width)) {
+                expandedFrame = HaniWordHitAreas.moved(expandedFrame, by: edges, keySize: keyFrame.size)
+            }
+        }
         let hitFrame = expandedFrame.intersection(gridBounds)
         let hitRect = hitFrame.isNull ? .zero : hitFrame.offsetBy(dx: -keyFrame.minX, dy: -keyFrame.minY)
         return (CGPoint(x: dx, y: dy), CGSize(width: width, height: height), CGSize(width: contentWidth, height: contentHeight), hitRect)

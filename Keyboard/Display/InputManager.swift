@@ -738,6 +738,7 @@ final class InputManager {
         self.displayedTextManager.closeKeyboard()
         HaniWordAutoEnglish.forgetContext()
         self.saveTouchAdaptation(force: true)
+        self.updateHitAreas()
     }
 
     /// HaniWord: キーボードを下げる前・閉じる時に、今見えている字のまま確定を書く (利用者が選んだ確定としては覚えない)。
@@ -2240,6 +2241,26 @@ extension InputManager {
         let store = Self.touchAdaptationURL.map(HaniWordTouchAdaptation.load(from:)) ?? HaniWordTouchAdaptation()
         self.touchAdaptationStore = store
         return store
+    }
+
+    /// 覚えた押した位置のくせから、字のキーの押せる範囲のずらす量を作り直す (キーボードを出すときと閉じるとき)
+    @MainActor func updateHitAreas() {
+        @KeyboardSetting(.haniwordHitArea) var enabled
+        guard enabled, Self.touchAdaptationEnabled else {
+            HaniWordHitAreaStore.portrait = nil
+            HaniWordHitAreaStore.landscape = nil
+            return
+        }
+        let store = self.loadTouchAdaptation()
+        func areas(landscape: Bool) -> HaniWordHitAreas? {
+            // キーごとの平均だけがたまった段では使わない (段の平均が片寄る)
+            guard (landscape ? store.landscape : store.portrait).count >= HaniWordTouchAdaptation.overallMinimum else {
+                return nil
+            }
+            return HaniWordHitAreas(bias: store.bias(landscape: landscape).mapValues { CGPoint(x: $0.dx, y: $0.dy) })
+        }
+        HaniWordHitAreaStore.portrait = areas(landscape: false)
+        HaniWordHitAreaStore.landscape = areas(landscape: true)
     }
 
     /// 確定したがまだ消されていない打鍵を、利用者の打鍵への合わせに足す

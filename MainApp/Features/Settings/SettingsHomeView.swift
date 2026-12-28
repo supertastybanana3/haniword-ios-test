@@ -62,8 +62,9 @@ struct SettingsHomeView: View {
                 Section("近いキーの打ち間違い") {
                     BoolSettingView(.haniwordNeighborKeyCandidates)
                     BoolSettingView(.haniwordTouchAdaptation)
+                    BoolSettingView(.haniwordHitArea)
                 }
-                .searchKeys("打ち間違い", "誤打鍵", "近いキー", "押した位置")
+                .searchKeys("打ち間違い", "誤打鍵", "近いキー", "押した位置", "当たり判定", "押せる範囲")
 
                 Section("カスタムキー") {
                     CustomKeysSettingView(settingAdaptive: true)

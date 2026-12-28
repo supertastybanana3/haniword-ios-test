@@ -88,6 +88,17 @@ public extension KeyboardSettingKey where Self == HaniWordTouchAdaptationSetting
     static var haniwordTouchAdaptation: Self { .init() }
 }
 
+public struct HaniWordHitAreaSetting: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "くせに合わせて押せる範囲をずらす"
+    public static let explanation: LocalizedStringKey = "iPad で、覚えた押した位置のくせの分だけ、字のキーどうしの境目をずらします。キーの見た目は動きません。縦向き・横向きそれぞれで 200 打鍵たまってから、次にキーボードを出したときに効きます。「押した位置のくせを覚える」がオフのときは使いません。"
+    public static let defaultValue = true
+    public static let key: String = "haniword_hit_area_shift"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordHitAreaSetting {
+    static var haniwordHitArea: Self { .init() }
+}
+
 public struct HaniWordRightContextSetting: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "カーソルの右の字も見て同音の字を選ぶ"
     public static let explanation: LocalizedStringKey = "文の途中に打ったとき、打っている途中の仮表示 (辞書だけの変換) で、カーソルの右の字 (最初の改行まで 20 字) の頭の語との組み合わせも見て、同じ読みの字 (熱い・厚い など) を選び直します。左の字の終わりの語は、この設定によらず見ます。"
