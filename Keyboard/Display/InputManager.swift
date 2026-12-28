@@ -65,6 +65,10 @@ final class InputManager {
     private var typoTimes: [Date?] = []
     private var typoLandscape = false
     private var typoTask: Task<Void, Never>?
+    /// 打ち間違いが 2 つある形を比べる仕事 (1 回の変換ごとに打鍵へ譲る)
+    private var typoTwoTask: Task<Void, Never>?
+    /// 打ち間違いの候補を混ぜる前の一覧 (1 か所の直しを 2 か所の直しに替えるときに、前の直しを残さない)
+    private var typoPlainResults: [Candidate] = []
     /// 今の入力で混ぜた打ち間違いの候補 (作った打った列・選び・候補欄に出した候補)
     private var typoChoice: (typed: String, choice: HaniWordTypoChoice, candidate: Candidate)?
     /// 打ち間違いの候補を調べた打った列 (同じ列では調べ直さない)
@@ -2050,6 +2054,7 @@ extension InputManager {
         // 打鍵の間の時間は、打ち間違いの候補を選ばなかった確定だけ (ふだんの打鍵の分布)
         let intervals = HaniWordKeyTiming.intervals(typed: self.autoEnglish.typed, times: self.typoTimes)
         var usedTypo = false
+        var usedDouble = false
         if let typo = self.typoChoice, candidate == typo.candidate, self.autoEnglish.typed == typo.typed {
             usedTypo = true
             self.autoEnglish.overrideTyped(typo.choice.alternative.typed)
@@ -2057,8 +2062,9 @@ extension InputManager {
             if typo.choice.alternative.kind == .substitution {
                 keys = Array(typo.choice.alternative.typed)
             }
+            usedDouble = typo.choice.alternative.kind == .double
         }
-        guard byUser, consumesAll, self.autoEnglish.valid, Self.touchAdaptationEnabled, keys.count == self.typoTouches.count else {
+        guard byUser, consumesAll, !usedDouble, self.autoEnglish.valid, Self.touchAdaptationEnabled, keys.count == self.typoTouches.count else {
             self.pendingAdaptation = []
             self.pendingIntervals = []
             return
@@ -2076,6 +2082,9 @@ extension InputManager {
     @MainActor func resetTypoCandidate() {
         self.typoTask?.cancel()
         self.typoTask = nil
+        self.typoTwoTask?.cancel()
+        self.typoTwoTask = nil
+        self.typoPlainResults = []
         self.typoChoice = nil
         self.typoCheckedTyped = nil
         self.typoCheckLimited = false
@@ -2089,6 +2098,8 @@ extension InputManager {
         self.typoTask = nil
         let typed = self.autoEnglish.typed
         if self.typoCheckedTyped != typed {
+            self.typoTwoTask?.cancel()
+            self.typoTwoTask = nil
             self.typoChoice = nil
             Self.typoMarkedCandidates = []
         } else if let typo = self.typoChoice {
@@ -2117,6 +2128,9 @@ extension InputManager {
     @MainActor func applyTypoCandidateNow() {
         self.typoTask?.cancel()
         self.typoTask = nil
+        // 候補を選び始めたあとに一覧を替えない
+        self.typoTwoTask?.cancel()
+        self.typoTwoTask = nil
         self.applyTypoCandidate(atSpace: true)
     }
 
@@ -2163,6 +2177,7 @@ extension InputManager {
         // 打った 、 も、隣の字のキー (m・k・l) の押し外しの元にする
         var alternatives = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, insertion: insertion, insertable: insertable, times: times, timing: timing,
                                                      punctuation: true)
+        var knownLatin: [Bool]?
         if Self.typoReadableGuards, input.count == typed.count {
             // 表の英単語に決まった所 (python・excel など) の字は替えない
             let elements: [(character: Character?, directLatin: Bool)] = input.map { element in
@@ -2173,6 +2188,7 @@ extension InputManager {
             }
             let protected = HaniWordTypo.knownLatinMask(elements, known: HaniWordAutoEnglish.isKnownLatinWord)
             alternatives = HaniWordTypo.excludingProtected(alternatives, original: typed, protected: protected)
+            knownLatin = protected
         }
         alternatives = HaniWordTypo.excludingPendingTail(alternatives, typedCount: typed.count, tail: pendingTail)
         guard !alternatives.isEmpty || insertion else {
@@ -2212,16 +2228,88 @@ extension InputManager {
         // 変換器の格子を今の入力に戻す (頭の文節だけを確定するときに、変換器が今の入力の格子を使う)
         _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false))
         debug("HaniWord typo: \(alternatives.count) alternatives in \(Int(Date().timeIntervalSince(started) * 1000)) ms, chose \(choice != nil)")
-        guard let choice else {
-            return
+        if let choice {
+            self.showTypo(choice, typed: typed)
         }
+        // 読めない字が残っていれば、打ち間違いが 2 つある形も続けて比べる (手が止まったときだけ。次候補では待たせない)
+        if !atSpace {
+            self.searchTwoTypos(typed: typed, touches: touches, model: model, knownLatin: knownLatin, one: choice)
+        }
+    }
+
+    @MainActor private func showTypo(_ choice: HaniWordTypoChoice, typed: String) {
         var candidate = choice.candidate
         candidate.composingCount = .inputCount(self.composingText.input.count)
         self.typoChoice = (typed: typed, choice: choice, candidate: candidate)
         self.mergeTypo(candidate, update: true)
     }
 
+    /// 打ち間違いが 2 つある形を調べ終えるまでの時間。過ぎたらやめる (遅れて一覧を替えない)
+    static let typoTwoLimit: TimeInterval = 1.2
+
+    /// 打ち間違いが 2 つある形 (HaniWordTypoTwo) を比べ、1 か所の直し (one) より十分よければ 2 番目の候補にする。
+    /// 約 30 回の変換が要るので、1 回ごとに打鍵と描画へ譲り、打った列が替わる・候補を選び始めるとやめる。
+    /// 変換は別の作業場 (ConversionSession) でして、今の入力の格子に触らない
+    @MainActor private func searchTwoTypos(typed: String, touches: [HaniWordTouchPoint?], model: HaniWordSpatialModel, knownLatin: [Bool]?, one: HaniWordTypoChoice?) {
+        self.typoTwoTask?.cancel()
+        self.typoTwoTask = nil
+        // 正しく打てた入力では読めない字が残らないので、ここで終わる
+        guard HaniWordTypoTwoSearch.isNeeded(typed, protected: knownLatin) else {
+            return
+        }
+        let snapshot = self.composingText
+        let englishActive = self.autoEnglish.englishActive
+        self.typoTwoTask = Task { @MainActor [weak self] in
+            guard let converter = self?.kanaKanjiConverter, var options = self?.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false) else {
+                return
+            }
+            options.typoCorrectionMode = .disabled
+            options.requireJapanesePrediction = .disabled
+            options.requireEnglishPrediction = .disabled
+            let composer: ((String) -> ComposingText)? = englishActive ? { keys in
+                HaniWordAutoEnglish.composingThroughPlan(keys, englishActive: true) ?? HaniWordTypo.composing(keys)
+            } : nil
+            guard var search = HaniWordTypoTwoSearch(original: typed, touches: touches, model: model, protected: knownLatin, composer: composer) else {
+                return
+            }
+            let session = converter.createSession()
+            defer {
+                converter.removeSession(session)
+            }
+            let started = Date()
+            var more = true
+            while more {
+                try? await Task.sleep(nanoseconds: 2_000_000)
+                guard let self, !Task.isCancelled, self.composingText == snapshot, self.autoEnglish.typed == typed, !self.isSelected,
+                      Date().timeIntervalSince(started) < Self.typoTwoLimit else {
+                    return
+                }
+                more = search.step { keys in
+                    let composing = composer?(keys) ?? HaniWordTypo.composing(keys)
+                    guard let results = try? converter.withSession(session, operation: { converter.requestCandidates(composing, options: options).mainResults }) else {
+                        return nil
+                    }
+                    return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+                }
+            }
+            debug("HaniWord typo 2: \(search.evaluations) conversions in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+            guard let self, let choice = search.choice(over: one) else {
+                return
+            }
+            // 調べる間にアプリが欄を空にしていたら (送信)、候補を空の欄の入力に混ぜずに入力を捨てる
+            if self.hostClearedField(at: "typo2") {
+                self.discardCompositionAfterHostClear()
+                return
+            }
+            if one != nil {
+                self.shownResults = self.typoPlainResults
+            }
+            self.showTypo(choice, typed: typed)
+        }
+    }
+
     @MainActor func mergeTypo(_ candidate: Candidate, update: Bool) {
+        self.typoPlainResults = self.shownResults
         guard let mergedTypo = HaniWordTypo.merge(self.shownResults, typo: candidate) else {
             return
         }

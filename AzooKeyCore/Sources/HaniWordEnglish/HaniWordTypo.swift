@@ -147,6 +147,8 @@ public struct HaniWordTypoAlternative: Sendable, Equatable {
         case insertion
         /// 読めずに残った 2 か所に、それぞれ 1 字足す
         case pair
+        /// 打ち間違いが 2 つある形 (HaniWordTypoTwoSearch)。どのキーを押すつもりだったかは打鍵ごとに決めず、利用者の打鍵への合わせに使わない
+        case double
     }
 }
 
