@@ -439,13 +439,16 @@ pub fn backspace_keep(typed: &str, english_active: bool) -> Option<usize> {
 }
 
 /// 確定したとき。typed は打った文字の列 (対応が崩れていれば NULL)、committed は確定した字、explicit_latin は利用者が英字の候補を選んだか、
-/// learn は利用者の選びによる確定か (キーボードを閉じた・ほかの欄に移ったなどの確定では覚えない)
+/// learn は利用者の選びによる確定か (キーボードを閉じた・ほかの欄に移ったなどの確定では覚えない)。
+/// reading は確定の前の入力中の字 (英字の打ち分けで英字に決まった所は英字のまま)、english_active は英字に決まった所があったか。
+/// reading が NULL でなければ、ローマ字の打ち方 (し を si と打つか ci と打つかなど) を音ごとに数える
 ///
 /// # Safety
 /// 文字列は NULL か、NUL で終わる UTF-8 の文字列
 #[no_mangle]
-pub unsafe extern "C" fn hw_english_did_commit(typed: *const c_char, committed: *const c_char, explicit_latin: bool, learn: bool, spaced: bool) {
+pub unsafe extern "C" fn hw_english_did_commit(typed: *const c_char, committed: *const c_char, reading: *const c_char, english_active: bool, explicit_latin: bool, learn: bool, spaced: bool) {
     let typed = text_arg(typed).map(str::to_string);
+    let reading = text_arg(reading).map(str::to_string);
     let committed = text_arg(committed).map(str::to_string);
     if !READY.load(Ordering::Acquire) {
         return;
@@ -455,12 +458,25 @@ pub unsafe extern "C" fn hw_english_did_commit(typed: *const c_char, committed: 
         if learn {
             if let Some(typed) = typed.filter(|t| !t.is_empty()) {
                 auto_english::learn_from_commit(&typed, &committed, explicit_latin);
+                // 英字を選んだ確定は、ローマ字として打った列ではないので数えない
+                if let Some(reading) = reading.filter(|_| !explicit_latin) {
+                    count_romaji_style(&typed, &reading, english_active);
+                }
             }
         }
         let latin = latin_context_input(&committed);
         auto_english::note_sentence_commit(latin, explicit_latin, spaced);
         auto_english::note_commit(Some(&committed));
     });
+}
+
+/// 確定した入力のローマ字の打ち方を、音ごとに数えて書く (Windows 版の record_romaji_style)。打鍵から作ったかなが読みと合うときだけ数える
+fn count_romaji_style(typed: &str, reading: &str, english_active: bool) {
+    if crate::engine::direct_field::private_field() {
+        return;
+    }
+    let tokens = english_active.then(|| auto_english::segment(typed));
+    crate::engine::romaji_style::record(&crate::engine::romaji_style::count_commit(typed, reading, tokens.as_deref()));
 }
 
 /// 今の入力欄が覚えない欄か (ユーザー名・ワンタイムコードなど。真のあいだは英字の打ち分けの学習をファイルに書かない)

@@ -24,8 +24,8 @@ char *hw_english_plan(const char *typed, bool finishing, bool english_active);
 char *hw_english_finish_plan(const char *typed, bool english_active, bool pending_latin_end);
 // BackSpace のあとに打った文字の列のうち残すバイト数。-1 なら以後この入力では判定しない
 ssize_t hw_english_backspace(const char *typed, bool english_active);
-// 確定したとき
-void hw_english_did_commit(const char *typed, const char *committed, bool explicit_latin, bool learn, bool spaced);
+// 確定したとき。reading は確定の前の入力中の字 (NULL ならローマ字の打ち方を数えない)、english_active は英字に決まった所があったか
+void hw_english_did_commit(const char *typed, const char *committed, const char *reading, bool english_active, bool explicit_latin, bool learn, bool spaced);
 // 空白 (次候補) を押したとき、確定して半角の空白を入れるか (英字だけを打っている。typed が NULL なら打った列が使えない)
 bool hw_english_only_at_boundary(const char *reading, const char *typed);
 // 打った列をローマ字として読んだかな (英字になった所のかな・カタカナの候補)。読めなければ NULL。hw_english_free で放す
