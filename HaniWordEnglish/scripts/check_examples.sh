@@ -72,6 +72,11 @@ expect=(
   # 英字の並びの先頭の英単語と、すぐ後ろの日本語の境目 (Windows 版 43c3158)・空白なしの英語の句 (Windows 版 a/swallow16 まで)
   "basketteburu	basketてぶる"
   "newphone	new phone"
+  # 和文につながる略語は大文字 (english_case.txt の ~ の行)。小文字でもよく書く語・単独・英文の中はそのまま
+  "nhkdemiru	NHKでみる"
+  "atmnonarabu	ATMのならぶ"
+  "hbvnokennsa	HBVのけんさ"
+  "docwohiraku	docをひらく"
   # 記号の形 (! ? ~ は全角、ほかは半角)
   "sugoi!	すごい！"
   "honntou?	ほんとう？"

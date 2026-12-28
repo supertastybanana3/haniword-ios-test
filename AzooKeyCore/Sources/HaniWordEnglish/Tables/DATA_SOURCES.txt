@@ -17,7 +17,9 @@ HaniWord の英字の打ち分けが読む表の出典 (HaniWord の Windows 版
   人名 (名・姓・人名一般) の読みと、Wikidata (https://www.wikidata.org/、CC0 1.0) の日本の人物の名前のカナ (P1814) をローマ字にしたもの。
   許諾は EXTRA_DICTIONARIES_LICENSE.txt の「Mozc の公開辞書のファイルの許諾」。
 - english_terms.txt: HaniWord の開発者が書いた表 (Windows 版の出典の記載のとおり)。
-- english_case.txt (英単語の表記直しの表): Windows 版の出典の一覧には項が無い。
+- english_case.txt (英単語の表記直しの表): HaniWord の開発で書いた表 (Windows 版の DATA_LICENSES.md のとおり)。ただし終わりの方の略語 2,826 語 (~HPV・~NHK など、印の行から下) は、
+  日本語の文の中で全部大文字で書かれる割合から選んだもので CC BY-SA 4.0。割合は、日本語版ウィキペディアの本文 (2026-11-01 のダンプ、CC BY-SA 4.0) と
+  FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2、ODC-By 1.0) の日本語の一部の文書から数えた。文も回数も入っていない。
 - 判定の Rust に組み込んだ 2 つの表 (after_latin.txt・japanese_heads.txt。英単語 + 来にくい かな (powers + たげ) を英単語 2 つ (power + stage) に分けるかを決める):
   日本語版ウィキペディアの本文 (wikimedia/wikipedia 20231101.ja。2023-11-01 のダンプで、元は CC BY-SA 3.0 / GFDL、
   https://huggingface.co/datasets/wikimedia/wikipedia) を UniDic (unidic-lite) の読みで数えた回数。回数だけで本文は含みません。

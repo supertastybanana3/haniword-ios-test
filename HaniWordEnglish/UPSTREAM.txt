@@ -23,7 +23,7 @@ bdb374d493e3fc72d1824f4764e4ed70886e9498  japanese_reading_values.txt
 # AzooKeyCore/Sources/HaniWordEnglish/Tables/ <- リポジトリ直下 (手を加えない)
 2c3ebc7493cfdd90234c24f2c0b6f471445f823d  english_words_scowl.txt
 eea525397aeb69eca1487b83697eb0ffdce39e26  english_terms.txt
-a536d22ca3923a5eeb5e7565d92743d6a3c222a0  english_case.txt
+88dfab5a31e407a27fa09d766e35cd801405ebd1  english_case.txt (43c3158 のあとの Windows 版の変更: 略語 2,826 語の行。次に写すときは、その変更が入った版から)
 5f586ce4720c4e4450b31e505126cd0aa6d180be  english_romaji_priority.txt
 48d07af9c891593a929f4d2f4651f1b5f96c98c8  english_boundary_words.txt
 e4ba81c7145365348f9a46aa958d2a203235f43e  english_suru_words.txt
