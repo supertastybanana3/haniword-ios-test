@@ -612,11 +612,14 @@ jobs:
           REFS: ${{ inputs.select_compare }}
         run: |
           i=0
+          cp azooKeyTests/HaniWordSelectionCostTests.swift "$RUNNER_TEMP/"
           for ref in $REFS; do
             i=$((i + 1))
             git fetch --depth 1 origin "$ref"
             git checkout --force --detach FETCH_HEAD
             git submodule update --init --recursive
+            # 測りの試験は、どの commit にもこの枝の先頭の物を使う (同じ測り方で比べるため)
+            cp "$RUNNER_TEMP/HaniWordSelectionCostTests.swift" azooKeyTests/
             HaniWordEnglish/scripts/build_xcframework.sh simulator
             xcodebuild build-for-testing -project azooKey.xcodeproj -scheme azooKeyTests \
               -configuration Release ENABLE_TESTABILITY=YES ARCHS=arm64 \
@@ -647,19 +650,22 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
 
       - name: Measure alternately
+        env:
+          TESTS: ${{ inputs.e2e_only }}
         run: |
           mkdir -p select_compare
+          ONLY=""
+          for name in ${TESTS:-testCost50 testCost200 testSwipe50 testSwipe200}; do ONLY="$ONLY -only-testing:azooKeyTests/HaniWordSelectionCostTests/$name"; done
           cp "$RUNNER_TEMP/compare_refs.txt" select_compare/
           n=$(wc -l < "$RUNNER_TEMP/compare_refs.txt" | tr -d ' ')
-          for round in 1 2 3 4; do
+          for round in 1 2 3 4 5 6; do
             order=$(seq 1 "$n")
             [ $((round % 2)) = 0 ] && order=$(seq "$n" -1 1)
             for i in $order; do
               XCTESTRUN=$(find "$RUNNER_TEMP/compare_$i/Build/Products" -maxdepth 1 -name "*.xctestrun" | head -1)
               xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
                 -destination "platform=iOS Simulator,id=$UDID" \
-                -only-testing:azooKeyTests/HaniWordSelectionCostTests/testCost50 \
-                -only-testing:azooKeyTests/HaniWordSelectionCostTests/testCost200 \
+                $ONLY \
                 -parallel-testing-enabled NO > "select_compare/${i}_${round}.log" 2>&1 || true
               echo "commit $i, round $round: $(grep -c '^HANIWORD_SELECT' "select_compare/${i}_${round}.log") lines"
             done
