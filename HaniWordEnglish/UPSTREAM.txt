@@ -1,13 +1,13 @@
 # 出どころ: HaniWord の Windows 版のリポジトリ
-commit: 077ddc10b2ca38865223a9475782edf6a0a1dfc8
-subject: Merge branch 'c/constraintfast' into r/rc013-c1204
-date: 2026-12-04 06:52:58 +0900
+commit: 43c3158b8237b1169c92adcf0199be2229395fa9
+subject: 英字の並びの先頭の英単語と、すぐ後ろの日本語の境目を見直す (basket + テーブル が bask + えっ + てーぶる に割れ、短いほうの英単語で切れていた)
+date: 2026-12-26 09:10:29 +0900
 
 # upstream/engine/ <- crates/client/src/engine/ (patches/non_windows.patch を当てたもの)
-cb7956a9f14f88a5053e927f322b126427dbe1f5  auto_english.rs
-6eac9378a61554c162fa48d7b7a443ac6503b7b1  romaji_style.rs
+1b37a594e3ad78b710107b574e001e36fcafb9d5  auto_english.rs
+41f6741f4b3df55ce31c003af87c117a0b681f9e  romaji_style.rs
 4debbbe3c4cb3af384a19bb0afc920955b4bb162  romaji_table.rs
-e6ccae9c55407dda20843542b14386926e88accd  next_word.rs
+e959ec2b082f2e60c6bc4b3a67c4b8e7e3a5e44e  next_word.rs
 32a81662f35076a90a0378c9d9387511f8820de2  next_word_fixture.hwn
 52e9bc087fbed5aea801570b1bd7719ff077a4ff  scripts.rs
 e333f9de2909a5d094cfafb65cfdcd33c85c0744  diacritics.rs
@@ -15,17 +15,21 @@ e333f9de2909a5d094cfafb65cfdcd33c85c0744  diacritics.rs
 5d7add7a4aab5ae7a56cc6c3809b1593c74d4696  full_width.rs
 b8a8e25408ec6e778906ed3076322dc0e93eb4c9  after_latin.txt
 ae5a4bc5e43ce6c3be8099ec20f74fe36e4bf0fd  japanese_heads.txt
+0579dc0d7f26605bf2020e3183fc5f2c092a05e9  romaji_style/input.rs
+d2aa20555a8c0a6e4c00e77aaeea455eceadd311  latin_ja_counts.txt
+16ee618298fdcb508eef13bc5cdf5557b9f9a8ea  particle_anchors.txt
+bdb374d493e3fc72d1824f4764e4ed70886e9498  japanese_reading_values.txt
 
 # AzooKeyCore/Sources/HaniWordEnglish/Tables/ <- リポジトリ直下 (手を加えない)
 2c3ebc7493cfdd90234c24f2c0b6f471445f823d  english_words_scowl.txt
 eea525397aeb69eca1487b83697eb0ffdce39e26  english_terms.txt
-2abb893c7beb90b22c2a0287e003f4cf90123324  english_case.txt
+a536d22ca3923a5eeb5e7565d92743d6a3c222a0  english_case.txt
 5f586ce4720c4e4450b31e505126cd0aa6d180be  english_romaji_priority.txt
 48d07af9c891593a929f4d2f4651f1b5f96c98c8  english_boundary_words.txt
 e4ba81c7145365348f9a46aa958d2a203235f43e  english_suru_words.txt
 cef940dd754d7b9d7f8b65772261f728c6fe4ee3  english_n_split.txt
 3018af7aa6748b5bc531df253c091d99f791d910  english_words_context.txt
-d27770a73ebf36c96c9e69d278134e1eb862d00e  english_brands.txt
+45d91ccffaf90c55830edb6594f5603caff15639  english_brands.txt
 8dbd089d57a3e76e60d670e1c80fa47f8f470280  english_products.txt
 575dcca7418d98376a01616432cef4b241fbbfe3  english_names.txt
 557b9783314e93f341c4874e3988e61bec18cbec  japanese_names_romaji.txt
@@ -33,59 +37,21 @@ c1ac90c66bf14566a37af2c71d039754d3d9e08d  initial_words.txt
 562ec7df17753481162f2b993e2dbd47cea77b2f  ENGLISH_CONTEXT_COPYRIGHT.txt
 e49dc1664903f5ece9819a88ea920d65337d37ae  SCOWL_COPYRIGHT.txt
 
-9eb2c005fb058a7c052f13235c15a50a9ed56a98  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)
+f153696d4826f17d523e1902c4884aee21259fd0  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)
 
 # shim/shared/src/next_word_language_files.rs <- crates/shared/src/lib.rs の NEXT_WORD_LANGUAGE_FILES
 
-# 上の commit のあとに、Windows 版の commit を 1 つだけ当てたもの (patches/non_windows.patch と重ならない)
-4f3760430eecb68b7e6c9075ef1628db2118514f  数字のすぐ後ろの u・ug・um など (μ を u で打つ単位) を、並び全体がかなとして読めるなら単位にしない (枝 a/numunit)
-caadf104958e3578386af3f40d576d9f08b6dfdc  auto_english.rs (当てたあと)
+# 前の写し (077ddc1) のあとに 1 つずつ当てていた Windows 版の commit は、全部 43c3158 に入っている (2026-12-28 に確かめた)
+4f37604 (別の番号で入っている)・52e5c89・9007a45・c6dcf49・c946b27・f4daadc・2d03ffa・0a6937f・a241b35・de04c24・af1b2e6 (1856cc6 として入っている)
+    これらの composition.rs の部分は、前と同じく iPad 版の src/ffi.rs の insertion_plan・HaniWordCaseAlternate.swift・キーボードの InputManager にある
 
-# さらに Windows 版の枝 a/caseparts の 2 つの commit を auto_english.rs に当てたもの (0357538 → 9007a45 の auto_english.rs の差分。patches/non_windows.patch と重ならない)
-52e5c891e251f7be6a9e91220291b08172ab6819  英語の文の続きで、句読点や / とつながったまま 1 つの英字の語になった並びにも、英字の部分ごとに決まった表記を当てる (canonical_case_parts)
-9007a4516973be9f9eb7e5c495160f77ee813ff2  英字の語が 2 つ以上ある並びでは、句読点の直前のふつうの英単語を表記直しの表の形にしない (前の commit の害の直し)
-76e78af1eb8dad3f88adeb7c44348adf3a903116  auto_english.rs (当てたあと)
-    52e5c89 の composition.rs の 1 行 (english_name_case の次に canonical_case_parts) は、iPad 版では src/ffi.rs の insertion_plan に同じ形で足した
+# iPad 版で当てている手直し (patches/non_windows.patch。Windows 版には無い)
+auto_english.rs   known_latin_word: 英字の語が表・覚えた語にあるか (打ち間違いの候補で、英字に決まった所に 1 字足すかを決める。ffi.rs の hw_english_known_word)
+next_word.rs      map_file: unix (iOS・Linux) では mmap で読み取り専用に写像する (次の語の表は 20MB ほどあり、キーボードの拡張のメモリの上限に響く)。
+                  写像できなければ読んで持つ形に戻る。Windows でも unix でもないときは読んで持つ形のまま
+romaji_style.rs   学習の控えのファイルの錠 (FileLock) は Windows だけ。input.rs の場所を #[path] で示す
+そのほか          dll_dir など、Windows の API を呼ぶ所の分け
 
-# さらに Windows 版の枝 a/bothcase の commit の auto_english.rs の部分を当てたもの
-c6dcf49b1fa14a57100f2ab44baf30e09a1bb29c  英字の語の、表記直しの表の形と打ったままの小文字の形の、一覧の頭でない方を候補の一覧の 2 番目 (2 番目がほかの決まりで置いた候補なら 3 番目) に出す
-578d8ada271bbf450230383fbd4a6551b3b37145  auto_english.rs (当てたあと。other_case_form と試験)
-    同じ commit の composition.rs の部分は、iPad 版では src/ffi.rs の insertion_plan (入れた形ともう一方の形を Plan に足して Swift に渡す)・
-    AzooKeyCore/Sources/HaniWordEnglish/HaniWordCaseAlternate.swift (latin_word_at・case_alternate_for・place_case_alternate と同じ決まり)・
-    キーボードの InputManager (一覧の組み立て。2 番目が短い入力の AI の変換・打ち間違いの「直」の候補なら 3 番目) に同じ形で作った
-
-# さらに上の 2 つの枝の直し (ふつうの英単語の判定を、英単語の表 (SCOWL) と文脈用の表の語に限る) の auto_english.rs の部分を当てたもの (c6dcf49 → f4daadc の auto_english.rs の差分)
-c946b270ba21c592d5a8aadbc52d96039188699a  a/caseparts: 9007a45 の「ふつうの英単語」を ordinary_english_word (表にだけある語 table_only を除く) にする (a/bothcase の 3a69b7f と同じ変更)
-f4daadc9d4f67858589e6a5c48a496122c621e31  a/bothcase: other_case_form も ordinary_english_word で決め、数字のすぐ後ろの語は数字を除いて決めて付け直す
-97c2b99696af8bd21825aa6aa27f88091abffc92  auto_english.rs (当てたあと)
-    同じ commit の composition.rs の部分 (english_run_forms への切り出しと、latin_word_at で前後の数字を語の外とみる) は、
-    iPad 版では src/ffi.rs の insertion_plan (切り出す前と同じ形) と HaniWordCaseAlternate.latinWordAt に同じ決まりで当てた
-
-# さらに Windows 版の枝 a/unitcase の commit の auto_english.rs の部分を当てたもの (f4daadc → 2d03ffa の auto_english.rs の差分)
-2d03ffa511b06adacc4e1da50d8a7a77732cb18c  数字のすぐ後ろに小文字で打った英字の単位を、決まった大文字小文字の形 (GB・MHz・Mbps・mAh・kWh など) にし、単位の表に無い語は和文につながるときだけ直す表の形にしない
-aa9bf0bc72a512d4a0bb69037eca8c8f036bffca  auto_english.rs (当てたあと。unit_case_after_number・区切りの単位の表に足した単位と試験)
-    同じ commit の composition.rs の部分 (english_run_forms の、すぐ前が数字のときの単位の形・和文につながるときの表の形を当てない・単位の形にした語にもう一方の形を出さない) は、
-    iPad 版では src/ffi.rs の insertion_plan に同じ決まりで当てた
-
-# 表を 1 つだけ Windows 版の後の commit の形に替えたもの
-0a6937fad0b8f24b71b92bb5fc0073963ede62e7  english_brands.txt に変換の AI のモデルの名前 zenz を足す (写した後の blob 45d91ccffaf90c55830edb6594f5603caff15639)。
-    同じ commit の english_words_extra.tsv (かなの読みから英字の語への表) は、iPad 版にその表を引く道が無いので写していない
-
-# iPad 版で upstream/engine/auto_english.rs に足した関数 (patches/non_windows.patch の 2 つ目の切れ。Windows 版には無い)
-known_latin_word: 英字の語が表・覚えた語にあるか (打ち間違いの候補で、英字に決まった所に 1 字足すかを決める。ffi.rs の hw_english_known_word)
-
-# さらに Windows 版の枝 f/arrowkana の commit を auto_english.rs に当てたもの (patches/non_windows.patch と重ならない)
-a241b35  かなのすぐ後ろで打った矢印の近道 (zh・zj・zk・zl) を矢印の綴りとして読む
-4e87ae3d1230d7fa8d9f80b27b65e1aa66615cfe  auto_english.rs (当てたあと)
-
-# iPad 版で upstream/engine/next_word.rs に当てた手直し (Windows 版には無い)
-map_file: unix (iOS・Linux) では mmap で読み取り専用に写像する (前は std::fs::read で読んで持っていた。次の語の表は 20MB ほどあり、キーボードの拡張のメモリの上限に響く)。
-    写像できなければ前の形に戻る。Windows でも unix でもないときは前の形のまま
-
-# さらに Windows 版の枝 a/phrasemix の commit を auto_english.rs に当てたもの (english_phrases・mixed_phrase・phrase_broken・all_table_words・finishing_tokens・MIXED_* の表・試験)
-de04c24  日本語と同じ並びに混ざった空白なしの英語の句にも、打ち終え (Space・Enter) で語の切れ目に空白を入れる
-a2cd294196cf183c4d8f7ce74564b038c92d896f  auto_english.rs (当てたあと。phrase_token_probe の試験は、前後の文脈が違うので手で同じ所に置いた)
-
-# さらに Windows 版の枝 l/smallkata の commit を auto_english.rs に当てたもの (patches/non_windows.patch と重ならない)
-af1b2e6  英字の語のすぐ後ろの や行・母音 (texyori・modelyori): 語の終わりの x・l と続きの頭が、前のかなとくっつかない小さい字の綴りに読めても、英字の語 + かな に
-4ee89f3605b873d83b35c84e0d8599908a1729c1  auto_english.rs (当てたあと。stray_small_kana_ends と試験 2 本)
+# 写していない Windows 版の部品の代わり (src/engine/mod.rs)
+embedded・korean_lane: 中国語・韓国語の打ち分けの部品。iPad 版には無いので、表が無いとき・設定がオフのときと同じ答えを返す形だけ置いた。
+    日本語として読んだ値段 (japanese_cost) が無いので、かなの混ざりとしても読める並びを英語の句として分ける所は、Windows 版より控えめになる

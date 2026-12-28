@@ -12,6 +12,16 @@ HaniWord のプログラム (MIT License) とは別に、次の材料ごとの�
   core_words は、変換の確かめに使う文 (日本語版ウィキペディアの記事などから作った文) に出てくる語のうち、Mozc の公開辞書にあって azooKey の辞書に無いものです
   (文そのものは入っていません)。
 
+■ Mozc ではよく使う語 (core_mozc・core_mozcprefix・core_mozcrenyou、2026-12-06)
+- Mozc の公開辞書 (上の活用形と同じ。下の「Mozc の公開辞書のファイルの許諾」) の読みと表記を選びました (編集・加工)。
+  Mozc の公開辞書の内容語のうち、Mozc の値がよく使う側にあり、azooKey の辞書といつも入れる追加辞書に同じ読みと表記が無く、
+  配る版の変換で見出しどおりに出なかった語です。句・表記の揺れ・珍しい表記・標準でない読みは除きました (表記と読みの確かめに
+  JMdict と SudachiDict の正規化表記を使いましたが、表に入るのは Mozc の公開辞書の読みと表記だけです)。
+  core_mozcprefix は、そのうち接頭語＋名詞の 1 語 (誤入力 など) を、同じ考えで別の表にしたものです。
+  core_mozcrenyou は、そのうち動詞の連用形＋名詞の 1 語 (伸ばし棒 など) を、同じ考えで別の表にしたものです (JMdict か SudachiDict に
+  1 つの見出しとしてある語だけを選びました。表に入るのは Mozc の公開辞書の読みと表記だけです)。
+  core_mozc.tsv・core_mozcprefix.tsv・core_mozcrenyou.tsv と、そこから作る domain_core_mozc.*・domain_core_mozcprefix.*・domain_core_mozcrenyou.* には、下の「Mozc の公開辞書のファイルの許諾」の表示が当たります。
+
 ■ 成句 (core_phrases)
 - JMdict (Electronic Dictionary Research and Development Group、https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project)、
   クリエイティブ・コモンズ 表示-継承 4.0 国際 (CC BY-SA 4.0、https://creativecommons.org/licenses/by-sa/4.0/deed.ja)。
@@ -61,6 +71,16 @@ HaniWord のプログラム (MIT License) とは別に、次の材料ごとの�
   使った JMdict: JMdict_e.gz (ファイルの中の作成日 2026-11-01、2026-11-01 に取得)。KANJIDIC2: kanjidic2.xml.gz (作成日 2026-10-22)。
   作り方は tools/extra_dict/README.md (rare_kanji_*.py) にあります。
 
+■ 辞書の抜けの語 (core_gaps、2026-12-05)
+- JMdict (上の成句と同じ。CC BY-SA 4.0、ライセンスと文書: https://www.edrdg.org/edrdg/licence.html) の項の表記と読み (932 語) と、
+  Mozc の公開辞書 (上の活用形と同じ。下の「Mozc の公開辞書のファイルの許諾」) の読みと表記 (2 語) から選びました (編集・加工)。
+  慣用句・ことわざ・決まった言い方 (腹八分 など) と、表記はあっても読みの揺れが azooKey の辞書に無い語のうち、配る版の変換 (AI あり) で
+  見出しどおりに出なかったものを、決まりで選びました。JMdict で「ふつうはかなで書く」(uk) の印がある語と、表記の揺れ (送り仮名・かな書き) だけの語は除きました。
+  値は、同じ読みの別の語が azooKey の辞書にあれば、その語の 0.5 下 (-12 より上にしない)、無ければ慣用句 -11・ほか -16 です。
+  core_gaps.tsv と、そこから作る domain_core_gaps.* は CC BY-SA 4.0 で配布します。Mozc の公開辞書から取った 2 語 (出典の列が Mozc の行) には、
+  下の「Mozc の公開辞書のファイルの許諾」の表示が当たります。HaniWord の開発者は、JMdict から取った内容について著作権を主張しません。
+  使った JMdict: JMdict_e.gz (ファイルの中の作成日 2026-11-01、2026-11-01 に取得)。
+
 ■ 固有名詞 (core_names、2026-11-07)
 - 日本語版ウィキペディア (2023-11-01 のダンプ。元は CC BY-SA 3.0 / GFDL) の記事の書き出しの名前と括弧の読み: Hugging Face の wikimedia/wikipedia の 20231101.ja
   (2023-11-01 の日本語版ウィキペディアの全文) から、人物・グループの記事と、下の上場企業・閲覧数の上位の記事を選びました (編集・加工)。
@@ -79,6 +99,23 @@ HaniWord のプログラム (MIT License) とは別に、次の材料ごとの�
 - 同じ読みの語を外す判定と、読みの選び方 (カタカナ語の値の順) に、azooKey の辞書 (Apache License 2.0) を使いました (中身は写していません)。
 - 語の選び方 (辞書には入っていない材料): Wikimedia の月ごとの閲覧数 (pageview_complete、CC0 1.0) で記事の月の閲覧数の平均 (4 か月) が 300 以上のもの。
   core_products.tsv と、そこから作る domain_core_products.* は CC BY-SA 4.0 で配布します。作り方は tools/core_products/README.md にあります。
+
+■ 名詞＋接尾の 1 語 (core_nsuffix、2026-12-08)
+- azooKey の辞書 (Apache License 2.0) の名詞 (漢字 2 字以上) に、艦・機・船・隊・館・感・化・性・庫・団・線・式・室・者・器・剤 のどれかが付いた形
+  (戦闘艦・植民地化・決死隊 など) で、azooKey の辞書といつも入れる追加辞書・分野辞書に同じ表記が無い語です。読みは、azooKey の辞書の名詞の読みに
+  接尾の読みを足して作りました (名詞の読みが割れる語は入れていません)。
+- 日本語版ウィキペディア (2023-11-01 のダンプ。Hugging Face の wikimedia/wikipedia の 20231101.ja、元は CC BY-SA 3.0 / GFDL) の記事の本文で、
+  その形が漢字の続きのちょうど全体として出た回数を数え、10 回以上の語を選びました (編集・加工。数え方は表の頭にあります)。
+  表の 出典 の列はその回数です。文そのものは入っていません。配る版の変換で見出しどおりに 1 番に出ていた語は入れていません。
+  core_nsuffix.tsv と、そこから作る domain_core_nsuffix.* は、CC BY-SA 3.0 の 4(b) (同じ許諾要素の後の版) により、CC BY-SA 4.0 で配布します。
+
+■ 特殊算の仲間 (core_wikiterms、2026-12-13)
+- 日本語版ウィキペディア (CC BY-SA 4.0。ダンプ jawiki-20261101-pages-articles) の記事「特殊算」の題と、その記事の本文のつながりの先の記事の題のうち
+  「算」で終わる語 (植木算・旅人算・鶴亀算 など) から、記事の本文に 5 回以上出て、azooKey の辞書といつも入れる追加辞書に同じ表記の語も同じ読みの語も
+  無いものを選びました (編集・加工。決まりは表の頭に、本文に出た回数と記事の数は表の 出典 の列にあります。文そのものは入っていません)。
+  各記事の著者は、記事の履歴 (https://ja.wikipedia.org/w/index.php?title=<記事名>&action=history) にあります。
+- 読みは mozcdic-ut-jawiki (CC BY-SA 4.0、ウィキペディア由来) の同じ表記の行の読みを採りました。品詞 (名詞・一般) と値は HaniWord の開発者が決めました。
+  core_wikiterms.tsv と、そこから作る domain_core_wikiterms.* は CC BY-SA 4.0 で配布します。
 
 ■ よくある誤用の表 (M3.6。extra_dictionaries/misuse_spellings.txt・core_misreadings.tsv (と domain_core_misreadings.*)、misreading_candidates.tsv・misuse_notes.tsv)
 - 出典：「国語に関する世論調査」（文化庁）各年度の「結果について」（平成7年度〜令和7年度、
@@ -100,6 +137,20 @@ HaniWord のプログラム (MIT License) とは別に、次の材料ごとの�
     commit 2b1790927a4d51958b0c9e0bffd89da01132fdf0。上の f183d4d3 と同じ中身) の語・誤った読み・正しい読みの組をみな入れた
     (読みをひらがなにそろえ、同じ組を 1 行にした。加工)。許諾は下の「Mozc の公開辞書のファイルの許諾」(Files: src/data/dictionary*) と同じ
   - ほかの 6 行は、上の文化庁の世論調査・Wikipedia「日本語の誤用」の似た音・音の脱落の例の本来の読み
+  - 1 字の読み違い (2026-11-23): よく使う語 (azooKey の辞書の値 -9 以上の、漢字だけ 2〜4 字の名詞) の正しい読みの 1 字だけを、
+    KANJIDIC2 (EDRDG、https://www.edrdg.org/wiki/index.php/KANJIDIC_Project。CC BY-SA 4.0、ライセンスと文書: https://www.edrdg.org/edrdg/licence.html。
+    kanjidic2.xml.gz、作成日 2026-10-22) にあるその字のほかの音読みに替えた読み (説明 → せつみょう)。JMdict (上の成句と同じ。CC BY-SA 4.0。
+    JMdict_e.gz、作成日 2026-11-01) がその語の読みとして載せている形は除いた (読みを照らし合わせただけで、項目そのものは表に入っていない)。
+    作り方は tools/extra_dict/kanjidic_misreadings.py。HaniWord の開発者は、KANJIDIC2・JMdict から取った内容について著作権を主張しません
+  - 検索だけ・不規則なかなの読み (2026-12-11): JMdict (上の成句と同じ。CC BY-SA 4.0。JMdict_e.gz、作成日 2026-11-01) で、読みに
+    検索だけ (sk)・不規則なかな (ik) の印が付いた形 (いきよい → 勢い・おみあげ → お土産) の語・その読み・同じ項目の 1 番目の読みの組 (46 語。加工)。
+    HaniWord の開発者は、JMdict から取った内容について著作権を主張しません
+  - ふつうに書く形の印 (2026-12-17。4 列目の「句:」。misreading_phrases.tsv): その読みで変換の候補に出る語の並び (引き始め・三社祭り) と、別の読みを持つふつうの語 (じつこう の 実行) のうち、実際の文に出る形。
+    Wikipedia 日本語版 (CC BY-SA 4.0) の本文・Tatoeba の日本語の文 (https://tatoeba.org 、CC BY 2.0 FR https://creativecommons.org/licenses/by/2.0/fr/ )・RealPersonaChat の発話 (山下 紗苗 ほか、
+    https://github.com/nu-dialogue/real-persona-chat 、CC BY-SA 4.0) に出る回数を数えて選んだ。文そのものは入っていない。いつも読む読み間違いの表 (core_misreadings.tsv) から、
+    ふつうの文の読みの並びにも出る行を外すときも、同じ 3 つの材料の読みを数えた (core_misreadings_prefer_readings.txt)
+- 読み間違いの候補を広く出す表 (2026-11-23。misreading_candidates_wide.tsv。設定でオンにした人だけが使う): 上の 1 字の読み違いと同じ作り方で、
+  珍しい語 (値 -13 以上 -9 未満) の読み違いを入れた。材料は KANJIDIC2・JMdict (上と同じ版。CC BY-SA 4.0)。CC BY-SA 4.0 で配布します
 
 ■ 難読語の同音語の差し替えの表 (2026-11-02。homophone_phrases.tsv・homophone_triggers.tsv・homophone_words.tsv)
 - AI の変換が難読語を同音語にした所 (当局の慫慂 → 当局の商用、蹉跌したら → 砂鉄したら) を、変換の結果を返す前に難読語に戻すための表です。
@@ -124,6 +175,14 @@ HaniWord のプログラム (MIT License) とは別に、次の材料ごとの�
 - 助数詞の表記は、azooKey の辞書 (Apache License 2.0) で品詞が助数詞の語から選びました。
 - 回数は、Wikipedia 日本語版 (上の同音語の表と同じダンプ。CC BY-SA 3.0 および GFDL) の記事の本文で、数字か漢数字のすぐ後ろに
   その表記が来る所を数えました (tools/counters/count_counters.py。編集・加工)。CC BY-SA 3.0 の 4(b) により、
+  CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.ja) で配布します。
+
+■ 名詞＋接尾の形の使われている表記の一覧 (2026-12-08。nsuffix_seen.txt)
+- 変換器が辞書の名詞に 艦・機・船・隊・館・感・化・性・庫・団・線・式・室・者・器・剤 の 1 字をつないだ形 (悪夢感・意識線) のうち、
+  この一覧に無い物を、候補の一覧と変換で、同じ読みの使われている形より後ろにするための表です。表記だけで、文そのものは入っていません。
+- 名詞は、azooKey の辞書 (Apache License 2.0) と HaniWord の追加辞書・分野辞書で品詞が名詞の、漢字だけ 2 字以上の語です。
+- Wikipedia 日本語版 (上の同音語の表と同じダンプ。CC BY-SA 3.0 および GFDL) の記事の本文で、その形が漢字の続きのちょうど全体として
+  出た所を数え、1 回以上出た表記を選びました (tools/nsuffix/count_seen.py。編集・加工)。CC BY-SA 3.0 の 4(b) により、
   CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.ja) で配布します。
 
 ■ よくある日本の名前のローマ字の表 (2026-11-04。japanese_names_romaji.txt。IME 本体の隣に置く)
@@ -177,6 +236,14 @@ HaniWord のプログラム (MIT License) とは別に、次の材料ごとの�
 - 青空文庫 (https://www.aozora.gr.jp/。著作権の切れた作品の本文 (新字新仮名)、aozorahack/aozorabunko_text の 2023-03-22 の版): 組の回数。
   文そのものは入っていません。
 
+■ 辞書だけの変換の Mozc の格子のデータ (2026-12-05。mozc_lattice フォルダ: mozc_only.*・mozc_shared.tsv・mozc_conn.bin・mozc_ids.tsv)
+- 辞書だけの変換 (打っている途中の仮表示・AI を切った設定) の 1 番を決めるのに使う、OSS Mozc の公開辞書の語と値・品詞のつながりの表です。
+  作り方は tools/mozc_lattice/build_mozc_lattice.py (azooKey の辞書に同じ読み・表記がある語は Mozc の行だけを表にし、つながりの表は 1 バイトに丸めた。加工)。
+- Mozc の公開辞書と品詞のつながりの表 (https://github.com/google/mozc の src/data/dictionary_oss/dictionary00.txt〜dictionary09.txt・connection_single_column.txt・id.def、
+  commit f183d4d3a7ba139d7cb2252c05f608e9f8266aef)。許諾は Mozc の LICENSE (BSD 3 条項。配布物の licenses\Mozc_LICENSE.txt) と、
+  下の「Mozc の公開辞書のファイルの許諾」(Files: src/data/dictionary*。IPAdic〈NAIST〉の許諾・ICOT Free Software の NO WARRANTY・沖縄辞書) です。
+- IPAdic の品詞の名前 (left-id.def): azooKey の辞書の品詞の番号と Mozc の番号を対応させるのに使いました (同じく IPAdic の許諾)。
+
 ■ 注意の注記の表 (2026-11-07。extra_dictionaries/caution_notes.txt と、そこから入れる misuse_notes.tsv の 差別・言い換え の行)
 候補はそのまま出し、設定でオンにした人の候補窓で、差別や侮辱の語とされる語・放送などで言い換えられることがある語に「注意」の注記を添えるための表です
 (設定 input.caution_slurs・input.caution_broadcast。どちらも初期値オフ)。語は、次の出どころが差別・侮辱の語、または言い換え・控え・弾きの対象として
@@ -193,17 +260,7 @@ HaniWord のプログラム (MIT License) とは別に、次の材料ごとの�
   取得を断っているサイト (robots.txt や AI の取得を断る表示) のページは使っていません。
 caution_notes.txt と、misuse_notes.tsv の 差別・言い換え の行は CC BY-SA 4.0 で配布します。作り方は tools/caution/README.md にあります。
 
-■ Mozc ではよく使う語 (core_mozc・core_mozcprefix・core_mozcrenyou、2026-12-06)
-- Mozc の公開辞書 (上の活用形と同じ。下の「Mozc の公開辞書のファイルの許諾」) の読みと表記を選びました (編集・加工)。
-  Mozc の公開辞書の内容語のうち、Mozc の値がよく使う側にあり、azooKey の辞書といつも入れる追加辞書に同じ読みと表記が無く、
-  配る版の変換で見出しどおりに出なかった語です。句・表記の揺れ・珍しい表記・標準でない読みは除きました (表記と読みの確かめに
-  JMdict と SudachiDict の正規化表記を使いましたが、表に入るのは Mozc の公開辞書の読みと表記だけです)。
-  core_mozcprefix は、そのうち接頭語＋名詞の 1 語 (誤入力 など) を、同じ考えで別の表にしたものです。
-  core_mozcrenyou は、そのうち動詞の連用形＋名詞の 1 語 (伸ばし棒 など) を、同じ考えで別の表にしたものです (JMdict か SudachiDict に
-  1 つの見出しとしてある語だけを選びました。表に入るのは Mozc の公開辞書の読みと表記だけです)。
-  core_mozc.tsv・core_mozcprefix.tsv・core_mozcrenyou.tsv と、そこから作る domain_core_mozc.*・domain_core_mozcprefix.*・domain_core_mozcrenyou.* には、下の「Mozc の公開辞書のファイルの許諾」の表示が当たります。
-
-■ Mozc の公開辞書のファイルの許諾 (core_forms・core_words・core_mozc・core_mozcprefix・core_mozcrenyou・core_misreadings の読み間違い・misreading_candidates.tsv の読み間違い・japanese_names_romaji.txt・hyouki_groups.tsv の種類。Mozc の LICENSE の次の項を原文のまま)
+■ Mozc の公開辞書のファイルの許諾 (core_forms・core_words・core_mozc・core_mozcprefix・core_mozcrenyou・core_misreadings の読み間違い・misreading_candidates.tsv の読み間違い・japanese_names_romaji.txt・hyouki_groups.tsv の種類・mozc_lattice フォルダ。Mozc の LICENSE の次の項を原文のまま)
 
 Files: src/data/dictionary*
 
