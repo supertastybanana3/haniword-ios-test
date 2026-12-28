@@ -428,9 +428,15 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                 }
             },
             onEnded: {
-                guard !self.flickMap().isEmpty else { return }
-                // 離したら字を元の場所へ戻す。動きは付けない: 同じ出来事の中で変換と候補の差し替えが続くので、動きの途中の絵を残さないため
+                // 離したら字を元の場所へ戻す。動きは付けない: 同じ出来事の中で変換と候補の差し替えが続くので、動きの途中の絵を残さないため。
+                // 押している間にキーの中身が替わって (数字・記号の面への切り替えなど) 下へ引く字が無くなっていても戻す
                 self.setNativePadFlickProgress(0)
+                guard !self.flickMap().isEmpty else {
+                    if self.flickSuggestType != nil {
+                        self.flickSuggestType = nil
+                    }
+                    return
+                }
                 let dismiss: Task<Void, Never> = Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 70_000_000)
                     self.qwertySuggestType = nil
