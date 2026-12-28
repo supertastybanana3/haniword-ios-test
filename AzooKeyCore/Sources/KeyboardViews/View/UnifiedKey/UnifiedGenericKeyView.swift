@@ -271,7 +271,7 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                 case .idle:
                     self.resetStaleTrackpadState()
                     // 開始時にタスク/状態を整理
-                    self.nativePadFlickProgress = 0
+                    self.setNativePadFlickProgress(0)
                     self.lifecycle.lockedOutcome = nil
                     self.lifecycle.flickSuggestDismissTask?.cancel()
                     self.lifecycle.flickAllSuggestTask?.cancel()
@@ -422,19 +422,15 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
                         self.qwertySuggestType = nil
                         self.flickSuggestType = .flick(.bottom)
                         self.isSuggesting = true
-                        self.nativePadFlickProgress = 1
+                        self.setNativePadFlickProgress(1)
                         self.lifecycle.state = .flickOneSuggested(.bottom, Date())
                     }
                 }
             },
             onEnded: {
                 guard !self.flickMap().isEmpty else { return }
-                if self.usesNativePadKeyFlick && self.nativePadFlickProgress > 0 {
-                    // 純正は離すと、降りてきた字が元の場所へ戻る
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        self.nativePadFlickProgress = 0
-                    }
-                }
+                // 離したら字を元の場所へ戻す。動きは付けない: 同じ出来事の中で変換と候補の差し替えが続くので、動きの途中の絵を残さないため
+                self.setNativePadFlickProgress(0)
                 let dismiss: Task<Void, Never> = Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 70_000_000)
                     self.qwertySuggestType = nil
@@ -714,7 +710,7 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
             self.lifecycle.flickAllSuggestTask?.cancel()
         }
         let progress = HaniWordKeyFlick.progress(dx: dx, dy: dy, threshold: threshold)
-        self.nativePadFlickProgress = CGFloat(progress)
+        self.setNativePadFlickProgress(CGFloat(HaniWordKeyFlick.visualProgress(dx: dx, dy: dy, threshold: threshold)))
         switch lifecycle.state {
         case .started:
             if progress >= 1 {
@@ -740,6 +736,18 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         }
     }
 
+    /// 引き具合の見た目を替える。いつも動きなしで、替わるときだけ書く (ふつうのタップではキーの字を描き直さない)
+    private func setNativePadFlickProgress(_ progress: CGFloat) {
+        guard self.nativePadFlickProgress != progress else {
+            return
+        }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            self.nativePadFlickProgress = progress
+        }
+    }
+
     private func cancelPress() {
         if self.lifecycle.state.isActive, self.model.handlesPressLifecycle(variableStates: variableStates) {
             self.model.pressEnded(variableStates: variableStates, at: Date())
@@ -760,7 +768,7 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         self.flickSuggestType = nil
         self.qwertySuggestType = nil
         self.isSuggesting = false
-        self.nativePadFlickProgress = 0
+        self.setNativePadFlickProgress(0)
     }
 
     // MARK: background/label
@@ -929,8 +937,6 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         .opacity(variableStates.boolStates.isNativePadTrackpadActive ? 0.5 : 1)
         .overlay {
             self.labelView
-                // キーフリックで字が替わるときは、純正のように短く薄れて替わる
-                .animation(.easeOut(duration: 0.08), value: self.nativePadFlickedText)
                 // トラックパッドの間はキーの字を消す（純正は約 70ms で薄れる）
                 .opacity(variableStates.boolStates.isNativePadTrackpadActive ? 0 : 1)
         }

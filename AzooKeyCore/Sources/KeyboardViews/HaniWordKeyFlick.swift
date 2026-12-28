@@ -46,12 +46,25 @@ public enum HaniWordKeyFlick {
     /// 下へこれだけ動かしたら、長押しの一覧をやめる (pt)。純正の値は分からない (推)
     public static let longPressCancelDistance: Double = 10
 
+    /// 字が動き始めるまでの下への遊び (pt)。タップの指の小さなずれでは、キーの字を動かさない。
+    /// 長押しの一覧をやめる距離とそろえる (ここから先は下へ引いていると見なす)。純正の値は分からない (推)
+    public static let visualSlop: Double = longPressCancelDistance
+
     /// 引き具合 (0〜1)。dx・dy は押した所からの指の動き (下が正)、threshold は上の字になる下への距離
     public static func progress(dx: Double, dy: Double, threshold: Double) -> Double {
         guard dy > 0, threshold > 0, dx.magnitude <= dy * maxHorizontalRatio else {
             return 0
         }
         return Swift.min(dy / threshold, 1)
+    }
+
+    /// キーの字の動きに使う引き具合 (0〜1)。遊びの中は 0、しきい値で 1 (離したときに入る字の決まり commits と同じ所)
+    public static func visualProgress(dx: Double, dy: Double, threshold: Double) -> Double {
+        let progress = progress(dx: dx, dy: dy, threshold: threshold)
+        guard progress > 0, progress < 1, threshold > visualSlop else {
+            return progress
+        }
+        return Swift.max(0, (dy - visualSlop) / (threshold - visualSlop))
     }
 
     /// 今離すと上の字が入るか (しきい値まで引いている)

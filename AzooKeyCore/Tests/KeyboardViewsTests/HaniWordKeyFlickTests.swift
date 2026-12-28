@@ -71,6 +71,23 @@ final class HaniWordKeyFlickTests: XCTestCase {
         XCTAssertTrue(HaniWordKeyFlick.cancelsLongPress(dx: 8, dy: 12))
     }
 
+    /// 字の動きの遊び: タップの小さなずれでは 0、そこから先はしきい値で 1。離したときに入る字の決まりは替わらない
+    func testVisualProgressHasSlop() {
+        let threshold = HaniWordKeyFlick.threshold
+        let slop = HaniWordKeyFlick.visualSlop
+        for dy in [-20.0, 0, 1, slop / 2, slop] {
+            XCTAssertEqual(HaniWordKeyFlick.visualProgress(dx: 0, dy: dy, threshold: threshold), 0, "\(dy)")
+        }
+        XCTAssertEqual(HaniWordKeyFlick.visualProgress(dx: 0, dy: (threshold + slop) / 2, threshold: threshold), 0.5, accuracy: 1e-9)
+        XCTAssertEqual(HaniWordKeyFlick.visualProgress(dx: 60, dy: 20, threshold: threshold), 0)
+        for dy in stride(from: 0.0, through: 80, by: 0.5) {
+            let visual = HaniWordKeyFlick.visualProgress(dx: 0, dy: dy, threshold: threshold)
+            XCTAssertEqual(visual >= 1, HaniWordKeyFlick.commits(dx: 0, dy: dy, threshold: threshold), "\(dy)")
+        }
+        // しきい値が遊びより小さいときは、遊びなし
+        XCTAssertEqual(HaniWordKeyFlick.visualProgress(dx: 0, dy: 4, threshold: 8), 0.5, accuracy: 1e-9)
+    }
+
     /// しきい値の設定 (キーフリックの感度) が違っても同じ割合
     func testThresholdScales() {
         XCTAssertEqual(HaniWordKeyFlick.progress(dx: 0, dy: 20, threshold: 40), 0.5, accuracy: 1e-9)

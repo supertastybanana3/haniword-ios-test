@@ -126,12 +126,11 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                     self.pasteAvailable = HaniWordPasteSuggestion.isAvailable(hasFullAccess: SemiStaticStates.shared.hasFullAccess)
                 }
                 .onChange(of: variableStates.undoAction.and(variableStates.textChangedCount)) { (_, newValue) in
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        if newValue.first?.textChangedCount == newValue.second {
-                            self.undoButtonAction = newValue.first
-                        } else {
-                            self.undoButtonAction = nil
-                        }
+                    // 動きは付けない (次の 1 字を打つと消えるので、候補が出るのと重なる)
+                    if newValue.first?.textChangedCount == newValue.second {
+                        self.undoButtonAction = newValue.first
+                    } else {
+                        self.undoButtonAction = nil
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -248,10 +247,8 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                             }
                             .onChange(of: variableStates.resultModel.selection) { (_, newValue) in
                                 if let newValue {
-                                    withAnimation(.easeIn(duration: 0.05)) {
-                                        // 純正の iPad は、スペースで選んだ候補が候補欄の左端に来るよう送る
-                                        scrollViewProxy.scrollTo(newValue, anchor: usesNativePadStyle ? .leading : .center)
-                                    }
+                                    // 純正の iPad は、スペースで選んだ候補が候補欄の左端に来るよう送る
+                                    scrollViewProxy.scrollTo(newValue, anchor: usesNativePadStyle ? .leading : .center)
                                 }
                             }
                         }
@@ -260,7 +257,8 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                 }
             }
         }
-        .animation(.easeIn(duration: 0.2), value: variableStates.resultModel.displayState == .nothing)
+        // 候補欄には動きを付けない: 打つたびに候補が差し替わるので、動きの途中の候補の絵を残さないため
+        .transaction { $0.animation = nil }
     }
 
     private func pressed(_ data: ResultData) {
