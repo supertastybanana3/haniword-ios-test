@@ -57,7 +57,10 @@ Dictionaries/ の中身
   出どころ: HaniWord for Windows の作業の commit ad40bfb (fa41fbb の次)・87bbca5 (19 行を足した)・91e84db (焼く/タク を足し、轡 を値の上書きに) の
   main_reading_fixes.tsv・reading_suppress.tsv・value_adjustments.tsv。
   main_reading_fixes.tsv (この置き場の 1 つ上に写した。列: 表記・今の読み・直した読み・品詞番号・意味番号・重み・わけ。56 行) の今の読みの組は、
-  すべて reading_suppress.tsv に入っている。reading_suppress.tsv は Windows 版のまま (ほかに 0.1.1 からある 26 行を含む 82 行。うち 13 行が head)。
+  すべて reading_suppress.tsv に入っている。reading_suppress.tsv の頭からの 82 行は Windows 版のまま (ほかに 0.1.1 からある 26 行を含む。うち 13 行が head)。
+  そのあとの 31 行 (「まれな読み」、2026-12-28) は iPad 版で足した。iPad 版の本体の辞書 (4d41852) にある漢字の語のうち、JMdict に同じ読み・表記で古語・歴史の語・まれの印が
+  付くか載っていないかで、同じ表記にふだんの読みがあり、同じ読みでふだん使う別の語がある組。固有名詞の行もある組は外した。音読み 1 字の 6 行は head
+  (選び方は Windows 版のまれな読みの表と同じ。変換の道から外し、候補の一覧では後ろに回すだけで、辞書の行は消さない)。
   重みのある 8 行は、表の説明の行の決まりで当てた (正しい読みの語が本体の辞書に無ければ足し、あって値が低ければその重みにする)。
   iPad 版の本体の辞書 (4d41852) で決め直した: 足す 6 語は domain_core_reading_fixes として書き出し (extra_dictionaries/core_reading_fixes.tsv を作って
   build_domain.py の --always に足した)、轡/クツワ は本体の辞書にあって値 -15.11 なので value_adjustments.tsv で -14.5 に、
@@ -81,9 +84,12 @@ Mozc でよく使う語の表 (domain_core_mozc.*・domain_core_mozcprefix.*・d
 
 iPad 版だけの追加の語 (domain_core_ipad_words.*、いつも読む追加辞書)
   この置き場の 1 つ上の core_ipad_words.tsv (列は Windows 版の extra_dictionaries/*.tsv と同じ) を、国語の分野辞書と同じ道具 (d591351 の
-  tools/domain/build_domain.py、--chid は iPad 版の本体の辞書の charID.chid) で --always core_ipad_words として書き出した (1 語・4 ノード)。
+  tools/domain/build_domain.py、--chid は iPad 版の本体の辞書の charID.chid) で --always core_ipad_words として書き出した (173 語・912 ノード。品詞の番号の列を「左/右」と書いた行は、左右の番号が違う語。道具の読み込みに / の分けを足して書き出した)。
   入れた語: zenz (読み ゼンズ、値 -25)。Windows 版では english_words_extra.tsv (かなの読みから英字の語への表。0a6937f) で一覧の末尾に足す語で、
   iPad 版にはその表を引く道が無いので、値を低くした辞書の語にした (1 番目には出ない)
+  本体の辞書を b05798b から 4d41852 に替えたときに抜けた語 172 (2026-12-28): b05798b にあって 4d41852 に無く、JMdict に同じ読み・表記で載り (古い形・誤った形・検索用の形の印が
+  付く物と、人名用の異体字を含む物は除く)、iPad 版で読みを打っても候補に 1 度も出なかったもの (搭乗券・有機野菜 などの複合語、畔/ホトリ など)。品詞・意味の番号と値は b05798b のまま。
+  4d41852 に同じ読みの語があれば、そのいちばん高い値の 2 以上下にした。JMdict は抜けを選ぶ見比べにだけ使い、表に入るのは azooKey の辞書 (Apache License 2.0) の行だけ
 
 読み間違いの「もしかして」と読みのゆれの表 (Dictionaries/misreading_candidates.tsv)
   出どころ: HaniWord for Windows の commit 5c37c60b024ab058600d71af69ca6bab053527e1 (HaniWord 0.1.0。0.1.1 も同じ) の misreading_candidates.tsv (手を加えない。
