@@ -294,14 +294,11 @@ final class InputManager {
             requireJapanesePrediction = keyboardLanguage == .ja_JP
             requireEnglishPrediction = false
         }
-        @KeyboardSetting(.typographyLetter) var typographyLetterCandidate
         @KeyboardSetting(.englishCandidate) var englishCandidateInRoman2KanaInput
         @KeyboardSetting(.learningType) var learningType
 
-        var providers: [any SpecialCandidateProvider] = [.calendar, .commaSeparatedNumber, .emailAddress, .timeExpression, .unicode, .version]
-        if typographyLetterCandidate {
-            providers.append(.typography)
-        }
+        // HaniWord: 装飾英字 (太字・斜体などの飾り文字) の候補は出さない (上流の設定「装飾英字変換」は外した)
+        let providers: [any SpecialCandidateProvider] = [.calendar, .commaSeparatedNumber, .emailAddress, .timeExpression, .unicode, .version]
 
         let zenzaiMode: ConvertRequestOptions.ZenzaiMode
         // HaniWord: 重みを裏で読んでいる間・読めなかったあとは AI を使わない (zenzaiUsable)

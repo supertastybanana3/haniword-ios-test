@@ -155,8 +155,6 @@ struct SettingsHomeView: View {
                         .searchKeys("辞書に無い語", "カタカナ", "ひらがな", "未知語")
                     BoolSettingView(.haniwordRightContext)
                         .searchKeys("右の字", "同音", "カーソルの右", "文脈")
-                    BoolSettingView(.typographyLetter)
-                        .searchKeys("太字", "フォント", "タイポグラフィ", "装飾文字")
                     MarkedTextSettingView(.markedTextSetting)
                         .searchKeys("入力中のテキストを保護", "下線", "テキストを保護")
                     ContactImportSettingView()

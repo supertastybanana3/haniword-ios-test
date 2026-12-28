@@ -158,17 +158,6 @@ public extension KeyboardSettingKey where Self == HaniWordModeKEnglishSetting {
     static var haniwordModeKEnglish: Self { .init() }
 }
 
-public struct TypographyLetter: BoolKeyboardSettingKey {
-    public static let title: LocalizedStringKey = "装飾英字変換"
-    public static let explanation: LocalizedStringKey = "英字入力の際に\n「𝕥𝕪𝕡𝕠𝕘𝕣𝕒𝕡𝕙𝕪」のような装飾字体を候補に表示します。"
-    public static let defaultValue = true
-    public static let key: String = "typography_roman_candidate"
-}
-
-public extension KeyboardSettingKey where Self == TypographyLetter {
-    static var typographyLetter: Self { .init() }
-}
-
 public struct EnglishCandidate: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "日本語入力中の英単語変換"
     public static let explanation: LocalizedStringKey = "「いんてれsちんg」→「interesting」のように、ローマ字日本語入力中も英語への変換候補を表示します。"

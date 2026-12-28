@@ -144,4 +144,17 @@ final class HaniWordLearningLiftTests: XCTestCase {
         HaniWordLearningLift.enabled = false
         XCTAssertEqual(HaniWordLearningLift.mergingSameText(path, learned), path)
     }
+
+    /// 飾り文字の見分け: 数学用英数字が交ざる語は当たり。ℝ・ℂ などだけの語は、読みが英字のときだけ (かなで読む記号は残す)
+    func testDecoratedLatinDetection() {
+        func element(_ word: String, _ ruby: String) -> DicdataElement {
+            DicdataElement(word: word, ruby: ruby, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -10)
+        }
+        for (word, ruby) in [("𝐁𝐎𝐋𝐃", "BOLD"), ("𝑎ℎ", "ah"), ("𝟏𝟐", "12"), ("ℂ", "C"), ("𝐏𝐂に", "PCニ")] {
+            XCTAssertTrue(DicdataStore.isDecoratedLatin(element(word, ruby)), word)
+        }
+        for (word, ruby) in [("BOLD", "BOLD"), ("ＢＯＬＤ", "BOLD"), ("ℝ", "ジッスウ"), ("数学", "スウガク"), ("α", "アルファ"), ("™", "tm"), ("", "")] {
+            XCTAssertFalse(DicdataStore.isDecoratedLatin(element(word, ruby)), word)
+        }
+    }
 }

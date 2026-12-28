@@ -891,8 +891,28 @@ public final class DicdataStore {
         return result
     }
 
+    /// HaniWord (iPad): 装飾英字の候補 (RomanTypographys の太字・斜体・筆記体・黒板太字など) から覚えた語か。候補は出さなくしたが、前の版で選んで覚えた分が残る。
+    /// 数学用英数字 (U+1D400〜1D7FF) が 1 字でもあれば当たり。その区画に無い字 (ℎ・ℬ・ℂ など) だけの語は、読みが英字のときだけ (「じっすう」の ℝ は残す)
+    static func isDecoratedLatin(_ element: DicdataElement) -> Bool {
+        var onlyLetterlike = !element.word.isEmpty
+        for scalar in element.word.unicodeScalars where scalar.value > 0x7F {
+            if (0x1D400 ... 0x1D7FF).contains(scalar.value) {
+                return true
+            }
+        }
+        for scalar in element.word.unicodeScalars where !Self.letterlikeDecorations.contains(scalar) {
+            onlyLetterlike = false
+            break
+        }
+        return onlyLetterlike && element.ruby.unicodeScalars.allSatisfy { $0.isASCII && $0.properties.isAlphabetic }
+    }
+
+    private static let letterlikeDecorations = Set("ℎℬℰℱℋℐℒℳℛℯℊℴℭℌℑℜℨℂℍℕℙℚℝℤ".unicodeScalars)
+
     /// azooKey-Windows (2026-11-20、学習の効きすぎ): 学習の要素を learnedElementGuard で選り分ける (置かれていなければそのまま)
+    /// HaniWord (iPad): 飾り文字の語 (isDecoratedLatin) は、置かれているかに関わらず使わない
     func filterLearned(_ data: [DicdataElement], state: DicdataStoreState) -> [DicdataElement] {
+        let data = data.contains(where: Self.isDecoratedLatin) ? data.filter { !Self.isDecoratedLatin($0) } : data
         guard let guard_ = Self.learnedElementGuard, !data.isEmpty else { return data }
         return data.filter { !guard_($0, { ruby, word in self.mainDictionaryContains(ruby: ruby, word: word, state: state) }) }
     }
