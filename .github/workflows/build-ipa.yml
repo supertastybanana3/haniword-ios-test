@@ -928,6 +928,21 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:azooKeyUITests/HaniWordMarkedRangeUITests${E2E_ONLY:+/$E2E_ONLY} \
             -resultBundlePath e2e.xcresult > e2e_test.log 2>&1 || echo "xcodebuild test failed"
+          # キーボードの一覧に出てこず切り替えられなかった時は、1 回だけやり直す
+          if ls snapshots/*_nokeyboard.png > /dev/null 2>&1; then
+            echo "keyboard not listed; retry once"
+            mv e2e_test.log e2e_test_first.log
+            mkdir -p snapshots/first && mv snapshots/*.png snapshots/first/
+            TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
+              -destination "platform=iOS Simulator,id=$UDID" \
+              -only-testing:azooKeyUITests/HaniWordMarkedRangeUITests${E2E_ONLY:+/$E2E_ONLY} \
+              -resultBundlePath e2e_retry.xcresult > e2e_test.log 2>&1 || echo "xcodebuild test failed again"
+          fi
+          # キーボードの拡張が起動で落ちていないか
+          mkdir -p extension_log
+          cp ~/Library/Logs/DiagnosticReports/*.ips extension_log/ 2>/dev/null || true
+          xcrun simctl spawn "$UDID" log show --last 90m --style compact --predicate 'process == "Keyboard" OR eventMessage CONTAINS "azookey.keyboard"' 2>/dev/null | head -3000 > extension_log/keyboard_process.txt || true
+          ls -la extension_log
           grep -E "HANIWORD_E2E|error:|Test Case|\*\* TEST" e2e_test.log | head -400
           xcrun simctl spawn "$UDID" defaults read -g AppleKeyboards || true
           # キーボードの記録 (入力中に欄から届いた知らせ・選択の知らせ。字の中身は出ない)
@@ -951,6 +966,8 @@ jobs:
           path: |
             snapshots
             e2e_test.log
+            e2e_test_first.log
+            extension_log
             e2e_build.log
             e2e_keyboard_log.txt
           if-no-files-found: warn
