@@ -734,6 +734,7 @@ final class HaniWordDomainsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: memory) }
         let converter = KanaKanjiConverter.withDefaultDictionary()
         self.apply(converter, directory: dir)
+        converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
         for (reading, word) in [("ばり", "尿"), ("しょう", "姓"), ("いちじょう", "一定"), ("すまい", "相撲")] {
             XCTAssertFalse(self.mainResults(converter, reading, memory: memory).prefix(10).contains { $0.text == word }, "\(word)/\(reading)")
         }
