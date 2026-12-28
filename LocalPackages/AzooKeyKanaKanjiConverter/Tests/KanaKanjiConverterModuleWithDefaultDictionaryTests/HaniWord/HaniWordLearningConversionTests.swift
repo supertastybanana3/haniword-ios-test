@@ -112,6 +112,33 @@ final class HaniWordLearningConversionTests: XCTestCase {
         XCTAssertTrue(learnedTargetAppears(converter.requestCandidates(composing(reading), options: options(memory: dir))))
     }
 
+    /// 前の版の「装飾英字変換」で選んで覚えた飾り文字の語は、同じ英字を打っても出ない。ふつうの英字を覚えた分は今までどおり出る
+    func testLearnedDecoratedLettersAreNotOffered() throws {
+        let dir = try self.temporaryDirectory("HaniWordDecorated")
+        defer {
+            try? FileManager.default.removeItem(at: dir)
+        }
+        func learned(_ word: String, _ ruby: String) -> Candidate {
+            Candidate(
+                text: word,
+                value: -10,
+                composingCount: .inputCount(ruby.count),
+                lastMid: MIDData.一般.mid,
+                data: [DicdataElement(word: word, ruby: ruby, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -10)]
+            )
+        }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        for (word, ruby) in [("𝐤𝐪𝐱", "kqx"), ("𝕜𝕢𝕩", "kqx"), ("ℝ", "R"), ("KQX", "kqx")] {
+            converter.updateLearningData(learned(word, ruby))
+        }
+        converter.stopComposition()
+        var text = ComposingText()
+        text.insertAtCursorPosition("kqx", inputStyle: .direct)
+        let found = converter.requestCandidates(text, options: options(memory: dir)).mainResults.map(\.text)
+        XCTAssertTrue(found.contains("KQX"), "\(found)")
+        XCTAssertFalse(found.contains { $0.unicodeScalars.contains { (0x1D400 ... 0x1D7FF).contains($0.value) } }, "\(found)")
+    }
+
     /// HaniWord (iPad、学習の効きすぎの根の直し): Enter で 1 番目をそのまま確定したときの refreshLearningData は新しくは覚えない。
     /// 弱め (ライブ変換が自分で確定した頭の文節) で覚えた語の点は、ふつうで覚えた語の点より低い (どちらも辞書の値＋持ち上げまで)
     func testRefreshDoesNotLearnAndWeakLiftsLess() throws {

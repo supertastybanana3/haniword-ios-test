@@ -61,6 +61,11 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         self.inputManager.syncKeyboardLanguage(language)
     }
 
+    /// HaniWord: 押した位置のくせの分だけ、字のキーの押せる範囲をずらす量を作り直す
+    @MainActor func updateHitAreas() {
+        self.inputManager.updateHitAreas()
+    }
+
     @MainActor  func setDelegateViewController(_ controller: KeyboardViewController) {
         self.delegate = controller
         self.inputManager.setTextDocumentProxy(.mainProxy(controller.textDocumentProxy))

@@ -62,8 +62,9 @@ struct SettingsHomeView: View {
                 Section("近いキーの打ち間違い") {
                     BoolSettingView(.haniwordNeighborKeyCandidates)
                     BoolSettingView(.haniwordTouchAdaptation)
+                    BoolSettingView(.haniwordHitArea)
                 }
-                .searchKeys("打ち間違い", "誤打鍵", "近いキー", "押した位置")
+                .searchKeys("打ち間違い", "誤打鍵", "近いキー", "押した位置", "当たり判定", "押せる範囲")
 
                 Section("カスタムキー") {
                     CustomKeysSettingView(settingAdaptive: true)
@@ -155,8 +156,6 @@ struct SettingsHomeView: View {
                         .searchKeys("辞書に無い語", "カタカナ", "ひらがな", "未知語")
                     BoolSettingView(.haniwordRightContext)
                         .searchKeys("右の字", "同音", "カーソルの右", "文脈")
-                    BoolSettingView(.typographyLetter)
-                        .searchKeys("太字", "フォント", "タイポグラフィ", "装飾文字")
                     MarkedTextSettingView(.markedTextSetting)
                         .searchKeys("入力中のテキストを保護", "下線", "テキストを保護")
                     ContactImportSettingView()

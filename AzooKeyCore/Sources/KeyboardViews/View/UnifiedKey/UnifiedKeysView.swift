@@ -38,7 +38,7 @@ public struct UnifiedKeysView<Extension: ApplicationSpecificKeyboardViewExtensio
         let contentWidth = width + tabDesign.horizontalSpacing
         let contentHeight = height + tabDesign.verticalSpacing
         let keyFrame = CGRect(x: dx - width / 2, y: dy - height / 2, width: width, height: height)
-        let gridBounds = CGRect(x: 0, y: 0, width: tabDesign.keysWidth, height: tabDesign.keysHeight)
+        var gridBounds = CGRect(x: 0, y: 0, width: tabDesign.keysWidth, height: tabDesign.keysHeight)
         // キーのタップ判定が上の候補バーにはみ出すことがあったので、ここで区切っています。
         var expandedFrame = keyFrame
             .insetBy(dx: -tabDesign.horizontalSpacing / 2, dy: -tabDesign.verticalSpacing / 2)
@@ -46,6 +46,20 @@ public struct UnifiedKeysView<Extension: ApplicationSpecificKeyboardViewExtensio
            position.y + position.height >= tabDesign.verticalKeyCount {
             // iPad の純正の寸法では最下段の下に約 26pt の余白があるので、そこも最下段のキーとして押せるようにする
             expandedFrame.size.height = max(expandedFrame.height, gridBounds.maxY - expandedFrame.minY)
+        }
+        if Design.usesNativePadMetrics(context: tabDesign.layoutContext) {
+            // HaniWord: 利用者の押す位置のくせの分だけ、字のキーどうしの境目をずらす (見た目は動かさない)
+            let areas = tabDesign.layoutContext.orientation == .horizontal ? HaniWordHitAreaStore.landscape : HaniWordHitAreaStore.portrait
+            if let edges = areas?.edges(column: Double(position.x), row: Double(position.y), width: Double(position.width)) {
+                if position.y < 0.01 {
+                    // 1 段目の上は候補の列なので、ふだんはキーの上端で区切る。上寄りに押すくせのある人だけ、候補の列の下の余白までキーにする
+                    expandedFrame.origin.y = keyFrame.minY
+                    expandedFrame.size.height -= tabDesign.verticalSpacing / 2
+                    gridBounds = gridBounds.insetBy(dx: 0, dy: -HaniWordHitAreas.barMargin)
+                    gridBounds.size.height -= HaniWordHitAreas.barMargin
+                }
+                expandedFrame = HaniWordHitAreas.moved(expandedFrame, by: edges, keySize: keyFrame.size)
+            }
         }
         let hitFrame = expandedFrame.intersection(gridBounds)
         let hitRect = hitFrame.isNull ? .zero : hitFrame.offsetBy(dx: -keyFrame.minX, dy: -keyFrame.minY)

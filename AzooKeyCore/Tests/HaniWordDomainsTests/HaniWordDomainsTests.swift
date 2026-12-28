@@ -710,6 +710,43 @@ final class HaniWordDomainsTests: XCTestCase {
         XCTAssertFalse(self.mainResults(converter, "ぜんずのはなし", memory: memory).prefix(5).contains { $0.text.contains("zenz") })
     }
 
+    /// 本体の辞書を新しい版に替えたときに抜けた語 (core_ipad_words の b05798b の行): 読みどおりに打つと出る。同じ読みの語が本体の辞書にあるもの (畔・京) は 1 番に出さない
+    func testWordsMissingFromTheNewDictionary() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordMissingWords")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        XCTAssertFalse(self.appears(converter, "ほとり", "畔", memory: memory), "本体の辞書だけで出る")
+        self.apply(converter, directory: dir)
+        for (reading, word) in [("とうじょうけん", "搭乗券"), ("ゆうきやさい", "有機野菜"), ("せんぞだいだい", "先祖代々"), ("にじしょうがい", "二次障害")] {
+            XCTAssertEqual(self.mainResults(converter, reading, memory: memory).first?.text, word, reading)
+        }
+        for (reading, word) in [("ほとり", "畔"), ("みやこ", "京")] {
+            let main = self.mainResults(converter, reading, memory: memory).map(\.text)
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(main.firstIndex(of: word), "\(word) が一覧に無い"), 1)
+        }
+    }
+
+    /// まれな読み (reading_suppress.tsv の「まれな読み」の行): 一覧の前の方に出さない。ふだんの読みでは今までどおり出る
+    func testRareReadingsAreNotOffered() throws {
+        let dir = try self.dictionaries()
+        let memory = try self.temporaryDirectory("HaniWordRareReadings")
+        defer { try? FileManager.default.removeItem(at: memory) }
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        self.apply(converter, directory: dir)
+        converter.updateSuppressedReadings(HaniWordDomainDictionaries.suppressedReadings)
+        for (reading, word) in [("ばり", "尿"), ("しょう", "姓"), ("いちじょう", "一定"), ("すまい", "相撲")] {
+            XCTAssertFalse(self.mainResults(converter, reading, memory: memory).prefix(10).contains { $0.text == word }, "\(word)/\(reading)")
+        }
+        // 読みと表記の音が違うかなの語
+        let ilkhan = self.mainResults(converter, "いるはんこく", memory: memory).prefix(10).map(\.text)
+        XCTAssertTrue(ilkhan.contains { $0.hasPrefix("イル=ハン") }, "\(ilkhan)")
+        XCTAssertFalse(ilkhan.contains { $0.hasPrefix("イル=カーン") }, "\(ilkhan)")
+        for (reading, word) in [("にょう", "尿"), ("せい", "姓"), ("いってい", "一定"), ("すもう", "相撲")] {
+            XCTAssertTrue(self.mainResults(converter, reading, memory: memory).prefix(10).contains { $0.text == word }, "\(word)/\(reading)")
+        }
+    }
+
     /// 読み間違いの「もしかして」と読みのゆれの表 (Dictionaries/misreading_candidates.tsv、Windows 版の 0.1.0 の表のまま) を読めて、
     /// Windows 版の misuse.swift と同じ決まりで一覧に足す (読み間違いは 4 番目・「後」の行と読みのゆれは後ろ・もとからあれば動かさない・後ろの助詞を付け直す)
     func testMisreadingCandidates() throws {

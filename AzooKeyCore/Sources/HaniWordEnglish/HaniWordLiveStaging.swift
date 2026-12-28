@@ -85,6 +85,18 @@ public enum HaniWordLiveStaging {
         )
     }
 
+    /// 候補の一覧の 1 番目を、入力欄に見せているライブ変換 live と同じ字にする。
+    /// 清書した前のほうを残した仮表示は「清書の前のほう＋辞書の後ろ」で、全体を辞書で変換した一覧の 1 番目とは違うことがある。
+    /// Enter で入るのは入力欄の字なので、一覧の 1 番目も同じにする (元の 1 番目は 2 番目に残る)
+    public static func placingLiveFirst(_ results: [Candidate], live: Candidate) -> [Candidate] {
+        guard !live.text.isEmpty, results.first?.text != live.text else {
+            return results
+        }
+        var placed = results.filter { $0.text != live.text }
+        placed.insert(live, at: 0)
+        return placed
+    }
+
     /// 短い入力の次候補: 見えている辞書の変換を 1 番目に残し、AI の変換の 1 番目を 2 番目に混ぜる (違うときだけ。Windows 版の offer_ai_beside_dictionary)
     public static func mixAIBesideDictionary(_ dictionary: [Candidate], ai: Candidate?) -> [Candidate] {
         guard let ai, let first = dictionary.first, first.text != ai.text else {

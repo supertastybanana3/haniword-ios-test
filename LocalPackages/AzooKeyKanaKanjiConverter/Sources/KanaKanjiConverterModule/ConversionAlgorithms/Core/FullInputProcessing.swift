@@ -118,6 +118,10 @@ extension Kana2Kanji {
             if Self.isKanaNumeralAfterPrefix(left: node.data, right: nextnode.data) {
                 continue
             }
+            // HaniWord: 小さいカタカナ (ッ・ョ など) を語のあいだに挟む継ぎはぎを作らない
+            if Self.isStraySmallKatakana(left: node.data, right: nextnode.data) {
+                continue
+            }
             // クラスの連続確率を計算する。
             let ccValue: PValue = ccLatter.get(nextnode.data.lcid)
             // nodeの持っている全てのprevnodeに対して
@@ -149,6 +153,52 @@ extension Kana2Kanji {
     /// AI の答えで縛る格子 (FullInputProcessingWithPrefixConstraint) には入れない (答えの表記を作れなくしないため)
     /// HaniWord: 切るときは false (前後を比べる試験用)
     nonisolated(unsafe) static var blocksKanaNumeralAfterPrefix = true
+
+    /// HaniWord: 小さいカタカナを語のあいだに挟むつながりか。辞書には、強めの言い方の「いッ」「可愛いッ」のように ひらがな・漢字のすぐ後ろが ッ で終わる語と、
+    /// 小さいカタカナ 1 字だけの語 (ョ・ッ など) がある。どちらも文や句の終わりで使う形だが、ほかの語と安くつながるため、
+    /// 促音・拗音を含む読みの途中 (いっ + k、て + ょ + り) で「いッk」「てョり」のような継ぎはぎが一覧の上に出ていた。
+    /// 1. 小さいカタカナ 1 字だけの語は、カタカナで終わる語とカタカナで始まる語のあいだにだけつなぐ (その 1 字だけを打ったときの候補は今までどおり)。
+    ///    辞書に無い外来語の ツ + ォ + ルン は作れて、かな・漢字のすぐ後ろ (手 + ョ) と、かな・漢字のすぐ前 (ョ + 里) は作らない
+    /// 2. ひらがな・漢字のすぐ後ろが ッ で終わる語の後ろには、字 (かな・漢字・英数字) で始まる語を続けない (記号・句読点・長音が続くのは今までどおり)
+    /// カタカナの語の中の小さい字 (キャット・ラッシュ) と、ひらがなの小さい字 (いっ・きっと) には当てない。
+    /// AI の答えで縛る格子 (FullInputProcessingWithPrefixConstraint) には入れない (答えの表記を作れなくしないため)
+    /// HaniWord: 切るときは false (前後を比べる試験用)
+    nonisolated(unsafe) static var blocksStraySmallKatakana = true
+
+    static let smallKatakana: Set<Character> = ["ァ", "ィ", "ゥ", "ェ", "ォ", "ッ", "ャ", "ュ", "ョ", "ヮ"]
+
+    /// カタカナ (ァ〜ヺ) か長音
+    private static func isKatakana(_ scalar: Unicode.Scalar?) -> Bool {
+        guard let v = scalar?.value else {
+            return false
+        }
+        return (0x30A1 ... 0x30FA).contains(v) || v == 0x30FC
+    }
+
+    static func isStraySmallKatakana(left: DicdataElement, right: DicdataElement) -> Bool {
+        guard Self.blocksStraySmallKatakana else {
+            return false
+        }
+        if right.word.count == 1, let c = right.word.first, Self.smallKatakana.contains(c) {
+            return !Self.isKatakana(left.word.unicodeScalars.last)
+        }
+        if left.word.count == 1, let c = left.word.first, Self.smallKatakana.contains(c) {
+            return !Self.isKatakana(right.word.unicodeScalars.first)
+        }
+        guard left.word.count >= 2, left.word.last == "ッ" else {
+            return false
+        }
+        let before = left.word[left.word.index(left.word.endIndex, offsetBy: -2)]
+        guard let b = before.unicodeScalars.first?.value,
+              (0x3041 ... 0x3096).contains(b) || (0x4E00 ... 0x9FFF).contains(b) || before == "々" else {
+            return false
+        }
+        guard let h = right.word.unicodeScalars.first?.value, h != 0x30FB, h != 0x30FC else {
+            return false
+        }
+        // 後ろが字 (かな・漢字・英数字) のときだけ
+        return (0x3041 ... 0x30FF).contains(h) || (0x4E00 ... 0x9FFF).contains(h) || (0x30 ... 0x39).contains(h) || (0x41 ... 0x5A).contains(h) || (0x61 ... 0x7A).contains(h)
+    }
 
     static func isKanaNumeralAfterPrefix(left: DicdataElement, right: DicdataElement) -> Bool {
         guard Self.blocksKanaNumeralAfterPrefix, left.rcid == 557 || left.rcid == 559 || left.rcid == 560 else {

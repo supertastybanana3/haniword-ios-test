@@ -10512,17 +10512,6 @@
         }
       }
     },
-    "英字入力の際に\\n「𝕥𝕪𝕡𝕠𝕘𝕣𝕒𝕡𝕙𝕪」のような装飾字体を候補に表示します。" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show decorative text candidates such as “𝕥𝕪𝕡𝕠𝕘𝕣𝕒𝕡𝕙𝕪” while entering English text."
-          }
-        }
-      }
-    },
     "英語" : {
       "localizations" : {
         "en" : {
@@ -10655,23 +10644,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The values to display (comma-separated)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ""
-          }
-        }
-      }
-    },
-    "装飾英字変換" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decorative Letter Conversion"
           }
         },
         "ja" : {

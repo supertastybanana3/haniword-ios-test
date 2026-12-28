@@ -294,14 +294,11 @@ final class InputManager {
             requireJapanesePrediction = keyboardLanguage == .ja_JP
             requireEnglishPrediction = false
         }
-        @KeyboardSetting(.typographyLetter) var typographyLetterCandidate
         @KeyboardSetting(.englishCandidate) var englishCandidateInRoman2KanaInput
         @KeyboardSetting(.learningType) var learningType
 
-        var providers: [any SpecialCandidateProvider] = [.calendar, .commaSeparatedNumber, .emailAddress, .timeExpression, .unicode, .version]
-        if typographyLetterCandidate {
-            providers.append(.typography)
-        }
+        // HaniWord: 装飾英字 (太字・斜体などの飾り文字) の候補は出さない (上流の設定「装飾英字変換」は外した)
+        let providers: [any SpecialCandidateProvider] = [.calendar, .commaSeparatedNumber, .emailAddress, .timeExpression, .unicode, .version]
 
         let zenzaiMode: ConvertRequestOptions.ZenzaiMode
         // HaniWord: 重みを裏で読んでいる間・読めなかったあとは AI を使わない (zenzaiUsable)
@@ -741,6 +738,7 @@ final class InputManager {
         self.displayedTextManager.closeKeyboard()
         HaniWordAutoEnglish.forgetContext()
         self.saveTouchAdaptation(force: true)
+        self.updateHitAreas()
     }
 
     /// HaniWord: キーボードを下げる前・閉じる時に、今見えている字のまま確定を書く (利用者が選んだ確定としては覚えない)。
@@ -1755,7 +1753,7 @@ final class InputManager {
         // HaniWord: 1 番の候補がキーボードで打って出せる記号だけ (スライドの記号・ローマ字の z の組み合わせの記号) の表記で、同じ読みの語の候補があれば、
         // 頭の文節の候補の後ろへ (かっこ → () を 1 番にしない。打って出せない記号 (× ○ など) と、語の候補が無い読みはそのまま)
         conversion.mainResults = HaniWordCandidates.demotingTypableSymbols(conversion.mainResults, reading: inputData.convertTarget, symbols: Self.typableSymbolCharacters)
-        let results = conversion
+        var results = conversion
         if !useAI {
             self.draftResults = results.mainResults
         }
@@ -1767,6 +1765,8 @@ final class InputManager {
                 if staged && stage == .draft, let draft = self.draftKeepingRefinedFront(inputData, options: options) {
                     // HaniWord: 清書した前のほうは残し、後ろだけ辞書で
                     liveConversionText = self.liveConversionManager.setDraft(draft, convertTarget: inputData.convertTarget, firstClauseCandidates: results.firstClauseResults)
+                    // HaniWord: 候補の一覧の 1 番目も、入力欄に見せた字に合わせる (清書が済むまで食い違って見えていた)
+                    results.mainResults = HaniWordLiveStaging.placingLiveFirst(results.mainResults, live: self.liveConversionManager.lastUsedCandidate ?? draft)
                 } else {
                     liveConversionText = self.liveConversionManager.updateWithNewResults(inputData, results.mainResults, firstClauseResults: results.firstClauseResults, convertTargetCursorPosition: inputData.convertTargetCursorPosition, convertTarget: inputData.convertTarget)
                 }
@@ -2243,6 +2243,26 @@ extension InputManager {
         let store = Self.touchAdaptationURL.map(HaniWordTouchAdaptation.load(from:)) ?? HaniWordTouchAdaptation()
         self.touchAdaptationStore = store
         return store
+    }
+
+    /// 覚えた押した位置のくせから、字のキーの押せる範囲のずらす量を作り直す (キーボードを出すときと閉じるとき)
+    @MainActor func updateHitAreas() {
+        @KeyboardSetting(.haniwordHitArea) var enabled
+        guard enabled, Self.touchAdaptationEnabled else {
+            HaniWordHitAreaStore.portrait = nil
+            HaniWordHitAreaStore.landscape = nil
+            return
+        }
+        let store = self.loadTouchAdaptation()
+        func areas(landscape: Bool) -> HaniWordHitAreas? {
+            // キーごとの平均だけがたまった段では使わない (段の平均が片寄る)
+            guard (landscape ? store.landscape : store.portrait).count >= HaniWordTouchAdaptation.overallMinimum else {
+                return nil
+            }
+            return HaniWordHitAreas(bias: store.bias(landscape: landscape).mapValues { CGPoint(x: $0.dx, y: $0.dy) })
+        }
+        HaniWordHitAreaStore.portrait = areas(landscape: false)
+        HaniWordHitAreaStore.landscape = areas(landscape: true)
     }
 
     /// 確定したがまだ消されていない打鍵を、利用者の打鍵への合わせに足す
