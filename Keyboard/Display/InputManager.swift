@@ -1753,7 +1753,7 @@ final class InputManager {
         // HaniWord: 1 番の候補がキーボードで打って出せる記号だけ (スライドの記号・ローマ字の z の組み合わせの記号) の表記で、同じ読みの語の候補があれば、
         // 頭の文節の候補の後ろへ (かっこ → () を 1 番にしない。打って出せない記号 (× ○ など) と、語の候補が無い読みはそのまま)
         conversion.mainResults = HaniWordCandidates.demotingTypableSymbols(conversion.mainResults, reading: inputData.convertTarget, symbols: Self.typableSymbolCharacters)
-        let results = conversion
+        var results = conversion
         if !useAI {
             self.draftResults = results.mainResults
         }
@@ -1765,6 +1765,8 @@ final class InputManager {
                 if staged && stage == .draft, let draft = self.draftKeepingRefinedFront(inputData, options: options) {
                     // HaniWord: 清書した前のほうは残し、後ろだけ辞書で
                     liveConversionText = self.liveConversionManager.setDraft(draft, convertTarget: inputData.convertTarget, firstClauseCandidates: results.firstClauseResults)
+                    // HaniWord: 候補の一覧の 1 番目も、入力欄に見せた字に合わせる (清書が済むまで食い違って見えていた)
+                    results.mainResults = HaniWordLiveStaging.placingLiveFirst(results.mainResults, live: self.liveConversionManager.lastUsedCandidate ?? draft)
                 } else {
                     liveConversionText = self.liveConversionManager.updateWithNewResults(inputData, results.mainResults, firstClauseResults: results.firstClauseResults, convertTargetCursorPosition: inputData.convertTargetCursorPosition, convertTarget: inputData.convertTarget)
                 }
