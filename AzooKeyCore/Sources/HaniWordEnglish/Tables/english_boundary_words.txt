@@ -31,7 +31,7 @@ bacon
 banjo
 barren
 base
-basin
+basin	助数詞
 bayou
 beacon
 bean
@@ -139,7 +139,7 @@ diocese
 dire
 disuse
 doe
-dome
+dome	助数詞
 dope
 dose
 dozen
@@ -300,7 +300,7 @@ pose
 potion
 puma
 pumice
-pun
+pun	助数詞
 puree
 rabbi
 raccoon

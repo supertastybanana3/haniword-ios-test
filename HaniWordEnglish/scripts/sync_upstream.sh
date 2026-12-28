@@ -12,7 +12,8 @@ commit=$(git -C "$repo" rev-parse "$rev^{commit}")
 # Rust のソース (crates/client/src/engine の中の、打ち分けが使うものだけ)
 engine_files=(auto_english.rs romaji_style.rs romaji_table.rs next_word.rs next_word_fixture.hwn scripts.rs
   diacritics.rs diacritics_freq.rs full_width.rs after_latin.txt japanese_heads.txt
-  romaji_style/input.rs latin_ja_counts.txt particle_anchors.txt japanese_reading_values.txt)
+  romaji_style/input.rs latin_ja_counts.txt particle_anchors.txt japanese_reading_values.txt
+  japanese_rare_readings.txt readable_english.txt capital_initials.txt)
 # 表 (Windows 版の配布物の IME 本体の隣に置くもののうち、打ち分けが読むもの。scripts/release/package.py と同じ範囲)
 table_files=(english_words_scowl.txt english_terms.txt english_case.txt english_romaji_priority.txt english_boundary_words.txt
   english_suru_words.txt english_n_split.txt english_words_context.txt english_brands.txt english_products.txt english_names.txt
@@ -45,5 +46,8 @@ patch -p1 --forward --no-backup-if-mismatch -d "$here" < "$here/patches/non_wind
   echo "$(git -C "$repo" rev-parse "$commit:extra_dictionaries/LICENSE.txt")  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)"
   echo
   echo "# shim/shared/src/next_word_language_files.rs <- crates/shared/src/lib.rs の NEXT_WORD_LANGUAGE_FILES"
+  # 手で書いた覚え (iPad 版で当てている手直しなど)。写すたびに消えないよう、別のファイルから付ける
+  echo
+  cat "$here/UPSTREAM_NOTES.txt"
 } > "$here/UPSTREAM.txt"
 echo "synced $commit"
