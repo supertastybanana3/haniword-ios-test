@@ -192,7 +192,7 @@ extension Kana2Kanji {
         let dicdata: [DicdataElement]
         switch inputStyle {
         case .direct:
-            dicdata = self.dicdataStore.getPredictionLOUDSDicdata(key: lastRuby, state: dicdataStoreState)
+            dicdata = self.dicdataStore.getPredictionLOUDSDicdata(key: lastRuby, state: dicdataStoreState, includeUnsavedExactMatch: prepart.isEmpty)
         case .roman2kana, .mapped:
             let table = if case let .mapped(id) = inputStyle {
                 InputStyleManager.shared.table(for: id)
@@ -211,7 +211,7 @@ extension Kana2Kanji {
                 dicdata = possibleNexts.flatMap { self.dicdataStore.getPredictionLOUDSDicdata(key: $0, state: dicdataStoreState, includeExactMatch: true) }
             } else {
                 debug(#function, lastRuby, "roman == \"\"")
-                dicdata = self.dicdataStore.getPredictionLOUDSDicdata(key: lastRuby, state: dicdataStoreState)
+                dicdata = self.dicdataStore.getPredictionLOUDSDicdata(key: lastRuby, state: dicdataStoreState, includeUnsavedExactMatch: prepart.isEmpty)
             }
         }
 

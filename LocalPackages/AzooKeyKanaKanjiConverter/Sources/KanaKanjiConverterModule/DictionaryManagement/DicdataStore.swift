@@ -458,8 +458,11 @@ public final class DicdataStore {
             targetLOUDS.sorted { Self.lookupKeyOrder($0.key) < Self.lookupKeyOrder($1.key) }.map {
                 ($0.key, $0.value.indicesInDepth(depth: minCount - 1 ..< .max))
             },
+            // 一時の学習の深さは 0 から (長さ n の語が n - 1)、動的ユーザ辞書の深さは 1 から (長さ n の語が n) なので、小さいほうに合わせて残す。
+            // 前は minCount < key + 1 で、1 字ずつ打ち足すとき (引く長さが 1 つだけのとき)、まだ保存していない学習の語が 1 つも格子に入らなかった
+            // (「咲いた」を覚えたすぐあとに「にわにさいた」と打っても出ない)。余分に残った短い語は、呼ぶ側が stringToInfo で外す
             dynamicDicdata.sorted { $0.key < $1.key }.flatMap {
-                minCount < $0.key + 1 ? $0.value : []
+                minCount <= $0.key + 1 ? $0.value : []
             }
         )
     }
@@ -1061,9 +1064,10 @@ public final class DicdataStore {
     /// 辞書から予測変換データを読み込む関数
     /// - Parameters:
     ///   - head: 辞書を引く文字列
+    ///   - includeUnsavedExactMatch: まだ保存していない覚えだけは、読みがちょうど同じ語も返す (入力の全体がその読みのとき = 選んだすぐあとの打ち直し)
     /// - Returns:
     ///   発見されたデータのリスト。
-    func getPredictionLOUDSDicdata(key: some StringProtocol, state: DicdataStoreState, includeExactMatch: Bool = false) -> [DicdataElement] {
+    func getPredictionLOUDSDicdata(key: some StringProtocol, state: DicdataStoreState, includeExactMatch: Bool = false, includeUnsavedExactMatch: Bool = false) -> [DicdataElement] {
         let count = key.count
         if count == .zero {
             return []
@@ -1126,8 +1130,11 @@ public final class DicdataStore {
             // (続く語とつないだ「咲いた」は今までどおり出る)
             result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: "memory", indices: Set(consume memoryDictIndices), state: state)
                 .filter { !HaniWordLearningLift.isDanglingForm($0) })
+            // まだ保存していない覚えの引き方は、読みがちょうど同じ語も返す。文の終わりの文節の予測では、保存したあとの覚え (上の "memory") と同じく
+            // 打った読みより長い語だけにする (ちょうど同じ語は格子に入っている。ここから出すと、capLearnedValues の上限を通らない点になり、
+            // 「護ろう」を 1 回選んだあと、保存するまで「もうまもろう」の 1 番目が「もう護ろう」になっていた)
             result.append(contentsOf: self.filterLearned(state.learningMemoryManager.temporaryPrefixMatch(charIDs: charIDs), state: state)
-                .filter { !HaniWordLearningLift.isDanglingForm($0) })
+                .filter { !HaniWordLearningLift.isDanglingForm($0) && (includeExactMatch || includeUnsavedExactMatch || $0.ruby.count > count) })
         }
         // HaniWord (iPad): 顔文字の予測も、格子と同じく値を大きく下げる (HaniWordKaomoji)
         if HaniWordKaomoji.isEnabled {

@@ -323,7 +323,8 @@ package final class DicdataStoreState {
         }
         let data = HaniWordLearningLift.learnedAsSelected(candidate.data)
         if let previous {
-            self.learningMemoryManager.update(data: [previous] + data, units: units)
+            // 直前に確定した語も、覚えたときと同じ形で数える (続けて選んだ回数が 2 つの形に割れないように)
+            self.learningMemoryManager.update(data: HaniWordLearningLift.learnedAsSelected([previous]) + data, units: units)
         } else {
             self.learningMemoryManager.update(data: data, units: units)
         }

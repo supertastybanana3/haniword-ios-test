@@ -89,13 +89,11 @@ public enum HaniWordLearningLift {
     /// 覚える前に、選んだ形に合わせて終わりの語の品詞を直す: 動詞には、後ろの語が要る形と、それだけで終わる形の、字も読みも同じ物がある
     /// (五段の「残せ」は 仮定形 と 命令形、一段の「替え」は 未然形 と 連用形)。候補には辞書の値の高い方の品詞が付くが、
     /// その字で終わる候補を選んだなら、選んだのはそれだけで終わる形なので、そちらの品詞で覚える
-    /// (前のままだと、後ろの語が要る形とみなして、打ち直しても 1 番目に来ない)
+    /// (前のままだと、後ろの語が要る形とみなして、打ち直しても 1 番目に来ない)。
+    /// 替えるのは右 (後ろとのつながり) の品詞だけ。左も替えると、文の頭からのつながりの値が変わり、選んだ字がほかの字に負けることがある
     static func learnedAsSelected(_ data: [DicdataElement]) -> [DicdataElement] {
         guard var last = data.last, let form = selectedForms[last.rcid] else {
             return data
-        }
-        if last.lcid == last.rcid {
-            last.lcid = form
         }
         last.rcid = form
         return data.dropLast() + [last]

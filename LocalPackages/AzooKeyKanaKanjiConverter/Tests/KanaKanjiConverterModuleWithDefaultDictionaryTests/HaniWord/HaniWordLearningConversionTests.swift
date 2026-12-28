@@ -9,10 +9,10 @@ import Foundation
 import XCTest
 
 final class HaniWordLearningConversionTests: XCTestCase {
-    private func options(memory: URL) -> ConvertRequestOptions {
+    private func options(memory: URL, prediction: ConvertRequestOptions.PredictionMode = .disabled) -> ConvertRequestOptions {
         ConvertRequestOptions(
             N_best: 10,
-            requireJapanesePrediction: .disabled,
+            requireJapanesePrediction: prediction,
             requireEnglishPrediction: .disabled,
             keyboardLanguage: .ja_JP,
             englishCandidateInRoman2KanaInput: true,
@@ -132,6 +132,15 @@ final class HaniWordLearningConversionTests: XCTestCase {
                     converter.stopComposition()
                 }
                 XCTAssertNotEqual(list(stem).first, String(word.dropLast()), "\(word) \(times)")
+                // 1 字ずつ打ち足したとき (前の格子を使い回す道) も同じ
+                var typed = ComposingText()
+                var results: [Candidate] = []
+                for character in stem {
+                    typed.insertAtCursorPosition(String(character), inputStyle: .direct)
+                    results = converter.requestCandidates(typed, options: options(memory: dir)).mainResults
+                }
+                converter.stopComposition()
+                XCTAssertNotEqual(HaniWordLearningLift.promotingExactLearned(results, reading: stem).first?.text, String(word.dropLast()), "\(word) \(times) 打ち足し")
                 // 後ろに た が続く読みの一覧は、この扱いを切ったときと同じ
                 let now = list(reading)
                 HaniWordLearningLift.holdsBackDanglingForms = false
@@ -144,19 +153,94 @@ final class HaniWordLearningConversionTests: XCTestCase {
         HaniWordLearningLift.clearWithheld()
     }
 
+    /// 覚えた語は、文の途中でも、1 字ずつ打ち足したときに効く (学習を保存する前も、保存したあとも、一度に入れたときと同じ)
+    func testLearnedWordWorksInsideSentenceWhenTypedOneByOne() throws {
+        for (reading, word, sentence, expected) in [("さいた", "咲いた", "にわにさいた", "庭に咲いた"), ("きれない", "切れない", "もうきれない", "もう切れない")] {
+            for saves in [false, true] {
+                let dir = try self.temporaryDirectory("HaniWordOneByOne")
+                defer { try? FileManager.default.removeItem(at: dir) }
+                HaniWordLearningLift.clearWithheld()
+                let converter = KanaKanjiConverter.withDefaultDictionary()
+                for _ in 0 ..< 3 {
+                    let candidate = try XCTUnwrap(converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults.first { $0.text == word })
+                    converter.updateLearningData(candidate)
+                    converter.stopComposition()
+                }
+                if saves {
+                    converter.commitUpdateLearningData()
+                }
+                let atOnce = converter.requestCandidates(composing(sentence), options: options(memory: dir)).mainResults.first?.text
+                converter.stopComposition()
+                var typed = ComposingText()
+                var oneByOne: String?
+                for character in sentence {
+                    typed.insertAtCursorPosition(String(character), inputStyle: .direct)
+                    oneByOne = converter.requestCandidates(typed, options: options(memory: dir)).mainResults.first?.text
+                }
+                converter.stopComposition()
+                XCTAssertEqual(atOnce, expected, "saves \(saves)")
+                XCTAssertEqual(oneByOne, expected, "saves \(saves)")
+            }
+        }
+        HaniWordLearningLift.clearWithheld()
+    }
+
+    /// 1 回だけ覚えた、あまり使わない字は、保存する前でも後でも、別の文の 1 番目を取らない (保存する前だけ、予測の候補に、学習の点の上限を通らない道があった)。
+    /// 同じ読みだけを打ち直したときは、保存する前は 1 番目に、保存したあとも 2 番目までに来る
+    func testLearnedValueIsCappedBeforeSavingToo() throws {
+        for (reading, word, sentence, expected) in [("まもろう", "護ろう", "もうまもろう", "もう守ろう"), ("であえ", "出逢え", "もうであえ", "もう出会え")] {
+            let dir = try self.temporaryDirectory("HaniWordCapBeforeSaving")
+            defer { try? FileManager.default.removeItem(at: dir) }
+            HaniWordLearningLift.clearWithheld()
+            let converter = KanaKanjiConverter.withDefaultDictionary()
+            var lists: [[String]] = []
+            func typeOneByOne(_ text: String) -> [Candidate] {
+                var typed = ComposingText()
+                var results: [Candidate] = []
+                for character in text {
+                    typed.insertAtCursorPosition(String(character), inputStyle: .direct)
+                    results = converter.requestCandidates(typed, options: options(memory: dir, prediction: .autoMix)).mainResults
+                }
+                converter.stopComposition()
+                return results
+            }
+            let candidate = try XCTUnwrap(converter.requestCandidates(composing(reading), options: options(memory: dir, prediction: .autoMix)).mainResults.first { $0.text == word }, word)
+            converter.updateLearningData(candidate)
+            converter.stopComposition()
+            for saves in [false, true] {
+                if saves {
+                    converter.commitUpdateLearningData()
+                }
+                let results = typeOneByOne(sentence)
+                XCTAssertEqual(results.first?.text, expected, "saves \(saves)")
+                lists.append(results.prefix(3).map(\.text))
+                let again = HaniWordLearningLift.promotingExactLearned(typeOneByOne(reading), reading: reading).map(\.text)
+                XCTAssertTrue(again.prefix(saves ? 2 : 1).contains(word), "saves \(saves) \(again.prefix(3))")
+            }
+            XCTAssertEqual(lists[0], lists[1], word)
+        }
+        HaniWordLearningLift.clearWithheld()
+    }
+
     /// それだけで文が終わる形 (〜たら・でしょ・〜けりゃ・命令形) で覚えた字は、同じ読みを打ち直すと今までどおり 1 番目に来る
     func testLearnedSentenceFinalFormsStayFirst() throws {
-        for (reading, word) in [("おったら", "織ったら"), ("はなでしょ", "鼻でしょ"), ("あつけりゃ", "厚けりゃ"), ("ふきだせ", "噴き出せ"), ("ひっかけ", "引っ掻け")] {
+        // 3 つ目は、何回目から 1 番目に来るか (遺せ は 残せ と辞書の値が離れている)
+        for (reading, word, first) in [("おったら", "織ったら", 1), ("はなでしょ", "鼻でしょ", 1), ("あつけりゃ", "厚けりゃ", 1), ("ふきだせ", "噴き出せ", 1), ("ひっかけ", "引っ掻け", 1), ("のこせ", "遺せ", 2)] {
             let dir = try self.temporaryDirectory("HaniWordSentenceFinal")
             defer { try? FileManager.default.removeItem(at: dir) }
             HaniWordLearningLift.clearWithheld()
             let converter = KanaKanjiConverter.withDefaultDictionary()
-            let candidate = try XCTUnwrap(converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults.first { $0.text == word }, word)
-            converter.updateLearningData(candidate)
-            converter.stopComposition()
-            let results = converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults
-            converter.stopComposition()
-            XCTAssertEqual(HaniWordLearningLift.promotingExactLearned(results, reading: reading).first?.text, word)
+            // 続けて選んだとき (直前に確定した語も数える道) も同じ
+            for times in 1 ... 3 {
+                let candidate = try XCTUnwrap(converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults.first { $0.text == word }, word)
+                converter.updateLearningData(candidate)
+                converter.stopComposition()
+                let results = converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults
+                converter.stopComposition()
+                if times >= first {
+                    XCTAssertEqual(HaniWordLearningLift.promotingExactLearned(results, reading: reading).first?.text, word, "\(times)")
+                }
+            }
         }
         HaniWordLearningLift.clearWithheld()
     }
