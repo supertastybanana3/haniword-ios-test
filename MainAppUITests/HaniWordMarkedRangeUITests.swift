@@ -650,6 +650,95 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         app.terminate()
     }
 
+    /// 画面の絵の、点の単位の四角の中の画素
+    private func pixels(_ shot: XCUIScreenshot, _ rect: CGRect, appWidth: CGFloat) -> [UInt8] {
+        guard let image = shot.image.cgImage else {
+            return []
+        }
+        let scale = CGFloat(image.width) / max(appWidth, 1)
+        let area = CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale).integral
+        guard let cropped = image.cropping(to: area) else {
+            return []
+        }
+        var result = [UInt8](repeating: 0, count: cropped.width * cropped.height * 4)
+        result.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: cropped.width, height: cropped.height, bitsPerComponent: 8, bytesPerRow: cropped.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.draw(cropped, in: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height))
+        }
+        return result
+    }
+
+    /// 指が少し下へずれたタップで続けて打ち、手を止めたあと、キーの字が打つ前と同じ絵に戻っているか (下へ引く途中の形のまま残らないか)。
+    /// 候補欄は絵を残して目で見る
+    func test12_UIKitSlightDragDrawing() {
+        let scenario = "slight_drag"
+        var app = launch(mode: "uikit", cursor: 0, live: true, document: "")
+        var found = ensureHaniWordKeyboard(app, scenario: scenario)
+        if found == nil {
+            app.terminate()
+            addKeyboardInSettings(scenario: scenario)
+            app = launch(mode: "uikit", cursor: 0, live: true, document: "")
+            found = ensureHaniWordKeyboard(app, scenario: scenario)
+        }
+        guard let keys = found, let q = keys["q"], let w = keys["w"] else {
+            snapshot("\(scenario)_nokeyboard")
+            XCTFail("\(scenario): HaniWord のキーボードに切り替えられない")
+            return
+        }
+        let letters = keys.keys.filter { $0.count == 1 }.sorted()
+        let side = (w.x - q.x) * 0.7
+        let width = app.frame.width
+        func rect(_ name: String) -> CGRect {
+            let center = keys[name]!
+            return CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
+        }
+        Thread.sleep(forTimeInterval: 1.5)
+        let first = XCUIScreen.main.screenshot()
+        let baseline = Dictionary(uniqueKeysWithValues: letters.map { ($0, pixels(first, rect($0), appWidth: width)) })
+        /// 打つ前と違うキー
+        func changedKeys() -> [String] {
+            let shot = XCUIScreen.main.screenshot()
+            return letters.filter { name in
+                let now = pixels(shot, rect(name), appWidth: width)
+                guard let old = baseline[name], old.count == now.count else {
+                    return true
+                }
+                let count = stride(from: 0, to: now.count, by: 4).count { index in
+                    (0 ..< 3).contains { abs(Int(old[index + $0]) - Int(now[index + $0])) > 40 }
+                }
+                return count > 12
+            }
+        }
+        let words = ["yamanoue", "hanagasaku", "mizuumide", "tegamiwo", "kitanomati", "sorawotobu", "yuugatani", "huyunoumi", "akaikutu", "bokutati"]
+        var stale = 0
+        var strokes = 0
+        for round in 0 ..< 30 {
+            let dy = [6.0, 12.0, 20.0][round % 3]
+            for word in words[(round * 2) % words.count ..< (round * 2) % words.count + 2] {
+                for character in word {
+                    let point = keys[String(character)]!
+                    let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
+                    start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: XCUIGestureVelocity(rawValue: 500), thenHoldForDuration: 0)
+                    strokes += 1
+                }
+            }
+            Thread.sleep(forTimeInterval: 1.2)
+            let changed = changedKeys()
+            snapshot("\(scenario)_\(round)")
+            if !changed.isEmpty {
+                stale += changed.count
+                Thread.sleep(forTimeInterval: 2)
+                print("HANIWORD_E2E \(scenario) round=\(round) dy=\(dy) stale=\(changed) later=\(changedKeys())")
+            }
+            log(scenario, "round\(round)", state(app))
+            app.buttons["probe-send"].tap()
+            _ = stableState(app)
+        }
+        print("HANIWORD_E2E \(scenario) total strokes=\(strokes) stale=\(stale)")
+        XCTAssertEqual(stale, 0, "\(scenario): 手を止めたあともキーの字が元の形に戻らない")
+        app.terminate()
+    }
+
     func test1_UIKitLive() {
         runInsertion(scenario: "uikit", mode: "uikit", live: true, startAtEnd: false)
     }

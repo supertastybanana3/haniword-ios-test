@@ -47,6 +47,8 @@ public struct ResultModel {
     private(set) var supplementaryCandidates: [ResultData] = []
     private(set) var updateResult: Bool = false
     private(set) var selection: Int?
+    /// HaniWord: 候補の中身が替わるたびに進む番号。選択だけが替わったときは進まない
+    private(set) var contentRevision = 0
 
     enum DisplayState: Hashable, Sendable {
         case nothing
@@ -84,17 +86,20 @@ public struct ResultModel {
         self.results = results.indices.map {ResultData(id: $0, candidate: results[$0])}
         self.predictionResults = []
         self.selection = nil
+        self.contentRevision += 1
         self.resetSupplementaryCandidates()
         self.updateResult.toggle()
     }
     public mutating func setSearchResults(_ results: [any ResultViewItemData]) {
         self.searchResults = results.enumerated().map {ResultData(id: $0.offset, candidate: $0.element)}
         self.selection = nil
+        self.contentRevision += 1
         self.resetSupplementaryCandidates()
     }
     public mutating func setPredictionResults(_ results: [any ResultViewItemData]) {
         self.predictionResults = results.enumerated().map {ResultData(id: $0.offset, candidate: $0.element)}
         self.selection = nil
+        self.contentRevision += 1
         self.resetSupplementaryCandidates()
         self.updateResult.toggle()
     }
@@ -103,10 +108,20 @@ public struct ResultModel {
             self.resetSupplementaryCandidates()
         } else {
             self.supplementaryCandidates = candidates.enumerated().map { ResultData(id: $0.offset, candidate: $0.element) }
+            self.contentRevision += 1
         }
     }
     public mutating func resetSupplementaryCandidates() {
+        guard !self.supplementaryCandidates.isEmpty else {
+            return
+        }
         self.supplementaryCandidates = []
+        self.contentRevision += 1
+    }
+
+    /// HaniWord: previous から見て、選ばれた候補の位置だけが替わったか (選び始め・選ぶのをやめたときは含まない。キーの字などが替わるので)
+    func differsOnlyInSelection(from previous: ResultModel) -> Bool {
+        self.contentRevision == previous.contentRevision && (self.selection == nil) == (previous.selection == nil)
     }
     public mutating func setSelectionRequest(_ request: CandidateSelection?) {
         self.selection = switch request {
@@ -165,6 +180,17 @@ public struct ResultModel {
             return nil
         }
         return self.supplementaryCandidates[index].candidate
+    }
+}
+
+/// HaniWord: 選ばれた候補の位置だけを知らせる。候補を順に送るときに、候補欄だけを描き直すため
+final class ResultSelectionState: ObservableObject {
+    @Published private(set) var selection: Int?
+
+    func update(_ selection: Int?) {
+        if self.selection != selection {
+            self.selection = selection
+        }
     }
 }
 
