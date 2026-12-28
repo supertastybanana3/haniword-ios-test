@@ -614,7 +614,8 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
 
-      # 前からの変換器の試験のファイル (今の変換器に無い関数を使っていて組めない) は外す
+      # 前からの変換器の試験のファイル (今の変換器に無い関数を使っていて組めない) は外す。
+      # 署名は ad hoc で付ける (付けないと App Group の置き場が無く、試験を載せるアプリが起動で落ちる)
       - name: Type with slight drags and compare the drawing
         timeout-minutes: 75
         env:
@@ -631,7 +632,7 @@ jobs:
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HANIWORD_DRAW_COUNT' \
             $ONLY \
             -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=NO > freeze_test.log 2>&1
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > freeze_test.log 2>&1
           status=$?
           grep -E "HANIWORD_FREEZE|HANIWORD_SELECT|error:|Test Case|\*\* (TEST|BUILD)" freeze_test.log | head -300
           ls -la snapshots
