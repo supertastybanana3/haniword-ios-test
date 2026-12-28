@@ -1,0 +1,164 @@
+#if HANIWORD_DRAW_COUNT
+import AzooKeyUtils
+@testable import KeyboardViews
+import SwiftUI
+import UIKit
+import XCTest
+
+/// HaniWord: 次候補で選択を 1 つ進めるとき・候補欄を横に送るときの、メインの糸の計算の時間と、キー・候補の body が呼ばれる回数を数える。
+/// 時間はシミュレーターの物なので、直す前と後の比だけを見る。成否は、選択を進めてもキーが描き直されないことだけを見る。記録は HANIWORD_SELECT の行
+@MainActor
+final class HaniWordSelectionCostTests: XCTestCase {
+    private struct CandidateMock: ResultViewItemData {
+        let inputable = true
+        let text: String
+        var label: ResultViewItemLabelStyle { .text(text) }
+        #if DEBUG
+        func getDebugInformation() -> String { text }
+        #endif
+    }
+
+    private static let words = ["天気", "転機が", "電気店の前", "伝記", "てんき", "テンキ", "転記した", "店", "山と川", "朝の空気", "音楽", "図書館で"]
+    private let width: CGFloat = 834
+
+    /// メインの糸が使った計算の時間 (ミリ秒。待っている間は進まない)
+    private func cpuTime() -> Double {
+        var value = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &value)
+        return Double(value.tv_sec) * 1000 + Double(value.tv_nsec) / 1_000_000
+    }
+
+    private func pause(_ milliseconds: UInt64) async throws {
+        try await Task.sleep(nanoseconds: milliseconds * 1_000_000)
+    }
+
+    private func scrollView(in view: UIView) -> UIScrollView? {
+        if let found = view as? UIScrollView, found.contentSize.width > found.bounds.width {
+            return found
+        }
+        for child in view.subviews {
+            if let found = scrollView(in: child) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    private func median(_ values: [Double]) -> Double {
+        let sorted = values.sorted()
+        return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
+    }
+
+    private func measure(count: Int) async throws {
+        var scene: UIWindowScene?
+        for _ in 0 ..< 100 where scene == nil {
+            scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
+            try await pause(100)
+        }
+        let suite = "HaniWordSelectionCostTests.\(UUID().uuidString)"
+        let states = VariableStates(
+            interfaceWidth: width,
+            orientation: .vertical,
+            clipboardHistoryManagerConfig: ClipboardHistoryManagerConfig(),
+            tabManagerConfig: TabManagerConfig(),
+            userDefaults: try XCTUnwrap(UserDefaults(suiteName: suite)),
+            layoutIdiom: .pad
+        )
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        states.setTabForPreview(.qwerty_hira)
+        let height = Design.keyboardScreenHeight(context: states.layoutContext, upsideComponent: nil)
+        let window = UIWindow(windowScene: try XCTUnwrap(scene, "画面が無い"))
+        window.frame = CGRect(x: 0, y: 200, width: width, height: height)
+        window.windowLevel = .alert
+        window.rootViewController = UIHostingController(rootView: KeyboardView<AzooKeyKeyboardViewExtension>(defaultTab: .qwerty_hira)
+            .themeEnvironment(AzooKeySpecificTheme.nativePad)
+            .environment(\.showMessage, false)
+            .environmentObject(states)
+            .frame(width: width, height: height)
+            .ignoresSafeArea())
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        try await pause(800)
+        let manager = KeyboardActionManager()
+
+        for round in 0 ..< 3 {
+            states.resultModel.setResults((0 ..< count).map { CandidateMock(text: Self.words[$0 % Self.words.count] + "\($0)") })
+            try await pause(500)
+            // 1 回目は、空白のキーの字なども替わるので分ける
+            HaniWordDrawCount.reset()
+            var start = cpuTime()
+            states.resultModel.setSelectionRequest(.offset(1))
+            try await pause(150)
+            print("HANIWORD_SELECT first count=\(count) round=\(round) cpu_ms=\(cpuTime() - start) keys=\(HaniWordDrawCount.keys) candidates=\(HaniWordDrawCount.candidates)")
+            HaniWordDrawCount.reset()
+            var times: [Double] = []
+            for _ in 0 ..< 30 {
+                start = cpuTime()
+                states.resultModel.setSelectionRequest(.offset(1))
+                try await pause(100)
+                times.append(cpuTime() - start)
+            }
+            let keys = HaniWordDrawCount.keys
+            print("HANIWORD_SELECT step count=\(count) round=\(round) cpu_ms_median=\(median(times)) cpu_ms_total=\(times.reduce(0, +)) keys=\(keys) candidates=\(HaniWordDrawCount.candidates) selection=\(states.resultModel.selection ?? -1)")
+            XCTAssertEqual(states.resultModel.selection, min(30, count - 1))
+            XCTAssertEqual(keys, 0, "選択を進めただけでキーが描き直された")
+            // 次候補のキーと同じ道 (選んだあとに、前後の字・改行のキーなどの状態も書く)
+            states.resultModel.setSelectionRequest(.first)
+            manager.registerActions([.selectCandidate(.offset(1))], variableStates: states)
+            try await pause(300)
+            HaniWordDrawCount.reset()
+            times = []
+            for _ in 0 ..< 30 {
+                start = cpuTime()
+                manager.registerActions([.selectCandidate(.offset(1))], variableStates: states)
+                try await pause(100)
+                times.append(cpuTime() - start)
+            }
+            let actionKeys = HaniWordDrawCount.keys
+            print("HANIWORD_SELECT action count=\(count) round=\(round) cpu_ms_median=\(median(times)) cpu_ms_total=\(times.reduce(0, +)) keys=\(actionKeys) candidates=\(HaniWordDrawCount.candidates) selection=\(states.resultModel.selection ?? -1)")
+            XCTAssertEqual(states.resultModel.selection, min(31, count - 1))
+            XCTAssertEqual(actionKeys, 0, "次候補のキーの道で、選択を進めただけでキーが描き直された")
+            // 何もしない間の時間 (差し引いて見るため)
+            start = cpuTime()
+            try await pause(3000)
+            print("HANIWORD_SELECT idle count=\(count) round=\(round) cpu_ms_per_100ms=\((cpuTime() - start) / 30)")
+            // 連打: 間を置かずに 30 回
+            states.resultModel.setSelectionRequest(.first)
+            try await pause(300)
+            HaniWordDrawCount.reset()
+            start = cpuTime()
+            for _ in 0 ..< 30 {
+                states.resultModel.setSelectionRequest(.offset(1))
+                try await pause(16)
+            }
+            try await pause(300)
+            print("HANIWORD_SELECT burst count=\(count) round=\(round) cpu_ms_total=\(cpuTime() - start) keys=\(HaniWordDrawCount.keys) candidates=\(HaniWordDrawCount.candidates)")
+
+            // 横に送る: 候補欄の送りの位置を 1 コマ 30pt ずつ
+            states.resultModel.setSelectionRequest(.first)
+            try await pause(300)
+            guard let scroll = scrollView(in: window) else {
+                print("HANIWORD_SELECT scroll count=\(count) round=\(round) none")
+                continue
+            }
+            let limit = scroll.contentSize.width - scroll.bounds.width
+            HaniWordDrawCount.reset()
+            start = cpuTime()
+            var frames = 0
+            for step in 1 ... 60 where CGFloat(step) * 30 < limit {
+                scroll.contentOffset.x = CGFloat(step) * 30
+                frames += 1
+                try await pause(16)
+            }
+            print("HANIWORD_SELECT scroll count=\(count) round=\(round) frames=\(frames) cpu_ms_per_frame=\((cpuTime() - start) / Double(max(frames, 1))) keys=\(HaniWordDrawCount.keys) candidates=\(HaniWordDrawCount.candidates)")
+        }
+    }
+
+    func testCost10() async throws { try await measure(count: 10) }
+    func testCost50() async throws { try await measure(count: 50) }
+    func testCost200() async throws { try await measure(count: 200) }
+}
+#endif

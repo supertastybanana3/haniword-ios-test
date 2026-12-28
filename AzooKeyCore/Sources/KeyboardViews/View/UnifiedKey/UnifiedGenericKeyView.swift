@@ -888,6 +888,9 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
     }
 
     public var body: some View {
+        #if HANIWORD_DRAW_COUNT
+        let _ = (HaniWordDrawCount.keys += 1)
+        #endif
         let hitRect = hitRect ?? CGRect(
             x: -tabDesign.horizontalSpacing / 2,
             y: -tabDesign.verticalSpacing / 2,

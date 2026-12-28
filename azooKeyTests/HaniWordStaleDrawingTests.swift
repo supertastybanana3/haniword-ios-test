@@ -275,6 +275,11 @@ final class HaniWordStaleDrawingTests: XCTestCase {
         var staleKeys = 0
         var staleBars = 0
         for burst in 0 ..< bursts {
+            // 2 回に 1 回は、確定したあとのように候補の無い所から打ち始める (候補欄が出る時の動きも重なる)
+            if burst % 2 == 1 {
+                states.resultModel.setResults([])
+                try await pause(400)
+            }
             var held: Int?
             for _ in 0 ..< 8 {
                 var index = random(keys.count)

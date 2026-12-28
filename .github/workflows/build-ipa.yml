@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
       e2e_only:
-        description: "marked_e2e で流す試験の名前 (空なら HaniWordMarkedRangeUITests の全部。例: test10_UIKitInsideKanaWord)"
+        description: "marked_e2e・freeze_test で流す試験の名前 (空なら全部。例: test10_UIKitInsideKanaWord、freeze_test は HaniWordSelectionCostTests)"
         type: string
         default: ""
       learning_measure:
@@ -606,19 +606,26 @@ jobs:
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
 
+      # 前からの変換器の試験のファイル (今の変換器に無い関数を使っていて組めない) は外す
       - name: Type with slight drags and compare the drawing
         timeout-minutes: 75
+        env:
+          FREEZE_ONLY: ${{ inputs.e2e_only }}
         run: |
           set +e
           mkdir -p snapshots
+          ONLY=""
+          for name in ${FREEZE_ONLY:-HaniWordStaleDrawingTests HaniWordSelectionCostTests}; do ONLY="$ONLY -only-testing:azooKeyTests/$name"; done
           TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" xcodebuild test -project azooKey.xcodeproj -scheme azooKeyTests \
-            -configuration Release ENABLE_TESTABILITY=YES \
+            -configuration Release ENABLE_TESTABILITY=YES ARCHS=arm64 \
+            EXCLUDED_SOURCE_FILE_NAMES="DicdataStoreTests.swift ConverterTests.swift InputManagerTests.swift" \
             -destination "platform=iOS Simulator,id=$UDID" \
-            -only-testing:azooKeyTests/HaniWordStaleDrawingTests \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HANIWORD_DRAW_COUNT' \
+            $ONLY \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO > freeze_test.log 2>&1
           status=$?
-          grep -E "HANIWORD_FREEZE|error:|Test Case|\*\* (TEST|BUILD)" freeze_test.log | head -300
+          grep -E "HANIWORD_FREEZE|HANIWORD_SELECT|error:|Test Case|\*\* (TEST|BUILD)" freeze_test.log | head -300
           ls -la snapshots
           exit $status
 

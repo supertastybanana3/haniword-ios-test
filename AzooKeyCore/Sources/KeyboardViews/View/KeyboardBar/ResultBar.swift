@@ -178,6 +178,9 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                                     switch data.candidate.label {
                                     case .text(let value):
                                         if data.candidate.inputable {
+                                            #if HANIWORD_DRAW_COUNT
+                                            let _ = (HaniWordDrawCount.candidates += 1)
+                                            #endif
                                             Button(action: {
                                                 KeyboardFeedback<Extension>.click()
                                                 self.pressed(data)
