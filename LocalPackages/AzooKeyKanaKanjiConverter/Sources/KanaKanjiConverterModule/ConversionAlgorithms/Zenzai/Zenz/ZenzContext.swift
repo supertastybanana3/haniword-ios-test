@@ -461,6 +461,12 @@ final class ZenzContext {
     }
 
     private func getLogits(tokens: [llama_token], logits_start_index: Int = 0, seqId: llama_seq_id = 0) -> UnsafeMutablePointer<Float>? {
+        // HaniWord: 文脈 (n_ctx) と batch の置き場 (n_len) に入りきらない長さは計算しない。前は batch の置き場の外に書いて、プロセスごと落ちた。
+        // 呼び手は「計算できなかった」として扱い、変換は辞書だけの答えになる。KV と前の入力の覚えには触らない (短くなれば続きから使える)
+        guard tokens.count <= min(Int(llama_n_ctx(context)), Int(n_len)) else {
+            debug("too long for the context:", tokens.count)
+            return nil
+        }
         let currentPrevInput = self.prevInputBySeq[seqId] ?? []
         var effectivePrevInput = currentPrevInput
 
@@ -498,11 +504,6 @@ final class ZenzContext {
             debug("new pos max:", llama_kv_cache_seq_pos_max(self.context, seqId), "commonTokens:", commonTokens.count)
         }
         self.batch.n_tokens = 0
-        let n_ctx = llama_n_ctx(context)
-        let n_kv_req = tokens.count + (Int(n_len) - tokens.count)
-        if n_kv_req > n_ctx {
-            debug("error: n_kv_req > n_ctx, the required KV cache size is not big enough")
-        }
         for i in tokens.indices.dropFirst(prefixCacheCount) {
             llama_batch_add(&self.batch, tokens[i], Int32(i), [seqId], logits: logits_start_index <= i)
         }
