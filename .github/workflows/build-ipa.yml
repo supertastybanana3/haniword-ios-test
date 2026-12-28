@@ -31,6 +31,10 @@ on:
         description: "marked_e2e で使う Xcode (iOS 27 で流すときは 27.2 と runner xcode-27)"
         type: string
         default: "26.3"
+      e2e_stall:
+        description: "marked_e2e で、打鍵ごとにメインの糸を 0.2 秒止める (遅い変換の代わり)"
+        type: boolean
+        default: false
       snapshot_runner:
         description: "job の runner（macOS arm64 が混んでいるときは macos-15-intel）。IPA を作るときも使う"
         type: string
@@ -674,11 +678,13 @@ jobs:
       # 試験用の入力欄 (HANIWORD_TEXT_PROBE) を入れて組む。App Group の権利を入れるため、署名は手元用 (-) で
       - name: Build for testing (simulator)
         timeout-minutes: 45
+        env:
+          STALL: ${{ inputs.e2e_stall && ' HANIWORD_TEXT_PROBE_STALL' || '' }}
         run: |
           set +e
           xcodebuild build-for-testing -project azooKey.xcodeproj -scheme AppUITests -configuration Release \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build_e2e \
-            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HANIWORD_TEXT_PROBE' \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS="\$(inherited) HANIWORD_TEXT_PROBE$STALL" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > e2e_build.log 2>&1
           status=$?
           if [ $status -ne 0 ]; then
@@ -686,7 +692,7 @@ jobs:
             grep -E "error:" e2e_build.log | head -20
             xcodebuild build-for-testing -project azooKey.xcodeproj -scheme AppUITests -configuration Release \
               -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build_e2e \
-              SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HANIWORD_TEXT_PROBE' \
+              SWIFT_ACTIVE_COMPILATION_CONDITIONS="\$(inherited) HANIWORD_TEXT_PROBE$STALL" \
               CODE_SIGNING_ALLOWED=NO > e2e_build.log 2>&1
             status=$?
           fi

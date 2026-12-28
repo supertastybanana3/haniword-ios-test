@@ -624,6 +624,10 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             actions = actions[(firstIndex + 1)...]
         }
         self.runActionBlock(actionBlock: actions, variableStates: variableStates)
+        #if HANIWORD_TEXT_PROBE_STALL
+        // 試験の組み立てだけ: 遅い変換の代わりにメインの糸を止める (配る版には入らない)
+        Thread.sleep(forTimeInterval: 0.2)
+        #endif
     }
 
     @MainActor
