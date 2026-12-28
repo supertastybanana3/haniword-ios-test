@@ -35,6 +35,14 @@ on:
         description: "marked_e2e で、打鍵ごとにメインの糸を 0.2 秒止める (遅い変換の代わり)"
         type: boolean
         default: false
+      freeze_runner:
+        description: "freeze_test の runner (iOS 27 が要らない試しだけなら macos-15)"
+        type: string
+        default: "xcode-27"
+      freeze_xcode:
+        description: "freeze_test の Xcode (macos-15 では 26.3)"
+        type: string
+        default: "27.2"
       snapshot_runner:
         description: "job の runner（macOS arm64 が混んでいるときは macos-15-intel）。IPA を作るときも使う"
         type: string
@@ -574,7 +582,7 @@ jobs:
 
   freeze_test:
     if: ${{ inputs.freeze_test }}
-    runs-on: xcode-27
+    runs-on: ${{ inputs.freeze_runner || 'xcode-27' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
@@ -583,7 +591,7 @@ jobs:
 
       - uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: "27.2"
+          xcode-version: ${{ inputs.freeze_xcode || '27.2' }}
 
       - name: Build HaniWordEnglish (Rust, iOS simulator)
         run: HaniWordEnglish/scripts/build_xcframework.sh simulator
