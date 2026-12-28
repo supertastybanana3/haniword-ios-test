@@ -160,7 +160,7 @@ extension Kana2Kanji {
                         }
                         let newNode = node.getRegisteredNode(
                             0,
-                            value: value,
+                            value: value - HaniWordLearningLift.danglingLift(of: node.data),
                             constraintState: matchState
                         )
                         if let current = result.prevs.first {
@@ -265,7 +265,7 @@ extension Kana2Kanji {
                         }
                         let newnode: RegisteredNode = node.getRegisteredNode(
                             index,
-                            value: node.values[index],
+                            value: node.values[index] - HaniWordLearningLift.danglingLift(of: node.data),
                             constraintState: mtPerPrev[index]
                         )
                         if N_best == 1 {

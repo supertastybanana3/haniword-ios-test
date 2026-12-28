@@ -112,6 +112,55 @@ final class HaniWordLearningConversionTests: XCTestCase {
         XCTAssertTrue(learnedTargetAppears(converter.requestCandidates(composing(reading), options: options(memory: dir))))
     }
 
+    /// 「咲いた」を覚えたあとに「さい」だけを打っても、後ろに た が要る「咲い」は 1 番目に来ない (何回覚えても)。「さいた」の一覧は今までどおり。
+    /// 「掘った」は、覚えた「掘っ」が予測の候補として出て 1 番目に来ていた組
+    func testLearnedStemDoesNotTakeTheShortReading() throws {
+        for (reading, stem, word) in [("さいた", "さい", "咲いた"), ("ゆらいだ", "ゆらい", "揺らいだ"), ("ほった", "ほっ", "掘った")] {
+            for times in [1, 5] {
+                let dir = try self.temporaryDirectory("HaniWordDanglingStem")
+                defer { try? FileManager.default.removeItem(at: dir) }
+                HaniWordLearningLift.clearWithheld()
+                let converter = KanaKanjiConverter.withDefaultDictionary()
+                func list(_ reading: String) -> [String] {
+                    let results = converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults
+                    converter.stopComposition()
+                    return HaniWordLearningLift.promotingExactLearned(results, reading: reading).map(\.text)
+                }
+                for _ in 0 ..< times {
+                    let candidate = try XCTUnwrap(converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults.first { $0.text == word })
+                    converter.updateLearningData(candidate)
+                    converter.stopComposition()
+                }
+                XCTAssertNotEqual(list(stem).first, String(word.dropLast()), "\(word) \(times)")
+                // 後ろに た が続く読みの一覧は、この扱いを切ったときと同じ
+                let now = list(reading)
+                HaniWordLearningLift.holdsBackDanglingForms = false
+                HaniWordLearningLift.clearWithheld()
+                let before = list(reading)
+                HaniWordLearningLift.holdsBackDanglingForms = true
+                XCTAssertEqual(now, before, "\(word) \(times)")
+            }
+        }
+        HaniWordLearningLift.clearWithheld()
+    }
+
+    /// それだけで文が終わる形 (〜たら・でしょ・〜けりゃ・命令形) で覚えた字は、同じ読みを打ち直すと今までどおり 1 番目に来る
+    func testLearnedSentenceFinalFormsStayFirst() throws {
+        for (reading, word) in [("おったら", "織ったら"), ("はなでしょ", "鼻でしょ"), ("あつけりゃ", "厚けりゃ"), ("ふきだせ", "噴き出せ"), ("ひっかけ", "引っ掻け")] {
+            let dir = try self.temporaryDirectory("HaniWordSentenceFinal")
+            defer { try? FileManager.default.removeItem(at: dir) }
+            HaniWordLearningLift.clearWithheld()
+            let converter = KanaKanjiConverter.withDefaultDictionary()
+            let candidate = try XCTUnwrap(converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults.first { $0.text == word }, word)
+            converter.updateLearningData(candidate)
+            converter.stopComposition()
+            let results = converter.requestCandidates(composing(reading), options: options(memory: dir)).mainResults
+            converter.stopComposition()
+            XCTAssertEqual(HaniWordLearningLift.promotingExactLearned(results, reading: reading).first?.text, word)
+        }
+        HaniWordLearningLift.clearWithheld()
+    }
+
     /// 前の版の「装飾英字変換」で選んで覚えた飾り文字の語は、同じ英字を打っても出ない。ふつうの英字を覚えた分は今までどおり出る
     func testLearnedDecoratedLettersAreNotOffered() throws {
         let dir = try self.temporaryDirectory("HaniWordDecorated")

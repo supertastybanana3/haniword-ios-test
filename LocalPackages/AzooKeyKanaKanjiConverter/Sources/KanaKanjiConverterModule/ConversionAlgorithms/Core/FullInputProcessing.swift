@@ -102,8 +102,11 @@ extension Kana2Kanji {
     }
 
     func updateResultNode(with node: LatticeNode, resultNode: LatticeNode) {
+        // HaniWord: 後ろに た・ない・ば などが要る形の学習の語 (書い・書か) が入力の終わりに来たときは、学習の持ち上げを引く
+        // (節の点は替えない。打ち足して た が続けば、持ち上げた点のままつながる)
+        let danglingLift = HaniWordLearningLift.danglingLift(of: node.data)
         for index in node.prevs.indices {
-            let newnode: RegisteredNode = node.getRegisteredNode(index, value: node.values[index])
+            let newnode: RegisteredNode = node.getRegisteredNode(index, value: node.values[index] - danglingLift)
             resultNode.prevs.append(newnode)
         }
     }

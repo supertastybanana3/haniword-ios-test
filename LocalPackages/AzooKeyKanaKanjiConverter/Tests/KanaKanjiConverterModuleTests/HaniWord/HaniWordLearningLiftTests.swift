@@ -116,6 +116,90 @@ final class HaniWordLearningLiftTests: XCTestCase {
         XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([common, chosen], reading: "こうかを").first?.text, "効果を")
     }
 
+    /// 動詞の、字も読みも同じ 2 つの形 (五段の 仮定形 と 命令形、一段の 未然形 と 連用形) は、それだけで選んだら、それだけで終わる形で覚える
+    func testFormsSelectedAloneAreLearnedAsSentenceFinal() {
+        let saved = (HaniWordLearningLift.enabled, HaniWordLearningLift.holdsBackDanglingForms)
+        defer {
+            (HaniWordLearningLift.enabled, HaniWordLearningLift.holdsBackDanglingForms) = saved
+            HaniWordLearningLift.clearWithheld()
+        }
+        HaniWordLearningLift.enabled = true
+        HaniWordLearningLift.holdsBackDanglingForms = true
+        func element(_ word: String, _ ruby: String, _ cid: Int) -> DicdataElement {
+            DicdataElement(word: word, ruby: ruby, cid: cid, mid: 4, value: -9)
+        }
+        // 咲け 675 → 685、並べ (一段) 622 → 625。終わりの語だけを替え、続きの語がある形・終われる形は替えない
+        XCTAssertEqual(HaniWordLearningLift.learnedAsSelected([element("もう", "モウ", 1281), element("咲け", "サケ", 675)]).map(\.rcid), [1281, 685])
+        XCTAssertEqual(HaniWordLearningLift.learnedAsSelected([element("並べ", "ナラベ", 622)]).map(\.lcid), [625])
+        XCTAssertEqual(HaniWordLearningLift.learnedAsSelected([element("咲け", "サケ", 675), element("ば", "バ", 321)]).map(\.rcid), [675, 321])
+        XCTAssertEqual(HaniWordLearningLift.learnedAsSelected([element("咲い", "サイ", 687)]).map(\.rcid), [687])
+        XCTAssertTrue(HaniWordLearningLift.learnedAsSelected([]).isEmpty)
+
+        // 「咲けば」と「咲け」の両方で覚えていれば、辞書の 仮定形 の候補でも 1 番目に置く。「咲けば」だけなら 2 番目まで
+        let top = Candidate(text: "ほか", value: -7, composingCount: .surfaceCount(2), lastMid: 4, data: [element("ほか", "サケ", 1285)])
+        let filler = Candidate(text: "べつ", value: -7.5, composingCount: .surfaceCount(2), lastMid: 4, data: [element("べつ", "サケ", 1285)])
+        let chosen = Candidate(text: "咲け", value: -8, composingCount: .surfaceCount(2), lastMid: 4, data: [element("咲け", "サケ", 675)])
+        let key = "サケ\t咲け"
+        HaniWordLearningLift.clearWithheld()
+        HaniWordLearningLift.noteWithheld(key: key, amount: 3, isDangling: true)
+        XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([top, filler, chosen], reading: "さけ").map(\.text), ["ほか", "咲け", "べつ"])
+        HaniWordLearningLift.noteWithheld(key: key, amount: 3)
+        HaniWordLearningLift.noteWithheld(key: key, amount: 0, isDangling: true)
+        XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([top, filler, chosen], reading: "さけ").map(\.text), ["咲け", "ほか", "べつ"])
+    }
+
+    /// 後ろに た・ない・ば などが要る形 (咲い・咲か・咲け) の学習の語: 入力の終わりに来たときは持ち上げを引き、同じ読みの打ち直しでも 1 番目には置かない。
+    /// 終わりに置ける形 (名詞・連用形・基本形) は今までどおり
+    func testLearnedFormsThatNeedAFollowingWord() {
+        let saved = (HaniWordLearningLift.enabled, HaniWordLearningLift.firstLift, HaniWordLearningLift.maxLift, HaniWordLearningLift.exactLift, HaniWordLearningLift.holdsBackDanglingForms)
+        defer {
+            (HaniWordLearningLift.enabled, HaniWordLearningLift.firstLift, HaniWordLearningLift.maxLift, HaniWordLearningLift.exactLift, HaniWordLearningLift.holdsBackDanglingForms) = saved
+            HaniWordLearningLift.clearWithheld()
+        }
+        HaniWordLearningLift.enabled = true
+        HaniWordLearningLift.firstLift = 1
+        HaniWordLearningLift.maxLift = 4
+        HaniWordLearningLift.exactLift = .infinity
+        HaniWordLearningLift.holdsBackDanglingForms = true
+        let learnedValue = PValue(-1 - 4 / 2.0 - 3 * Foundation.pow(1 - 2.0 / 255, 3))
+        // 咲い (連用タ接続 687)・咲か (未然形 683)・咲け (仮定形 675) は後ろの語が要る。咲き (連用形 689)・名詞 (1285) は要らない
+        for (word, ruby, cid, needs) in [("咲い", "サイ", 687, true), ("咲か", "サカ", 683, true), ("咲け", "サケ", 675, true), ("咲き", "サキ", 689, false), ("際", "サイ", 1285, false)] {
+            HaniWordLearningLift.clearWithheld()
+            let dictionary = DicdataElement(word: word, ruby: ruby, cid: cid, mid: 4, value: -9)
+            var learned = DicdataElement(word: word, ruby: ruby, cid: cid, mid: 4, value: learnedValue)
+            learned.metadata = .isLearned
+            var elements: [(element: DicdataElement, endIndex: Lattice.LatticeIndex)] = [(dictionary, .surface(1)), (learned, .surface(1))]
+            DicdataStore.capLearnedValues(&elements)
+            // 格子の節の点は今までどおり 1 回分だけ持ち上がる (た が続けばこの点でつながる)
+            XCTAssertEqual(Float(elements[1].element.value()), -8, accuracy: 0.05, word)
+            XCTAssertEqual(HaniWordLearningLift.needsFollowingWord(learned), needs, word)
+            XCTAssertEqual(Float(HaniWordLearningLift.danglingLift(of: elements[1].element)), needs ? 1 : 0, accuracy: 0.05, word)
+            XCTAssertEqual(HaniWordLearningLift.danglingLift(of: dictionary), 0, word)
+
+            let top = Candidate(text: "ほか", value: -7, composingCount: .surfaceCount(2), lastMid: 4, data: [DicdataElement(word: "ほか", ruby: ruby, cid: 1285, mid: 4, value: -7)])
+            let filler = Candidate(text: "べつ", value: -7.5, composingCount: .surfaceCount(2), lastMid: 4, data: [DicdataElement(word: "べつ", ruby: ruby, cid: 1285, mid: 4, value: -7.5)])
+            let chosen = Candidate(text: word, value: needs ? -9 : -8, composingCount: .surfaceCount(2), lastMid: 4, data: [elements[1].element])
+            let order = HaniWordLearningLift.promotingExactLearned([top, filler, chosen], reading: ruby).map(\.text)
+            XCTAssertEqual(order, needs ? ["ほか", word, "べつ"] : [word, "ほか", "べつ"], word)
+        }
+        // それだけで文が終わる形は対象に入れない: たら (433)・なら (452)・だろ (455)・でしょ (463)、動詞の 仮定縮約 (677)・命令ｙｏ (642)
+        for cid in [433, 452, 455, 463, 677, 642] {
+            XCTAssertFalse(HaniWordLearningLift.needsFollowingWord(DicdataElement(word: "例", ruby: "レイ", cid: cid, mid: 4, value: -9)), "\(cid)")
+        }
+        // 切ったときは前の形 (打ち直しとみなして 1 番目へ)
+        HaniWordLearningLift.holdsBackDanglingForms = false
+        HaniWordLearningLift.clearWithheld()
+        let dictionary = DicdataElement(word: "咲い", ruby: "サイ", cid: 687, mid: 4, value: -9)
+        var learned = DicdataElement(word: "咲い", ruby: "サイ", cid: 687, mid: 4, value: learnedValue)
+        learned.metadata = .isLearned
+        var elements: [(element: DicdataElement, endIndex: Lattice.LatticeIndex)] = [(dictionary, .surface(1)), (learned, .surface(1))]
+        DicdataStore.capLearnedValues(&elements)
+        XCTAssertEqual(HaniWordLearningLift.danglingLift(of: elements[1].element), 0)
+        let top = Candidate(text: "ほか", value: -7, composingCount: .surfaceCount(2), lastMid: 4, data: [DicdataElement(word: "ほか", ruby: "サイ", cid: 1285, mid: 4, value: -7)])
+        let chosen = Candidate(text: "咲い", value: -8, composingCount: .surfaceCount(2), lastMid: 4, data: [elements[1].element])
+        XCTAssertEqual(HaniWordLearningLift.promotingExactLearned([top, chosen], reading: "さい").first?.text, "咲い")
+    }
+
     /// 同じ字の候補をまとめるとき: 残すほう (値の高いほう) に学習の印が無く、もう一方にあれば、中身は印のあるほう・値は高いほう。字と値は替わらない
     func testMergingSameTextKeepsLearnedMark() {
         let saved = HaniWordLearningLift.enabled

@@ -40,8 +40,20 @@ public enum HaniWordLearningLift {
     private static let withheldLock = NSLock()
     nonisolated(unsafe) private static var withheld: [String: Float] = [:]
 
-    static func noteWithheld(key: String, amount: Float) {
+    /// それだけで選んで覚えた (後ろの語が要る形でない) 学習の要素の (読み<TAB>表記)
+    nonisolated(unsafe) private static var selectedAlone: Set<String> = []
+
+    /// isDangling: 後ろの語が要る形で覚えた要素か。同じ字をそれだけで選んでもいれば (learnedAsSelected)、そちらの差を使う
+    static func noteWithheld(key: String, amount: Float, isDangling: Bool = false) {
         withheldLock.lock(); defer { withheldLock.unlock() }
+        if !isDangling {
+            if selectedAlone.count >= 4096 {
+                selectedAlone.removeAll()
+            }
+            selectedAlone.insert(key)
+        } else if selectedAlone.contains(key) {
+            return
+        }
         if amount > 0 {
             if withheld.count >= 4096 && withheld[key] == nil {
                 withheld.removeAll()
@@ -52,10 +64,94 @@ public enum HaniWordLearningLift {
         }
     }
 
+    /// 後ろに た・ない・ば・う などが要る形 (動詞・形容詞の 連用タ接続・未然形・仮定形 など) で終わる語か。
+    /// 「書いた」を確定すると「書い」＋「た」として覚えるが、利用者が選んだのは「書いた」で、「書い」だけで終わる語ではない。
+    /// この形の学習の語は、入力の終わりに来たときは持ち上げず (danglingLift)、同じ読みの打ち直しでも 1 番目には置かず (promotingExactLearned)、
+    /// 予測にも出さない。後ろに た などが続くときの持ち上げは今までどおり。
+    /// 予測の終わりに置けない品詞の表 (DicdataStore.predictionUsable) を使うが、それだけで文が終わる形は入れない:
+    /// 助動詞 (「行ったら」の たら・なら・だろ・でしょ は 仮定形・未然形)、動詞・形容詞の 仮定縮約 (「書きゃ」「早けりゃ」) と 命令ｙｏ (「見よ」)
+    static func needsFollowingWord(_ element: DicdataElement) -> Bool {
+        followingWordNeeded.indices.contains(element.rcid) && followingWordNeeded[element.rcid]
+    }
+
+    private static let followingWordNeeded: [Bool] = DicdataStore.predictionUsable.enumerated().map { cid, usable in
+        !usable && !(147 ... 554).contains(cid) && !sentenceFinalForms.contains(cid)
+    }
+
+    /// 動詞・形容詞の 仮定縮約 と 命令ｙｏ の品詞の番号 (left-id.def から機械的に取った)
+    private static let sentenceFinalForms: Set<Int> = [
+        // 仮定縮約
+        15, 16, 17, 18, 41, 42, 59, 60, 61, 62, 63, 64, 94, 95, 109, 110, 111, 112, 135, 136, 562, 572, 582, 591, 598, 618, 627, 677, 678, 693, 694, 709, 710, 722, 730, 737, 745, 753, 761, 770, 771, 791, 869, 878, 885, 896, 906, 917, 918, 932, 948, 949, 950, 951, 952, 987, 988, 989, 990, 1017, 1018, 1033, 1034, 1035, 1036, 1058, 1078, 1079, 1080, 1081, 1082, 1083, 1084, 1085, 1086, 1087, 1088, 1089, 1090, 1212, 1213, 1214, 1215,
+        // 命令ｙｏ
+        569, 579, 589, 596, 609, 624, 634, 642, 648, 654, 660, 666, 673, 860, 866, 875, 903, 913, 928, 929, 939
+    ]
+
+    /// 覚える前に、選んだ形に合わせて終わりの語の品詞を直す: 動詞には、後ろの語が要る形と、それだけで終わる形の、字も読みも同じ物がある
+    /// (五段の「残せ」は 仮定形 と 命令形、一段の「替え」は 未然形 と 連用形)。候補には辞書の値の高い方の品詞が付くが、
+    /// その字で終わる候補を選んだなら、選んだのはそれだけで終わる形なので、そちらの品詞で覚える
+    /// (前のままだと、後ろの語が要る形とみなして、打ち直しても 1 番目に来ない)
+    static func learnedAsSelected(_ data: [DicdataElement]) -> [DicdataElement] {
+        guard var last = data.last, let form = selectedForms[last.rcid] else {
+            return data
+        }
+        if last.lcid == last.rcid {
+            last.lcid = form
+        }
+        last.rcid = form
+        return data.dropLast() + [last]
+    }
+
+    /// 後ろの語が要る形 → 字も読みも同じ、それだけで終わる形の品詞の番号 (left-id.def から機械的に取った)
+    private static let selectedForms: [Int: Int] = [
+        // 五段など: 仮定形 → 命令ｅ
+        611: 615, 675: 685, 676: 686, 691: 701, 692: 702, 707: 717, 708: 718, 721: 726, 729: 734, 736: 741, 744: 749, 752: 757, 760: 765, 768: 784, 769: 785, 790: 796, 800: 808, 801: 809, 814: 826, 815: 827, 816: 828, 835: 838, 840: 843, 845: 848, 850: 853, 877: 882, 884: 892, 943: 968, 944: 969, 945: 970, 946: 971, 947: 972, 983: 1003, 984: 1004, 985: 1005, 986: 1006, 1015: 1025, 1016: 1026, 1029: 1049, 1030: 1050, 1031: 1051, 1032: 1052, 1057: 1062, 1065: 1169, 1066: 1170, 1067: 1171, 1068: 1172, 1069: 1173, 1070: 1174, 1071: 1175, 1072: 1176, 1073: 1177, 1074: 1178, 1075: 1179, 1076: 1180, 1077: 1181, 1208: 1232, 1209: 1233, 1210: 1234, 1211: 1235, 1248: 1264, 1249: 1265, 1250: 1266, 1251: 1267, 1276: 1279,
+        // 一段など: 未然形 → 連用形
+        606: 610, 622: 625, 630: 635, 641: 643, 647: 649, 653: 655, 659: 661, 665: 667, 672: 674, 859: 861, 865: 867, 873: 876, 925: 930, 935: 940,
+        // 一段など: 未然ウ接続 → 命令ｙｏ
+        566: 569, 576: 579, 594: 596, 621: 624, 629: 634, 671: 673, 872: 875, 900: 903, 910: 913, 923: 928, 924: 929, 934: 939
+    ]
+
+    /// 入力の終わりに来た学習の語の扱いを切るとき (前後を比べる試験用) は false
+    nonisolated(unsafe) public static var holdsBackDanglingForms = true
+
+    /// 予測に出さない学習の語か (後ろの語が要る形)
+    static func isDanglingForm(_ element: DicdataElement) -> Bool {
+        enabled && holdsBackDanglingForms && needsFollowingWord(element)
+    }
+
+    /// 後ろの語が要る形の学習の語に、格子で足した持ち上げ ((読み<TAB>表記<TAB>品詞) → 辞書の値との差)
+    nonisolated(unsafe) private static var danglingLifts: [String: Float] = [:]
+
+    private static func danglingKey(_ element: DicdataElement) -> String {
+        element.ruby + "\t" + element.word + "\t" + String(element.rcid)
+    }
+
+    static func noteDanglingLift(_ element: DicdataElement, amount: Float) {
+        guard needsFollowingWord(element) else {
+            return
+        }
+        withheldLock.lock(); defer { withheldLock.unlock() }
+        if danglingLifts.count >= 4096 {
+            danglingLifts.removeAll()
+        }
+        danglingLifts[danglingKey(element)] = max(0, amount)
+    }
+
+    /// 入力の終わりに来た語の点から引く持ち上げ (学習の語でない・後ろの語が要らない形なら 0)
+    static func danglingLift(of element: DicdataElement) -> PValue {
+        guard enabled, holdsBackDanglingForms, element.metadata.contains(.isLearned), needsFollowingWord(element) else {
+            return 0
+        }
+        withheldLock.lock(); defer { withheldLock.unlock() }
+        return PValue(danglingLifts[danglingKey(element)] ?? 0)
+    }
+
     /// 学習を忘れた・空にしたときに呼ぶ
     public static func clearWithheld() {
         withheldLock.lock(); defer { withheldLock.unlock() }
         withheld.removeAll()
+        selectedAlone.removeAll()
+        danglingLifts.removeAll()
     }
 
     /// 同じ字の 2 つの候補をまとめるときに残す候補。どちらを残すかは今までどおり (candidate のほうが値が高いか読みが長ければ candidate、でなければ kept)。
@@ -83,7 +179,8 @@ public enum HaniWordLearningLift {
 
     /// 入力の全体 (reading、ひらがなかカタカナ) が学習の要素の読みとちょうど同じとき、その要素の字の候補を、同じ並びの打ち直しの点で比べ直す。
     /// 1 番目の候補の値を越えるなら 1 番目に、越えなければ 2 番目に置く (その読みで選んだ語が一覧の奥に沈まないように。ほかの候補の順は変えない)。
-    /// 別の文の一部として出るときは格子の点のまま
+    /// 別の文の一部として出るときは格子の点のまま。
+    /// 後ろの語が要る形 (needsFollowingWord) で終わる候補は、1 番目には置かない (2 番目まで。それだけで選んで覚えた字は別)
     public static func promotingExactLearned(_ candidates: [Candidate], reading: String) -> [Candidate] {
         guard enabled, candidates.count > 1, let top = candidates.first else {
             return candidates
@@ -91,15 +188,24 @@ public enum HaniWordLearningLift {
         let ruby = reading.toKatakana()
         withheldLock.lock()
         let table = withheld
+        let alone = selectedAlone
         withheldLock.unlock()
         guard !table.isEmpty else {
             return candidates
         }
-        let topValue = top.value + PValue(table[ruby + "\t" + top.text] ?? 0)
+        func isDangling(_ candidate: Candidate) -> Bool {
+            holdsBackDanglingForms && !alone.contains(ruby + "\t" + candidate.text) && candidate.data.last.map(needsFollowingWord) ?? false
+        }
+        let topValue = top.value + PValue(isDangling(top) ? 0 : table[ruby + "\t" + top.text] ?? 0)
         var bestIndex: Int? = nil
         var bestValue: PValue = 0
+        var danglingIndex: Int? = nil
         for (index, candidate) in candidates.enumerated().dropFirst() {
             guard let amount = table[ruby + "\t" + candidate.text], candidate.data.map(\.ruby).joined() == ruby else {
+                continue
+            }
+            if isDangling(candidate) {
+                danglingIndex = danglingIndex ?? index
                 continue
             }
             let value = candidate.value + PValue(amount)
@@ -108,10 +214,10 @@ public enum HaniWordLearningLift {
                 bestIndex = index
             }
         }
-        guard let bestIndex else {
+        let target = bestIndex != nil && bestValue > topValue ? 0 : 1
+        guard let bestIndex = bestIndex ?? danglingIndex else {
             return candidates
         }
-        let target = bestValue > topValue ? 0 : 1
         guard bestIndex > target else {
             return candidates
         }

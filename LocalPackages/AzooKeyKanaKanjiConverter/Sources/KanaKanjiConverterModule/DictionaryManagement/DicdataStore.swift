@@ -826,7 +826,8 @@ public final class DicdataStore {
             let lift = HaniWordLearningLift.lift(units: units)
             let capped = min(learned, base + PValue(lift))
             let exact = min(learned, base + PValue(max(lift, HaniWordLearningLift.exactLift)))
-            HaniWordLearningLift.noteWithheld(key: key, amount: Float(exact - capped))
+            HaniWordLearningLift.noteWithheld(key: key, amount: Float(exact - capped), isDangling: HaniWordLearningLift.isDanglingForm(element))
+            HaniWordLearningLift.noteDanglingLift(element, amount: Float(capped - base))
             if capped < learned {
                 elements[i].element = element.adjustedData(capped - learned)
             }
@@ -1121,8 +1122,12 @@ public final class DicdataStore {
             if includeExactMatch, memoryDictIndices.count < maxCount {
                 memoryDictIndices.append(contentsOf: self.perfectMatchingSearch(query: "memory", charIDs: charIDs, state: state))
             }
-            result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: "memory", indices: Set(consume memoryDictIndices), state: state))
-            result.append(contentsOf: self.filterLearned(state.learningMemoryManager.temporaryPrefixMatch(charIDs: charIDs), state: state))
+            // HaniWord (iPad): 後ろに た・ない・ば などが要る形の学習の語 (「咲いた」を選んだときの「咲い」) は、辞書の語と同じく予測に出さない
+            // (続く語とつないだ「咲いた」は今までどおり出る)
+            result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: "memory", indices: Set(consume memoryDictIndices), state: state)
+                .filter { !HaniWordLearningLift.isDanglingForm($0) })
+            result.append(contentsOf: self.filterLearned(state.learningMemoryManager.temporaryPrefixMatch(charIDs: charIDs), state: state)
+                .filter { !HaniWordLearningLift.isDanglingForm($0) })
         }
         // HaniWord (iPad): 顔文字の予測も、格子と同じく値を大きく下げる (HaniWordKaomoji)
         if HaniWordKaomoji.isEnabled {

@@ -308,7 +308,8 @@ package final class DicdataStoreState {
     }
 
     func forgetMemory(_ candidate: Candidate) {
-        self.learningMemoryManager.forgetMemory(data: candidate.data)
+        // 終わりの語の品詞を直して覚えた物 (learnedAsSelected) も一緒に忘れる
+        self.learningMemoryManager.forgetMemory(data: candidate.data + HaniWordLearningLift.learnedAsSelected(candidate.data).suffix(1))
         self.resetMemoryLOUDSCache()
     }
 
@@ -320,10 +321,11 @@ package final class DicdataStoreState {
         if !candidate.isLearningTarget {
             return
         }
+        let data = HaniWordLearningLift.learnedAsSelected(candidate.data)
         if let previous {
-            self.learningMemoryManager.update(data: [previous] + candidate.data, units: units)
+            self.learningMemoryManager.update(data: [previous] + data, units: units)
         } else {
-            self.learningMemoryManager.update(data: candidate.data, units: units)
+            self.learningMemoryManager.update(data: data, units: units)
         }
     }
     /// HaniWord (iPad): 覚えている語の最後に使った日だけを新しくする (回数は足さない)
