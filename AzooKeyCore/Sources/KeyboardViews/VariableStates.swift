@@ -151,7 +151,18 @@ public final class VariableStates: ObservableObject {
     @MainActor @Published private(set) public var textContentType: UITextContentType?
 
     /// `ResultModel`の変数
-    @Published public var resultModel = ResultModel()
+    /// HaniWord: 選ばれた候補の位置だけが替わったときは、この状態を見る画面の全部 (全部のキーなど) には知らせず、resultSelection だけで知らせる
+    public var resultModel = ResultModel() {
+        willSet {
+            if !newValue.differsOnlyInSelection(from: self.resultModel) {
+                self.objectWillChange.send()
+            }
+        }
+        didSet {
+            self.resultSelection.update(self.resultModel.selection)
+        }
+    }
+    let resultSelection = ResultSelectionState()
 
     // Bool値の変数はここにまとめる
     @Published public var boolStates = BoolStates()
@@ -188,7 +199,14 @@ public final class VariableStates: ObservableObject {
 
     /// 周囲のテキストが変化した場合にインクリメントする値。変化の検出に利用する。
     /// - note: この値がどれだけ変化するかは実装によるので、変化量は意味をなさない。
-    @Published public var textChangedCount: Int = 0
+    /// HaniWord: 替わったときだけ知らせる (キーを押すたびに同じ値でも書かれ、そのたびに画面の全部が描き直されていた)
+    public var textChangedCount: Int = 0 {
+        willSet {
+            if newValue != self.textChangedCount {
+                self.objectWillChange.send()
+            }
+        }
+    }
 
     public struct UndoAction: Equatable {
         public init(action: ActionType, textChangedCount: Int) {
@@ -215,9 +233,11 @@ public final class VariableStates: ObservableObject {
     @Published public var reportDetailState: ReportDetailState?
 
     public func setSurroundingText(leftSide: String, center: String, rightSide: String) {
-        self.surroundingText.leftSideText = leftSide
-        self.surroundingText.centerText = center
-        self.surroundingText.rightSideText = rightSide
+        // HaniWord: 同じ値を書いても画面の全部が描き直されるので、替わったときだけ書く (候補を送るだけのときは替わらない)
+        let newValue = SurroundingText(leftSideText: leftSide, centerText: center, rightSideText: rightSide)
+        if self.surroundingText != newValue {
+            self.surroundingText = newValue
+        }
     }
 
     @MainActor public var isShowingPrimaryResults: Bool {
@@ -376,11 +396,13 @@ public final class VariableStates: ObservableObject {
     }
 
     @MainActor public func setEnterKeyState(_ state: RoughEnterKeyState) {
-        switch state {
-        case .return:
-            self.enterKeyState = .return(returnKeyType)
-        case .complete:
-            self.enterKeyState = .complete
+        let newValue: EnterKeyState = switch state {
+        case .return: .return(returnKeyType)
+        case .complete: .complete
+        }
+        // HaniWord: 替わったときだけ書く (同じ値でも書くと画面の全部が描き直される)
+        if self.enterKeyState != newValue {
+            self.enterKeyState = newValue
         }
     }
 

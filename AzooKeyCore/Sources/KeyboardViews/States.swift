@@ -52,7 +52,7 @@ public enum RoughEnterKeyState: Sendable {
     case complete
 }
 
-public enum EnterKeyState: Sendable {
+public enum EnterKeyState: Equatable, Sendable {
     case complete   // 決定
     case `return`(UIReturnKeyType)   // 改行
 }

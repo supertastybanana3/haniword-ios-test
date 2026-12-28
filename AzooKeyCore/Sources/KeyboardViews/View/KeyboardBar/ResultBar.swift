@@ -58,17 +58,6 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
         self._isResultViewExpanded = isResultViewExpanded
     }
 
-    /// iPad の純正の見た目のテーマか
-    private var usesNativePadStyle: Bool {
-        theme == Extension.ThemeExtension.nativePad && theme != Extension.ThemeExtension.native
-    }
-
-    /// 純正の iPad の候補の字の大きさ（漢字の高さ約 18.5pt から）。設定で大きさを決めていればそれを使う
-    private var nativePadCandidateFontSize: CGFloat {
-        let preference = Extension.SettingProvider.resultViewFontSize
-        return preference == -1 ? 21 : CGFloat(preference)
-    }
-
     /// HaniWord: 今出してよい「取り消す」(登録したあと文書が変わっていないもの)
     private var currentUndoAction: VariableStates.UndoAction? {
         guard let undo = variableStates.undoAction, undo.textChangedCount == variableStates.textChangedCount else {
@@ -169,90 +158,13 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
                         }
                         .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight))
                     }
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        ScrollViewReader {scrollViewProxy in
-                            // 純正の iPad は候補の字の間が約 40pt（候補の左右の 10pt ずつに 20pt を足す）
-                            LazyHStack(spacing: usesNativePadStyle ? 20 : 0) {
-                                ForEach(variableStates.resultModel.resultData, id: \.id) {(data: ResultData) in
-                                    switch data.candidate.label {
-                                    case .text(let value):
-                                        if data.candidate.inputable {
-                                            #if HANIWORD_DRAW_COUNT
-                                            let _ = (HaniWordDrawCount.candidates += 1)
-                                            #endif
-                                            Button(action: {
-                                                KeyboardFeedback<Extension>.click()
-                                                self.pressed(data)
-                                            }, label: {
-                                                // HaniWord: 「直」「読」の印の候補は、候補の字の全体に細い下線 (空白では選ばれず、タップで選ぶ候補だと分かるように)
-                                                let marked = data.candidate.typoMark || data.candidate.misreadingNote != nil
-                                                HStack(alignment: .lastTextBaseline, spacing: 2) {
-                                                    if usesNativePadStyle {
-                                                        Text(Design.fonts.forceJapaneseFont(text: value))
-                                                            .font(.system(size: nativePadCandidateFontSize).weight(theme.textFont.weight))
-                                                            .underline(marked, pattern: .solid, color: Color.secondary.opacity(0.6))
-                                                    } else {
-                                                        Text(
-                                                            Design.fonts.forceJapaneseFont(
-                                                                text: value,
-                                                                theme: theme,
-                                                                userSizePrefrerence: Extension.SettingProvider.resultViewFontSize
-                                                            )
-                                                        )
-                                                        .underline(marked, pattern: .solid, color: Color.secondary.opacity(0.6))
-                                                    }
-                                                    // HaniWord: 隣のキーの打ち間違いを直した候補の印
-                                                    if data.candidate.typoMark {
-                                                        Text("直")
-                                                            .font(.system(size: 10))
-                                                            .foregroundStyle(.secondary)
-                                                            .accessibilityLabel("打ち間違いを直した候補")
-                                                    }
-                                                    // HaniWord: 読み間違いの本来の形の候補の印 (注記の全文は長押しの一覧)
-                                                    if let note = data.candidate.misreadingNote {
-                                                        Text("読")
-                                                            .font(.system(size: 10))
-                                                            .foregroundStyle(.secondary)
-                                                            .accessibilityLabel(note)
-                                                    }
-                                                }
-                                            })
-                                            .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight, hitHeight: hitHeight, selected: .init(selection: variableStates.resultModel.selection, index: data.id)))
-                                            .accessibilityIdentifier("keyboard-candidate-\(data.id)")
-                                            .contextMenu {
-                                                ResultContextMenuView(candidate: data.candidate, displayResetLearningButton: Extension.SettingProvider.canResetLearningForCandidate, index: data.id)
-                                            }
-                                            .id(data.id)
-                                        } else {
-                                            Text(Design.fonts.forceJapaneseFont(text: value, theme: theme, userSizePrefrerence: Extension.SettingProvider.resultViewFontSize))
-                                                .underline(true, color: .accentColor)
-                                        }
-                                    case .systemImage(let name, let accessibilityLabel):
-                                        Button {
-                                            KeyboardFeedback<Extension>.click()
-                                            self.pressed(data)
-                                        } label: {
-                                            Image(systemName: name)
-                                                .accessibilityLabel(accessibilityLabel ?? name)
-                                                .font(Design.fonts.resultViewFont(theme: theme, userSizePrefrerence: Extension.SettingProvider.resultViewFontSize))
-                                        }
-                                        .buttonStyle(ResultButtonStyle<Extension>(height: buttonHeight, hitHeight: hitHeight, selected: .init(selection: variableStates.resultModel.selection, index: data.id)))
-                                        .accessibilityIdentifier("keyboard-candidate-\(data.id)")
-                                        .id(data.id)
-                                    }
-                                }
-                            }
-                            .onChange(of: variableStates.resultModel.updateResult) { (_, _) in
-                                scrollViewProxy.scrollTo(0, anchor: .trailing)
-                            }
-                            .onChange(of: variableStates.resultModel.selection) { (_, newValue) in
-                                if let newValue {
-                                    // 純正の iPad は、スペースで選んだ候補が候補欄の左端に来るよう送る
-                                    scrollViewProxy.scrollTo(newValue, anchor: usesNativePadStyle ? .leading : .center)
-                                }
-                            }
-                        }
-                    }
+                    ResultCandidateList<Extension>(
+                        variableStates: variableStates,
+                        model: variableStates.resultModel,
+                        selectionState: variableStates.resultSelection,
+                        buttonHeight: buttonHeight,
+                        hitHeight: hitHeight
+                    )
                     .zIndex(0)
                 }
             }
@@ -261,13 +173,167 @@ struct ResultBar<Extension: ApplicationSpecificKeyboardViewExtension>: View {
         .transaction { $0.animation = nil }
     }
 
-    private func pressed(_ data: ResultData) {
-        self.action.prepareReportSuggestion(candidate: data.candidate, index: data.id, variableStates: variableStates)
-        self.action.notifyComplete(data.candidate, variableStates: variableStates)
-    }
-
     private func expand() {
         self.isResultViewExpanded = true
+    }
+}
+
+/// HaniWord: 横に並ぶ候補。選ばれた候補の位置が替わったときは、ここだけを描き直す (ほかの画面・全部のキーは描き直さない)。
+/// テーマの比べと設定の読み出しは候補ごとに行わず、ここで 1 回だけ行って候補に渡す
+@MainActor
+private struct ResultCandidateList<Extension: ApplicationSpecificKeyboardViewExtension>: View {
+    @Environment(Extension.Theme.self) private var theme
+    let variableStates: VariableStates
+    /// 候補の中身。選択の位置は古いことがあるので、selectionState の方を見る
+    let model: ResultModel
+    @ObservedObject var selectionState: ResultSelectionState
+    let buttonHeight: CGFloat
+    let hitHeight: CGFloat
+
+    var body: some View {
+        // iPad の純正の見た目のテーマか
+        let usesNativePadStyle = theme == Extension.ThemeExtension.nativePad && theme != Extension.ThemeExtension.native
+        let fontSizePreference = Extension.SettingProvider.resultViewFontSize
+        let selection = selectionState.selection
+        ScrollView(.horizontal, showsIndicators: false) {
+            ScrollViewReader {scrollViewProxy in
+                // 純正の iPad は候補の字の間が約 40pt（候補の左右の 10pt ずつに 20pt を足す）
+                LazyHStack(spacing: usesNativePadStyle ? 20 : 0) {
+                    ForEach(model.resultData, id: \.id) {(data: ResultData) in
+                        ResultCandidateRow<Extension>(
+                            data: data,
+                            variableStates: variableStates,
+                            appearance: .init(
+                                id: data.id,
+                                contentRevision: model.contentRevision,
+                                selected: .init(selection: selection, index: data.id),
+                                buttonHeight: buttonHeight,
+                                hitHeight: hitHeight,
+                                fontSizePreference: fontSizePreference,
+                                usesNativePadStyle: usesNativePadStyle
+                            )
+                        )
+                        .equatable()
+                        .id(data.id)
+                    }
+                }
+                .onChange(of: model.updateResult) { (_, _) in
+                    scrollViewProxy.scrollTo(0, anchor: .trailing)
+                }
+                .onChange(of: selection) { (_, newValue) in
+                    if let newValue {
+                        // 純正の iPad は、スペースで選んだ候補が候補欄の左端に来るよう送る
+                        scrollViewProxy.scrollTo(newValue, anchor: usesNativePadStyle ? .leading : .center)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// HaniWord: 候補欄の候補 1 つ。見た目を決める値 (appearance) が替わったときだけ描き直す
+@MainActor
+private struct ResultCandidateRow<Extension: ApplicationSpecificKeyboardViewExtension>: View, Equatable {
+    struct Appearance: Equatable, Sendable {
+        var id: Int
+        /// 候補の中身の番号。同じ番号なら、同じ id の候補は同じ物
+        var contentRevision: Int
+        var selected: ResultSelectionAppearance
+        var buttonHeight: CGFloat
+        var hitHeight: CGFloat
+        var fontSizePreference: Double
+        var usesNativePadStyle: Bool
+    }
+
+    @Environment(Extension.Theme.self) private var theme
+    @Environment(\.userActionManager) private var action
+    let data: ResultData
+    /// 押したときに渡すだけなので、替わったことの知らせは受け取らない
+    let variableStates: VariableStates
+    let appearance: Appearance
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.appearance == rhs.appearance
+    }
+
+    private var buttonStyle: ResultButtonStyle<Extension> {
+        .init(
+            height: appearance.buttonHeight,
+            hitHeight: appearance.hitHeight,
+            selected: appearance.selected,
+            userSizePreference: appearance.fontSizePreference,
+            usesNativePadStyle: appearance.usesNativePadStyle
+        )
+    }
+
+    private func attributedText(_ value: String) -> AttributedString {
+        Design.fonts.forceJapaneseFont(text: value, theme: theme, userSizePrefrerence: appearance.fontSizePreference)
+    }
+
+    var body: some View {
+        #if HANIWORD_DRAW_COUNT
+        let _ = (HaniWordDrawCount.candidates += 1)
+        #endif
+        switch data.candidate.label {
+        case .text(let value):
+            if data.candidate.inputable {
+                Button(action: self.pressed) {
+                    self.textLabel(value)
+                }
+                .buttonStyle(self.buttonStyle)
+                .accessibilityIdentifier("keyboard-candidate-\(data.id)")
+                .contextMenu {
+                    ResultContextMenuView(candidate: data.candidate, displayResetLearningButton: Extension.SettingProvider.canResetLearningForCandidate, index: data.id)
+                }
+            } else {
+                Text(self.attributedText(value))
+                    .underline(true, color: .accentColor)
+            }
+        case .systemImage(let name, let accessibilityLabel):
+            Button(action: self.pressed) {
+                Image(systemName: name)
+                    .accessibilityLabel(accessibilityLabel ?? name)
+                    .font(Design.fonts.resultViewFont(theme: theme, userSizePrefrerence: appearance.fontSizePreference))
+            }
+            .buttonStyle(self.buttonStyle)
+            .accessibilityIdentifier("keyboard-candidate-\(data.id)")
+        }
+    }
+
+    private func textLabel(_ value: String) -> some View {
+        // HaniWord: 「直」「読」の印の候補は、候補の字の全体に細い下線 (空白では選ばれず、タップで選ぶ候補だと分かるように)
+        let marked = data.candidate.typoMark || data.candidate.misreadingNote != nil
+        return HStack(alignment: .lastTextBaseline, spacing: 2) {
+            if appearance.usesNativePadStyle {
+                // 純正の iPad の候補の字の大きさ（漢字の高さ約 18.5pt から）。設定で大きさを決めていればそれを使う
+                Text(Design.fonts.forceJapaneseFont(text: value))
+                    .font(.system(size: appearance.fontSizePreference == -1 ? 21 : CGFloat(appearance.fontSizePreference)).weight(theme.textFont.weight))
+                    .underline(marked, pattern: .solid, color: Color.secondary.opacity(0.6))
+            } else {
+                Text(self.attributedText(value))
+                    .underline(marked, pattern: .solid, color: Color.secondary.opacity(0.6))
+            }
+            // HaniWord: 隣のキーの打ち間違いを直した候補の印
+            if data.candidate.typoMark {
+                Text("直")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("打ち間違いを直した候補")
+            }
+            // HaniWord: 読み間違いの本来の形の候補の印 (注記の全文は長押しの一覧)
+            if let note = data.candidate.misreadingNote {
+                Text("読")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(note)
+            }
+        }
+    }
+
+    private func pressed() {
+        KeyboardFeedback<Extension>.click()
+        self.action.prepareReportSuggestion(candidate: data.candidate, index: data.id, variableStates: variableStates)
+        self.action.notifyComplete(data.candidate, variableStates: variableStates)
     }
 }
 
@@ -310,32 +376,37 @@ struct ResultContextMenuView: View {
     }
 }
 
-struct ResultButtonStyle<Extension: ApplicationSpecificKeyboardViewExtension>: ButtonStyle {
-    enum SelectionState: Sendable {
-        case nothing
-        case this
-        case other
-        init(selection: Int?, index: Int) {
-            if let selection {
-                if selection == index {
-                    self = .this
-                } else {
-                    self = .other
-                }
+/// 候補の選ばれ方 (何も選んでいない・この候補・ほかの候補)
+enum ResultSelectionAppearance: Equatable, Sendable {
+    case nothing
+    case this
+    case other
+    init(selection: Int?, index: Int) {
+        if let selection {
+            if selection == index {
+                self = .this
             } else {
-                self = .nothing
+                self = .other
             }
+        } else {
+            self = .nothing
         }
     }
+}
+
+struct ResultButtonStyle<Extension: ApplicationSpecificKeyboardViewExtension>: ButtonStyle {
     private let height: CGFloat
     private let hitHeight: CGFloat?
     private let userSizePreference: Double
-    private let selected: SelectionState
+    private let selected: ResultSelectionAppearance
+    /// 呼ぶ側で調べてあるときの値 (候補が多い所で、テーマの比べを候補ごとに繰り返さないため)
+    private let knownNativePadStyle: Bool?
 
     @Environment(Extension.Theme.self) private var theme
 
-    @MainActor init(height: CGFloat, hitHeight: CGFloat? = nil, selected: SelectionState = .nothing) {
-        self.userSizePreference = Extension.SettingProvider.resultViewFontSize
+    @MainActor init(height: CGFloat, hitHeight: CGFloat? = nil, selected: ResultSelectionAppearance = .nothing, userSizePreference: Double? = nil, usesNativePadStyle: Bool? = nil) {
+        self.userSizePreference = userSizePreference ?? Extension.SettingProvider.resultViewFontSize
+        self.knownNativePadStyle = usesNativePadStyle
         self.height = height
         self.hitHeight = hitHeight
         self.selected = selected
@@ -343,7 +414,7 @@ struct ResultButtonStyle<Extension: ApplicationSpecificKeyboardViewExtension>: B
 
     /// iPad の純正の見た目のテーマか
     private var usesNativePadStyle: Bool {
-        theme == Extension.ThemeExtension.nativePad && theme != Extension.ThemeExtension.native
+        knownNativePadStyle ?? (theme == Extension.ThemeExtension.nativePad && theme != Extension.ThemeExtension.native)
     }
 
     private func background(configuration: Configuration) -> any ShapeStyle {

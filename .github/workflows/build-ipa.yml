@@ -548,6 +548,7 @@ jobs:
             -only-testing:AzooKeyUtilsTests/NativePadSnapshotTests \
             -only-testing:AzooKeyUtilsTests/NativePadEmojiTests \
             -only-testing:AzooKeyUtilsTests/HaniWordShiftStatesTests \
+            -only-testing:AzooKeyUtilsTests/HaniWordSelectionPublishTests \
             -only-testing:KeyboardViewsTests/KeyboardLayoutTests \
             -only-testing:KeyboardViewsTests/HaniWordShiftKeyTests \
             -only-testing:KeyboardViewsTests/HaniWordTrackpadTests \
