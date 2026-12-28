@@ -131,7 +131,7 @@ final class HaniWordLearningLiftTests: XCTestCase {
         // 咲け 675 → 685、並べ (一段) 622 → 625。終わりの語だけを替え、続きの語がある形・終われる形は替えない
         XCTAssertEqual(HaniWordLearningLift.learnedAsSelected([element("もう", "モウ", 1281), element("咲け", "サケ", 675)]).map(\.rcid), [1281, 685])
         XCTAssertEqual(HaniWordLearningLift.learnedAsSelected([element("並べ", "ナラベ", 622)]).map(\.lcid), [625])
-        XCTAssertEqual(HaniWordLearningLift.learnedAsSelected([element("咲け", "サケ", 675), element("ば", "バ", 321)]).map(\.rcid), [675, 321])
+        XCTAssertEqual(HaniWordLearningLift.learnedAsSelected([element("咲け", "サケ", 675), element("ば", "バ", 318)]).map(\.rcid), [675, 318])
         XCTAssertEqual(HaniWordLearningLift.learnedAsSelected([element("咲い", "サイ", 687)]).map(\.rcid), [687])
         XCTAssertTrue(HaniWordLearningLift.learnedAsSelected([]).isEmpty)
 
