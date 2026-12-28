@@ -21,4 +21,29 @@ final class HaniWordLiveStagingTests: XCTestCase {
         XCTAssertEqual(HaniWordLiveStaging.placingLiveFirst(list, live: candidate("")).map(\.text), list.map(\.text))
         XCTAssertEqual(HaniWordLiveStaging.placingLiveFirst([], live: candidate("紙")).map(\.text), ["紙"])
     }
+
+    /// 手が止まって清書した前のほうの最後の語が、続きの語の切れ端だったら、清書を残すのはその語の前まで (前は切れ端が残って ビタ民 になった)
+    func testRefinedFrontGivesWayToAWordThatCrossesItsEnd() throws {
+        func candidate(_ words: [(String, String)]) -> Candidate {
+            let data = words.map { DicdataElement(word: $0.0, ruby: $0.1, cid: 0, mid: 0, value: 0) }
+            return Candidate(text: words.map(\.0).joined(), value: 0, composingCount: .inputCount(1), lastMid: 0, data: data)
+        }
+        func shown(_ front: [(String, String)], anchor: Int, joined: [(String, String)]) -> String? {
+            let data = candidate(front).data
+            let refined = HaniWordLiveStaging.RefinedFront(data: data, text: data.map(\.word).joined(), reading: data.map(\.ruby).joined(), anchorReadingCount: anchor)
+            let result = HaniWordLiveStaging.composite(front: refined, joined: candidate(joined), inputCount: 9)
+            XCTAssertEqual(result?.data.map(\.word).joined(), result?.text)
+            return result?.text
+        }
+        // つなぎは ビタ。続きの ミン と 1 語になる
+        XCTAssertEqual(shown([("野菜", "ヤサイ"), ("の", "ノ"), ("ビタ", "ビタ")], anchor: 2, joined: [("ビタミン", "ビタミン"), ("と", "ト")]), "野菜のビタミンと")
+        // つなぎは 本を。を から先だけが 1 語になるので、清書で選んだ 本 は残す
+        let book = [("昔", "ムカシ"), ("の", "ノ"), ("本", "ホン"), ("を", "ヲ")]
+        XCTAssertEqual(shown(book, anchor: 3, joined: [("翻", "ホン"), ("を通じて", "ヲツウジテ"), ("知る", "シル")]), "昔の本を通じて知る")
+        // つなぎの終わりで切れるときは、前のほうを全部残す
+        XCTAssertEqual(shown(book, anchor: 3, joined: [("翻", "ホン"), ("を", "ヲ"), ("読む", "ヨム")]), "昔の本を読む")
+        XCTAssertEqual(shown(book, anchor: 3, joined: [("翻を", "ホンヲ"), ("読む", "ヨム")]), "昔の本を読む")
+        // つなぎの後ろがない
+        XCTAssertNil(shown(book, anchor: 3, joined: [("翻", "ホン"), ("を", "ヲ")]))
+    }
 }

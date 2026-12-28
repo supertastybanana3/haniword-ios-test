@@ -1570,8 +1570,8 @@ final class InputManager {
         anchored.prefixComplete(composingCount: .surfaceCount(frontCount - front.anchorReadingCount))
         let anchoredResults = self.kanaKanjiConverter.requestCandidates(anchored, options: options).mainResults
         if let best = HaniWordCandidates.firstExactReading(anchoredResults, reading: anchored.convertTarget),
-           let rest = HaniWordLiveStaging.rest(of: best, anchorReadingCount: front.anchorReadingCount) {
-            return HaniWordLiveStaging.composite(front: front, rest: rest, inputCount: inputData.input.count)
+           let joined = HaniWordLiveStaging.composite(front: front, joined: best, inputCount: inputData.input.count) {
+            return joined
         }
         var restInput = inputData
         restInput.prefixComplete(composingCount: .surfaceCount(frontCount))

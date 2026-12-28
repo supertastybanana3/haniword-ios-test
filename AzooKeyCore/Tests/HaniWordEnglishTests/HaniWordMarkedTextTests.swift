@@ -188,8 +188,8 @@ import XCTest
                 anchored.prefixComplete(composingCount: .surfaceCount(front.reading.count - front.anchorReadingCount))
                 let anchoredResults = converter.requestCandidates(anchored, options: dictionaryOptions).mainResults
                 if let best = HaniWordCandidates.firstExactReading(anchoredResults, reading: anchored.convertTarget),
-                   let rest = HaniWordLiveStaging.rest(of: best, anchorReadingCount: front.anchorReadingCount) {
-                    text = live.setDraft(HaniWordLiveStaging.composite(front: front, rest: rest, inputCount: input.input.count), convertTarget: input.convertTarget, firstClauseCandidates: [])
+                   let joined = HaniWordLiveStaging.composite(front: front, joined: best, inputCount: input.input.count) {
+                    text = live.setDraft(joined, convertTarget: input.convertTarget, firstClauseCandidates: [])
                 }
             }
             let shown = text ?? live.updateWithNewResults(input, results, firstClauseResults: [], convertTargetCursorPosition: input.convertTargetCursorPosition, convertTarget: input.convertTarget)

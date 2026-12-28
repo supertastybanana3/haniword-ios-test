@@ -58,19 +58,39 @@ public enum HaniWordLiveStaging {
         )
     }
 
-    /// つなぎ (前のほうの最後の文節) ＋後ろ を変換した候補から、つなぎの読みの長さでちょうど切れる後ろの要素。切れなければ nil
-    public static func rest(of candidate: Candidate, anchorReadingCount: Int) -> [DicdataElement]? {
+    /// 前のほう (清書のまま) に、つなぎ (前のほうの最後の文節) ＋後ろ を辞書で変換した候補 joined の後ろを続けた候補。後ろがなければ nil。
+    ///
+    /// 語の途中で手が止まると、つなぎは続きの語の切れ端になり (びたみ|ん の ビタ)、joined ではつなぎの終わりを語がまたぐ (ビタミン)。
+    /// 前は、またぐときに後ろだけを変換していたので、切れ端が残って続きの字も崩れた (ビタ民)。今は、つなぎと joined の両方で語が切れる
+    /// いちばん後ろの所まで清書を残し、その後ろは joined に替える。つなぎの終わりで切れるときは、前と同じく前のほうを全部残す
+    public static func composite(front: RefinedFront, joined: Candidate, inputCount: Int) -> Candidate? {
+        guard joined.data.reduce(0, { $0 + $1.ruby.count }) > front.anchorReadingCount else {
+            return nil
+        }
+        // つなぎの中の、語の切れ目 (前のほうの終わりから数えた読みの長さ → 残す要素の数)
+        var kept = [0: front.data.count]
+        var fromEnd = 0
+        for index in front.data.indices.reversed() where fromEnd < front.anchorReadingCount {
+            fromEnd += front.data[index].ruby.count
+            kept[fromEnd] = kept[fromEnd] ?? index
+        }
+        var cut = (element: 0, kept: kept[front.anchorReadingCount] ?? front.data.count)
         var covered = 0
-        for (index, element) in candidate.data.enumerated() {
-            if covered == anchorReadingCount {
-                return Array(candidate.data[index...])
+        for (index, element) in joined.data.enumerated() where covered <= front.anchorReadingCount {
+            if let count = kept[front.anchorReadingCount - covered] {
+                cut = (index, count)
             }
             covered += element.ruby.count
-            if covered > anchorReadingCount {
-                return nil
-            }
         }
-        return nil
+        let rest = Array(joined.data[cut.element...])
+        guard cut.kept < front.data.count else {
+            return self.composite(front: front, rest: rest, inputCount: inputCount)
+        }
+        var shortened = front
+        shortened.data = Array(front.data[..<cut.kept])
+        shortened.text = shortened.data.map(\.word).joined()
+        shortened.reading = shortened.data.map(\.ruby).joined()
+        return self.composite(front: shortened, rest: rest, inputCount: inputCount)
     }
 
     /// 前のほう (清書のまま) と後ろ (辞書) を合わせた候補
