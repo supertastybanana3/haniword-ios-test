@@ -49,6 +49,8 @@
 - 語の並びの辞書の道の点 (Windows 版の fusionPathValue の式。iPad 版の名前は pathValue)。HaniWordHomophoneList が使う。
 - 読み全体を maxWords 語までで覆う辞書の語の並び (Windows 版の dictionaryCoverCandidates。dictionaryWordCandidates と同じく今の入力の格子を替えない)。
   HaniWordHomophoneList が、替える語の読みを 2 語 (語幹＋かなだけの語) で覆う同音語を引くのに使う。
+- iPad 版だけ: AI の変換で、前の入力から引き継いだ制約を満たす下書きが 1 つも無いときは、制約と引き継いだ格子を捨てて、辞書だけの変換から 1 回だけ
+  やり直す (zenzai.swift)。前はそのまま返し、変換した候補の無い一覧 (かな・カタカナの形だけ) になりえた。
 - iPad 版だけ: 前の格子を使い回すとき、前の変換の N_best が今より大きいと、遷移先の prevs が N_best より多いまま残り、updateNextNodes の insert が範囲の外で落ちた
   (組の表で語を N_best 50 で引いたあと、今の入力を N_best 10 で引き直したとき)。N_best 本までに詰めてから入れる (上流にもある形)。
 - iPad 版だけ: 英字 1 字の語 (表記＝読みの ASCII の英字・数字 1 字。日本語の入力で英字になった所は、その場で 1 字ずつ固有名詞の語になる) が続く所は、
@@ -82,3 +84,4 @@
   (ZShortcutTests・LearningOrderTests は Windows 版の server-swift/Tests/azookey-serverTests の z_shortcut_tests.swift・learning_order_tests.swift と同じ例)
 - Tests/KanaKanjiConverterModuleWithDefaultDictionaryTests/HaniWord/HaniWordLearningConversionTests.swift
 - Tests/KanaKanjiConverterModuleWithDefaultDictionaryTests/HaniWord/HaniWordDomainDictionaryTests.swift (分野辞書。自作の 1 語の辞書をその場で書き出して使う)
+- Tests/KanaKanjiConverterModuleWithDefaultDictionaryTests/HaniWord/HaniWordZenzDraftRetryTests.swift (満たせない制約を引き継いだときのやり直し。モデルは読まない)

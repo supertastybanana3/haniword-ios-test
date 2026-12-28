@@ -279,6 +279,8 @@ extension Kana2Kanji {
         defer {
             eosNode.prevs = insertedCandidates.map(\.0)
         }
+        /// 前の入力から引き継いだ格子を使うか (HaniWord: 引き継いだ制約の下書きが見つからず、やり直すときは使わない)
+        var reusesPreviousLattice = true
         var inferenceLimit = inferenceLimit
         var draftIteration = 0
         // Only reuse an evaluated prefix within this search. Prediction can evaluate the
@@ -315,7 +317,7 @@ extension Kana2Kanji {
                 preprocessedLattice = lattice
             } else {
                 // latticeがまだemptyの場合、zenzaiCache側に存在するキャッシュの活用を試みる
-                preprocessedLattice = zenzaiCache?.getPreprocessedLattice(
+                preprocessedLattice = !reusesPreviousLattice ? nil : zenzaiCache?.getPreprocessedLattice(
                     for: latticeInputData,
                     kanaKanji: self,
                     dicdataStoreState: dicdataStoreState
@@ -390,6 +392,15 @@ extension Kana2Kanji {
             draftIteration += 1
             guard var (index, candidate) = best else {
                 debug("best was not found!")
+                if insertedCandidates.isEmpty && !constraint.isEmpty {
+                    // HaniWord: 前の入力から引き継いだ制約を満たす下書きが 1 つも無い。このまま返すと変換した候補の無い一覧 (かな・カタカナの形だけ) に
+                    // なるので、制約と引き継いだ格子を捨てて、辞書だけの変換から 1 回だけやり直す (空の制約ではここに来ない。モデルの評価はまだ 1 回もしていない)
+                    constraint = PrefixConstraint([])
+                    lattice = Lattice()
+                    latticeIsComplete = true
+                    reusesPreviousLattice = false
+                    continue
+                }
                 // Emptyの場合
                 // 制約が満たせない場合は無視する
                 return (eosNode, lattice, makeCache(constraint: PrefixConstraint([]), satisfyingCandidate: nil))

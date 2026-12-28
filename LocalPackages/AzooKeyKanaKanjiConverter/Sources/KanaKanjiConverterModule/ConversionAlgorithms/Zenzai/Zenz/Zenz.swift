@@ -59,6 +59,11 @@ package final class Zenz {
         }
     }
 
+    /// HaniWord: モデルを読まない形 (試験用)。評価・点の計算はいつも「できなかった」になり、変換は辞書だけの下書きを使う
+    init(withoutModelAt resourceURL: URL) {
+        self.resourceURL = resourceURL
+    }
+
     package func endSession() {
         // contextはモデル単位で共有される。各呼び出し時にtoken prefixを照合して
         // 不一致範囲を除去するため、Converter単位のnative context再生成は不要。
