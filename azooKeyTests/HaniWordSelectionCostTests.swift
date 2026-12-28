@@ -49,18 +49,6 @@ final class HaniWordSelectionCostTests: XCTestCase {
         return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
     }
 
-    /// プロセスが実行した命令の数 (百万)。計算の時間と違って、CPU の速さの上げ下げに左右されない。数えられない機械では 0
-    private func instructions() -> Double {
-        typealias Function = @convention(c) (Int32, Int32, UnsafeMutableRawPointer) -> Int32
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "proc_pid_rusage") else {
-            return 0
-        }
-        // rusage_info_v4: uuid (16 バイト) のあとに 64 ビットの値が並び、命令の数は 30 番目
-        var values = [UInt64](repeating: 0, count: 64)
-        let status = values.withUnsafeMutableBytes { unsafeBitCast(symbol, to: Function.self)(getpid(), 4, $0.baseAddress!) }
-        return status == 0 ? Double(values[31]) / 1_000_000 : 0
-    }
-
     private func withKeyboard(_ body: @MainActor (VariableStates, UIWindow) async throws -> Void) async throws {
         var scene: UIWindowScene?
         for _ in 0 ..< 100 where scene == nil {
@@ -108,13 +96,13 @@ final class HaniWordSelectionCostTests: XCTestCase {
                 let steps = Array(1 ... 60).filter { CGFloat($0) * 30 < limit }
                 for (name, order) in [("swipe", steps), ("swipe_back", steps.reversed())] {
                     HaniWordDrawCount.reset()
-                    let (start, startInstructions) = (cpuTime(), instructions())
+                    let start = cpuTime()
                     for step in order {
                         scroll.contentOffset.x = CGFloat(step) * 30
                         try await pause(16)
                     }
                     let frames = Double(max(order.count, 1))
-                    print("HANIWORD_SELECT \(name) count=\(count) round=\(round) frames=\(order.count) cpu_ms_per_frame=\((cpuTime() - start) / frames) minst_per_frame=\((instructions() - startInstructions) / frames) keys=\(HaniWordDrawCount.keys) candidates=\(HaniWordDrawCount.candidates)")
+                    print("HANIWORD_SELECT \(name) count=\(count) round=\(round) frames=\(order.count) cpu_ms_per_frame=\((cpuTime() - start) / frames) keys=\(HaniWordDrawCount.keys) candidates=\(HaniWordDrawCount.candidates)")
                 }
             }
         }
