@@ -82,7 +82,13 @@ final class HaniWordSelectionCostTests: XCTestCase {
             window.rootViewController = nil
         }
         try await pause(800)
-        let manager = KeyboardActionManager()
+        /// 次候補のキーの処理 (KeyboardActionManager) が、選んだあとに同じ値のまま書く状態
+        func selectNextLikeKey() {
+            states.resultModel.setSelectionRequest(.offset(1))
+            states.setSurroundingText(leftSide: "朝の", center: "", rightSide: "山")
+            states.setEnterKeyState(.complete)
+            states.textChangedCount = 1
+        }
 
         for round in 0 ..< 3 {
             states.resultModel.setResults((0 ..< count).map { CandidateMock(text: Self.words[$0 % Self.words.count] + "\($0)") })
@@ -105,15 +111,15 @@ final class HaniWordSelectionCostTests: XCTestCase {
             print("HANIWORD_SELECT step count=\(count) round=\(round) cpu_ms_median=\(median(times)) cpu_ms_total=\(times.reduce(0, +)) keys=\(keys) candidates=\(HaniWordDrawCount.candidates) selection=\(states.resultModel.selection ?? -1)")
             XCTAssertEqual(states.resultModel.selection, min(30, count - 1))
             XCTAssertEqual(keys, 0, "選択を進めただけでキーが描き直された")
-            // 次候補のキーと同じ道 (選んだあとに、前後の字・改行のキーなどの状態も書く)
+            // 次候補のキーと同じ書き方 (選んだあとに、前後の字・改行のキー・字の数の状態も書く)
             states.resultModel.setSelectionRequest(.first)
-            manager.registerActions([.selectCandidate(.offset(1))], variableStates: states)
+            selectNextLikeKey()
             try await pause(300)
             HaniWordDrawCount.reset()
             times = []
             for _ in 0 ..< 30 {
                 start = cpuTime()
-                manager.registerActions([.selectCandidate(.offset(1))], variableStates: states)
+                selectNextLikeKey()
                 try await pause(100)
                 times.append(cpuTime() - start)
             }
