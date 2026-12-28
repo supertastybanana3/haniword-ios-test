@@ -69,15 +69,21 @@ public struct HaniWordHitAreas: Sendable, Equatable {
 
     /// 格子の場所 (左端の列・段・幅) にある字のキーの辺。字のキーの場所でなければ nil (動かさない)
     public func edges(column: Double, row: Double, width: Double) -> Edges? {
-        guard abs(width - Self.keyColumns) < 0.01, let r = Self.rows.indices.first(where: { abs(Double($0) - row) < 0.01 }) else {
+        guard Self.isSame(width, Self.keyColumns), let r = Self.rows.indices.first(where: { Self.isSame(Double($0), row) }) else {
             return nil
         }
-        let index = (column - Self.rows[r].start) / Self.keyColumns
-        let nearest = index.rounded()
-        guard abs(index - nearest) < 0.01, Self.rows[r].letters.indices.contains(Int(nearest)) else {
+        let index: Double = (column - Self.rows[r].start) / Self.keyColumns
+        let nearest: Double = index.rounded()
+        guard Self.isSame(index, nearest), Self.rows[r].letters.indices.contains(Int(nearest)) else {
             return nil
         }
         return self.edges[r][Int(nearest)]
+    }
+
+    /// 格子の場所として同じか (小数の計算のずれは見ない)
+    private static func isSame(_ a: Double, _ b: Double) -> Bool {
+        let difference: Double = a - b
+        return difference > -0.01 && difference < 0.01
     }
 
     /// 押せる範囲 rect (pt) の辺を動かす。keySize はキーの大きさ
