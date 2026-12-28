@@ -272,6 +272,7 @@ jobs:
         working-directory: HaniWordEnglish
         run: |
           set +e
+          HANIWORD_LIBRARY=$(mktemp -d) \
           HANIWORD_TABLES=$PWD/../AzooKeyCore/Sources/HaniWordEnglish/Tables \
             swift test --package-path linux -Xlinker -L$PWD/target/release > ../swift_linux_tests.log 2>&1
           status=$?

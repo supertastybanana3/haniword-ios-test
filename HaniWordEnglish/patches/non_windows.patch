@@ -1,8 +1,8 @@
 diff -ruN a/upstream/engine/auto_english.rs b/upstream/engine/auto_english.rs
 --- a/upstream/engine/auto_english.rs
 +++ b/upstream/engine/auto_english.rs
-@@ -57,6 +57,13 @@
- static WORDS: OnceLock<Words> = OnceLock::new();
+@@ -65,6 +65,13 @@
+ }
  
  /// この DLL (azookey.dll) が置かれているフォルダ。DllModule のロックを使わず、DLL 自身のアドレスから求める
 +/// (Windows でないとき (iPad 版) は、表を置いたフォルダ。呼び出し側が crate::platform に渡す)
@@ -15,7 +15,7 @@ diff -ruN a/upstream/engine/auto_english.rs b/upstream/engine/auto_english.rs
  pub(crate) fn dll_dir() -> Option<std::path::PathBuf> {
      use windows::{
          core::PCWSTR,
-@@ -485,6 +492,12 @@
+@@ -803,6 +810,12 @@
      tokens.iter().all(|t| t.kind == TokenKind::Romaji) && !flags.iter().any(|f| *f)
  }
  
@@ -42,13 +42,13 @@ diff -ruN a/upstream/engine/diacritics.rs b/upstream/engine/diacritics.rs
 diff -ruN a/upstream/engine/next_word.rs b/upstream/engine/next_word.rs
 --- a/upstream/engine/next_word.rs
 +++ b/upstream/engine/next_word.rs
-@@ -346,6 +346,17 @@
+@@ -346,6 +346,40 @@
  const LANGUAGE_FILES: &[(&str, &[&str])] = shared::NEXT_WORD_LANGUAGE_FILES;
  
  /// ファイルを読み取り専用で写像する (閉じない。プロセスが終わるまで使う)
-+/// (Windows でないときは、読んだ中身を手放さずに持つ。大きさの決まりは同じ)
-+#[cfg(not(windows))]
-+fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
++/// (Windows でも unix でもないときは、読んだ中身を手放さずに持つ。大きさの決まりは同じ)
++#[cfg(not(any(windows, unix)))]
++pub(crate) fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
 +    let size = std::fs::metadata(path).ok()?.len() as i64;
 +    if size <= 64 || size > MAX_TABLE_BYTES {
 +        return None;
@@ -56,19 +56,58 @@ diff -ruN a/upstream/engine/next_word.rs b/upstream/engine/next_word.rs
 +    Some(Box::leak(std::fs::read(path).ok()?.into_boxed_slice()))
 +}
 +
++/// iPad 版の手直し (UPSTREAM.txt): unix (iOS・Linux) では mmap で読み取り専用に写像する。表は 20MB ほどあり、まるごと読むと
++/// キーボードの拡張のメモリの上限に響く。写像なら触った所だけがメモリに乗る。写像できなければ前の形 (読んで持つ) に戻る
++#[cfg(unix)]
++pub(crate) fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
++    use std::os::unix::io::AsRawFd;
++    extern "C" {
++        fn mmap(addr: *mut std::ffi::c_void, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> *mut std::ffi::c_void;
++    }
++    const PROT_READ: i32 = 1;
++    const MAP_PRIVATE: i32 = 2;
++    let file = std::fs::File::open(path).ok()?;
++    let size = file.metadata().ok()?.len() as i64;
++    if size <= 64 || size > MAX_TABLE_BYTES {
++        return None;
++    }
++    let ptr = unsafe { mmap(std::ptr::null_mut(), size as usize, PROT_READ, MAP_PRIVATE, file.as_raw_fd(), 0) };
++    if ptr.is_null() || ptr as isize == -1 {
++        return Some(Box::leak(std::fs::read(path).ok()?.into_boxed_slice()));
++    }
++    // 写像は fd を閉じても残る (file はここで閉じる)
++    Some(unsafe { std::slice::from_raw_parts(ptr as *const u8, size as usize) })
++}
++
 +#[cfg(windows)]
- fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
+ pub(crate) fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
      use windows::{
          core::HSTRING,
 diff -ruN a/upstream/engine/romaji_style.rs b/upstream/engine/romaji_style.rs
 --- a/upstream/engine/romaji_style.rs
 +++ b/upstream/engine/romaji_style.rs
-@@ -361,8 +361,22 @@
+@@ -9,6 +9,7 @@
+ // - 音ごとの推定 (penalty): 音ごとにディリクレ分布 (2 択ならベータ分布) で「この人がこの綴りを使う割合」を推定し、
+ //   99% の上限でも十分に小さい綴り (= この人はまず使わない) だけを、英語の判定で「英語のしるし」として加点する
+ //   (2026-10-11 の 6astra の提案。review/astra_romaji_out.txt)
++#[path = "romaji_style/input.rs"]
+ mod input;
+ pub use input::{simulate, Unit};
+ use serde::{Deserialize, Serialize};
+@@ -296,8 +297,10 @@
  }
  
  /// 同じファイルをいくつものアプリ (IME はアプリごとに読み込まれる) が同時に書き換えないための名前つきミューテックス
 +#[cfg(windows)]
- struct FileLock(windows::Win32::Foundation::HANDLE);
+ pub(super) struct FileLock(windows::Win32::Foundation::HANDLE);
+ 
++#[cfg(windows)]
+ impl FileLock {
+     fn acquire() -> Option<FileLock> {
+         Self::named(windows::core::w!("Local\\azookey_romaji_style_stats"), 500)
+@@ -319,6 +322,19 @@
+     }
+ }
  
 +/// (Windows でないとき (iPad 版) は、書くのはキーボードの拡張の 1 つのプロセスだけなので、プロセスの中の鍵だけ)
 +#[cfg(not(windows))]
@@ -82,14 +121,6 @@ diff -ruN a/upstream/engine/romaji_style.rs b/upstream/engine/romaji_style.rs
 +    }
 +}
 +
-+#[cfg(windows)]
- impl FileLock {
-     fn acquire() -> Option<FileLock> {
-         use windows::core::w;
-@@ -381,6 +395,7 @@
-     }
- }
- 
 +#[cfg(windows)]
  impl Drop for FileLock {
      fn drop(&mut self) {

@@ -9,10 +9,12 @@
 // - 音ごとの推定 (penalty): 音ごとにディリクレ分布 (2 択ならベータ分布) で「この人がこの綴りを使う割合」を推定し、
 //   99% の上限でも十分に小さい綴り (= この人はまず使わない) だけを、英語の判定で「英語のしるし」として加点する
 //   (2026-10-11 の 6astra の提案。review/astra_romaji_out.txt)
-use super::romaji_table::ROMAJI_TABLE;
+#[path = "romaji_style/input.rs"]
+mod input;
+pub use input::{simulate, Unit};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Mutex, OnceLock};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Stats {
@@ -95,72 +97,6 @@ impl Stats {
 }
 
 // ---- 打鍵をかなに直す (変換サーバーの Roman2Kana.toHiragana と同じ手順) ----
-
-/// かなの 1 まとまり (または、まだかなになっていない英字 1 字) と、それを作った打鍵
-#[derive(Debug, Clone, PartialEq)]
-pub struct Unit {
-    pub kana: String,
-    pub keys: String,
-    /// まだかなになっていない英字 (打ちかけ、またはローマ字表にない文字)
-    pub pending: bool,
-}
-
-fn table() -> &'static HashMap<&'static str, &'static str> {
-    static TABLE: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-    TABLE.get_or_init(|| ROMAJI_TABLE.iter().copied().collect())
-}
-
-/// 打った文字の列を、変換サーバーと同じ規則でかなに直す (打鍵とかなの対応つき)
-pub fn simulate(typed: &str) -> Vec<Unit> {
-    let mut units: Vec<Unit> = vec![];
-    for added in typed.chars().map(|c| c.to_ascii_lowercase()) {
-        // 末尾のまだかなになっていない英字 (最大 3 字) + 今の 1 字 がローマ字表にあればかなにする (長いほうから)
-        let trailing = units.iter().rev().take_while(|u| u.pending && u.kana.is_ascii()).count();
-        let mut done = false;
-        for k in (1..=trailing.min(3)).rev() {
-            let start = units.len() - k;
-            let key: String = units[start..].iter().map(|u| u.kana.as_str()).chain(std::iter::once(added.encode_utf8(&mut [0; 4]) as &str)).collect();
-            if let Some(kana) = table().get(key.as_str()) {
-                let keys: String = units[start..].iter().map(|u| u.keys.as_str()).collect::<String>() + &added.to_string();
-                units.truncate(start);
-                units.push(Unit { kana: kana.to_string(), keys, pending: false });
-                done = true;
-                break;
-            }
-        }
-        if done {
-            continue;
-        }
-        let last = units.last().filter(|u| u.pending).map(|u| u.kana.clone());
-        // t + ch は っ + ch (matcha = まっちゃ。変換サーバーの Roman2Kana と同じ。2026-10-13)
-        if added == 'h' && last.as_deref() == Some("c") && units.len() >= 2
-            && units[units.len() - 2].pending && units[units.len() - 2].kana == "t" {
-            let at = units.len() - 2;
-            units[at] = Unit { kana: "っ".into(), keys: "t".into(), pending: false };
-            units.push(Unit { kana: added.to_string(), keys: added.to_string(), pending: true });
-            continue;
-        }
-        // 同じ子音の重ね (kk) は っ
-        if last.as_deref() == Some(added.to_string().as_str()) && added.is_ascii_alphabetic() {
-            let unit = units.last_mut().unwrap();
-            *unit = Unit { kana: "っ".into(), keys: added.to_string(), pending: false };
-            units.push(Unit { kana: added.to_string(), keys: added.to_string(), pending: true });
-            continue;
-        }
-        // n + (y 以外) は ん
-        if last.as_deref() == Some("n") && added != 'y' {
-            let unit = units.last_mut().unwrap();
-            *unit = Unit { kana: "ん".into(), keys: "n".into(), pending: false };
-            units.push(Unit { kana: added.to_string(), keys: added.to_string(), pending: true });
-            continue;
-        }
-        match table().get(added.to_string().as_str()) {
-            Some(kana) => units.push(Unit { kana: kana.to_string(), keys: added.to_string(), pending: false }),
-            None => units.push(Unit { kana: added.to_string(), keys: added.to_string(), pending: true }),
-        }
-    }
-    units
-}
 
 /// 読みを比べるための骨組み: ひらがな (カタカナはひらがなに) と英字 (小文字) だけ
 fn skeleton(text: &str) -> String {
@@ -362,7 +298,29 @@ pub fn load() -> Stats {
 
 /// 同じファイルをいくつものアプリ (IME はアプリごとに読み込まれる) が同時に書き換えないための名前つきミューテックス
 #[cfg(windows)]
-struct FileLock(windows::Win32::Foundation::HANDLE);
+pub(super) struct FileLock(windows::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl FileLock {
+    fn acquire() -> Option<FileLock> {
+        Self::named(windows::core::w!("Local\\azookey_romaji_style_stats"), 500)
+    }
+
+    pub(super) fn named(name: windows::core::PCWSTR, timeout: u32) -> Option<FileLock> {
+        use windows::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+        let handle = unsafe { CreateMutexW(None, false, name) }.ok()?;
+        // WAIT_OBJECT_0 = 0、WAIT_ABANDONED = 0x80 (前の持ち主が落ちた。中身は読み直すので使ってよい)
+        let result = unsafe { WaitForSingleObject(handle, timeout) }.0;
+        if result == 0 || result == 0x80 {
+            Some(FileLock(handle))
+        } else {
+            unsafe {
+                let _ = windows::Win32::Foundation::CloseHandle(handle);
+            }
+            None
+        }
+    }
+}
 
 /// (Windows でないとき (iPad 版) は、書くのはキーボードの拡張の 1 つのプロセスだけなので、プロセスの中の鍵だけ)
 #[cfg(not(windows))]
@@ -373,25 +331,6 @@ impl FileLock {
     fn acquire() -> Option<FileLock> {
         static LOCK: Mutex<()> = Mutex::new(());
         Some(FileLock(LOCK.lock().unwrap_or_else(|e| e.into_inner())))
-    }
-}
-
-#[cfg(windows)]
-impl FileLock {
-    fn acquire() -> Option<FileLock> {
-        use windows::core::w;
-        use windows::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
-        let handle = unsafe { CreateMutexW(None, false, w!("Local\\azookey_romaji_style_stats")) }.ok()?;
-        // WAIT_OBJECT_0 = 0、WAIT_ABANDONED = 0x80 (前の持ち主が落ちた。中身は読み直すので使ってよい)
-        let result = unsafe { WaitForSingleObject(handle, 500) }.0;
-        if result == 0 || result == 0x80 {
-            Some(FileLock(handle))
-        } else {
-            unsafe {
-                let _ = windows::Win32::Foundation::CloseHandle(handle);
-            }
-            None
-        }
     }
 }
 

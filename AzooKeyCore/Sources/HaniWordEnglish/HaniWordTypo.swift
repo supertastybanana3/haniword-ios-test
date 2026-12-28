@@ -147,6 +147,8 @@ public struct HaniWordTypoAlternative: Sendable, Equatable {
         case insertion
         /// 読めずに残った 2 か所に、それぞれ 1 字足す
         case pair
+        /// 打ち間違いが 2 つある形 (HaniWordTypoTwoSearch)。どのキーを押すつもりだったかは打鍵ごとに決めず、利用者の打鍵への合わせに使わない
+        case double
     }
 }
 
@@ -670,6 +672,12 @@ public enum HaniWordTypo {
         return (composing.convertTarget, latin, words)
     }
 
+    /// 元の入力で英字と決まった表の英単語 (この字数から) が、替えた列でかなに崩れる形は、読み 1 字あたりの点がこれ以上の、ふつうの日本語になるときだけ使う。
+    /// soccerha の h を y に替えると そっせりゃ と読め、英字の点が低いぶん差が大きく出る (今日はsoccerは高い → 今日はそっせりゃ高い)。
+    /// 打ち間違いが表の語を作った所 (konosyousetu の打ち間違い konosyiusetu の nosy) は、直した形がふつうの日本語なので残る
+    static let brokenWordLength = 4
+    static let brokenWordLine = -4.5
+
     /// 替えた列の候補の英字を使ってよいか: 候補の英字が打ち分けで英字のまま入れた字とちょうど同じで、その英字のまとまりがどれも、
     /// 表の英単語 (英単語の表・社名と製品名の表・文脈の表・覚えた英字の語) で、元の入力にもそのまま英字のまとまりとしてあるとき (originalWords は小文字)。
     /// 打ち間違いでできた読めない並び (kitqi) や、表に無い名前を替えてできた並び (表の語に見える頭だけの並びも) は使わない
@@ -677,6 +685,9 @@ public enum HaniWordTypo {
                              known: (String) -> Bool) -> Bool {
         Self.latinMatches(candidate, allowed: expected.latin)
             && expected.words.allSatisfy { known($0) && originalWords.contains($0.lowercased()) }
+            && (Double(candidate.value) >= Self.brokenWordLine * Double(max(1, expected.reading.count)) || originalWords.allSatisfy { word in
+                word.count < Self.brokenWordLength || !known(word) || expected.words.contains { $0.lowercased() == word }
+            })
     }
 
     /// 候補の英字が、打ち分けで英字のまま入れた字 (allowed) とちょうど同じか (allowed が空なら、英字が 1 字も無いか)

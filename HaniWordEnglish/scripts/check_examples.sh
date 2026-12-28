@@ -69,17 +69,28 @@ expect=(
   "sixyori	しょり"
   "taxyori	たょり"
   "boxaru	ぼぁる"
+  # 英字の並びの先頭の英単語と、すぐ後ろの日本語の境目 (Windows 版 43c3158)・空白なしの英語の句 (Windows 版 a/swallow16 まで)
+  "basketteburu	basketてぶる"
+  "newphone	new phone"
+  # 和文につながる略語は大文字 (english_case.txt の ~ の行)。小文字でもよく書く語・単独・英文の中はそのまま
+  "nhkdemiru	NHKでみる"
+  "atmnonarabu	ATMのならぶ"
+  "hbvnokennsa	HBVのけんさ"
+  "docwohiraku	docをひらく"
   # 記号の形 (! ? ~ は全角、ほかは半角)
   "sugoi!	すごい！"
   "honntou?	ほんとう？"
   "(kakko)	(かっこ)"
 )
 fail=0
-for line in "${expect[@]}"; do
-  typed=${line%%	*}; want=${line#*	}
-  out=$(./target/release/examples/plan "$tables" "$typed")
-  echo "$out"
-  got=${out##*\[次候補\] }
-  if [ "$got" != "$want" ]; then echo "NG: $typed -> $got (want $want)"; fail=1; fi
+typed=() wants=()
+for line in "${expect[@]}"; do typed+=("${line%%	*}"); wants+=("${line#*	}"); done
+# 表を読むのは 1 回だけにする (例はまとめて渡す)
+mapfile -t outs < <(./target/release/examples/plan "$tables" "${typed[@]}")
+if [ "${#outs[@]}" -ne "${#typed[@]}" ]; then echo "NG: 例 ${#typed[@]} 個に答えが ${#outs[@]} 行"; exit 1; fi
+for i in "${!typed[@]}"; do
+  echo "${outs[$i]}"
+  got=${outs[$i]##*\[次候補\] }
+  if [ "$got" != "${wants[$i]}" ]; then echo "NG: ${typed[$i]} -> $got (want ${wants[$i]})"; fail=1; fi
 done
 exit $fail

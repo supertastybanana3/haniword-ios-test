@@ -17,11 +17,17 @@ HaniWord の英字の打ち分けが読む表の出典 (HaniWord の Windows 版
   人名 (名・姓・人名一般) の読みと、Wikidata (https://www.wikidata.org/、CC0 1.0) の日本の人物の名前のカナ (P1814) をローマ字にしたもの。
   許諾は EXTRA_DICTIONARIES_LICENSE.txt の「Mozc の公開辞書のファイルの許諾」。
 - english_terms.txt: HaniWord の開発者が書いた表 (Windows 版の出典の記載のとおり)。
-- english_case.txt (英単語の表記直しの表): Windows 版の出典の一覧には項が無い。
+- english_case.txt (英単語の表記直しの表): HaniWord の開発で書いた表 (Windows 版の DATA_LICENSES.md のとおり)。ただし終わりの方の略語 2,826 語 (~HPV・~NHK など、印の行から下) は、
+  日本語の文の中で全部大文字で書かれる割合から選んだもので CC BY-SA 4.0。割合は、日本語版ウィキペディアの本文 (2026-11-01 のダンプ、CC BY-SA 4.0) と
+  FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2、ODC-By 1.0) の日本語の一部の文書から数えた。文も回数も入っていない。
 - 判定の Rust に組み込んだ 2 つの表 (after_latin.txt・japanese_heads.txt。英単語 + 来にくい かな (powers + たげ) を英単語 2 つ (power + stage) に分けるかを決める):
   日本語版ウィキペディアの本文 (wikimedia/wikipedia 20231101.ja。2023-11-01 のダンプで、元は CC BY-SA 3.0 / GFDL、
   https://huggingface.co/datasets/wikimedia/wikipedia) を UniDic (unidic-lite) の読みで数えた回数。回数だけで本文は含みません。
   表は、CC BY-SA 3.0 の 4(b) (同じ許諾要素の後の版) により CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。
+- 判定の Rust に組み込んだ latin_ja_counts.txt (日本語の文の中に英字のまま出てくる語の回数): 上の 2 つの表と同じ日本語版ウィキペディアの本文で、すぐ左か右が かな・漢字 の
+  英字の語を数えた回数。回数だけで本文は含みません。表は CC BY-SA 4.0。
+- 判定の Rust に組み込んだ japanese_reading_values.txt (読みごとの辞書の値)・particle_anchors.txt (助詞のローマ字の打ち方): azooKey の辞書 (Apache License 2.0) の読み・品詞・値から作成。
+  表記は入っていません。
 - colloc_choices.tsv (同音の語の組み合わせの表): HaniWord の Windows 版の 2026-11-07 の表 (933,267 行、SHA-256 041bd75b2b6674df9c08dd1edf3f836391c410e2e396648ed2138257b084125f) から
   1 行を外したもの (SHA-256 83c4d163e85f2de9cfcc588a3376af3b8dfc2d43fdf39e23128d72a4037446b3)。日本語版ウィキペディアと青空文庫で、同じ読みの語と前後の語の組の回数を数えたもの
   (文そのものは入らない)。数える読みの選別に azooKey の辞書、語の切り方と読みに SudachiDict を使用。このファイルは CC BY-SA 4.0。

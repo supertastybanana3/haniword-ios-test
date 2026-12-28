@@ -111,6 +111,25 @@ final class HaniWordTypoEnglishTests: XCTestCase {
         _ = self.typoChoice("hondeyomtai", converter: converter)
     }
 
+    /// 正しく打った英単語が、そばの 1 字を替えた形でかなに崩れた候補 (soccerha の h を y に替えると そっせりゃ と読める) を出さない
+    func testCorrectEnglishWordsAreNotBroken() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        for (keys, word) in [
+            ("kyouhasoccerhatakai", "soccer"), ("asitanoguitarwotukau", "guitar"), ("atarasiicoffeehaoisii", "coffee"),
+            ("sensyuunocameradetoru", "camera"), ("kinounohotelhasizukada", "hotel"),
+        ] {
+            if let choice = self.typoChoice(keys, converter: converter) {
+                XCTAssertTrue(choice.lowercased().contains(word), "\(keys) → \(choice)")
+            }
+        }
+    }
+
+    /// 打ち間違いがたまたま表の英単語 (nosy) を作った所は、今までどおり直る
+    func testTypoThatMakesEnglishWordIsRepaired() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        XCTAssertEqual(self.typoChoice("konosyiusetu", converter: converter), "この小説")
+    }
+
     /// 照らし合わせの決まり: 英字の要素として入れた字だけを許し、ローマ字の所に残った英字は許さない
     func testExpectedLatinFromComposer() {
         var composing = ComposingText()
@@ -119,8 +138,8 @@ final class HaniWordTypoEnglishTests: XCTestCase {
         let expected = HaniWordTypo.expected("x", composer: { _ in composing })
         XCTAssertEqual(expected.latin, "Slack")
         XCTAssertEqual(HaniWordTypo.expected("kaka", composer: nil).latin, "")
-        func candidate(_ text: String) -> Candidate {
-            Candidate(text: text, value: -10, composingCount: .surfaceCount(text.count), lastMid: MIDData.一般.mid,
+        func candidate(_ text: String, value: PValue = -10) -> Candidate {
+            Candidate(text: text, value: value, composingCount: .surfaceCount(text.count), lastMid: MIDData.一般.mid,
                       data: [DicdataElement(word: text, ruby: text, cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: -10)])
         }
         XCTAssertTrue(HaniWordTypo.latinMatches(candidate("Slackで"), allowed: "Slack"))
@@ -133,6 +152,9 @@ final class HaniWordTypoEnglishTests: XCTestCase {
         XCTAssertTrue(HaniWordTypo.latinAllowed(candidate("Slackで"), expected: expected, originalWords: ["slack", "kitqi"], known: known))
         // 元の入力に無い英字のまとまり (表に無い名前を替えてできた、表の語に見える並び) は使わない
         XCTAssertFalse(HaniWordTypo.latinAllowed(candidate("Slackで"), expected: expected, originalWords: ["slackx"], known: known))
+        // 元の入力の表の英単語 (github) が、替えた列では英字でなくなった (かなに崩れた) 形は、点の低い、くずれた読みなら使わない
+        XCTAssertFalse(HaniWordTypo.latinAllowed(candidate("Slackで", value: -60), expected: expected, originalWords: ["slack", "github"], known: known))
+        XCTAssertTrue(HaniWordTypo.latinAllowed(candidate("Slackで", value: -10), expected: expected, originalWords: ["slack", "github"], known: known))
         var typoRun = ComposingText()
         typoRun.insertAtCursorPosition("Slack", inputStyle: .direct)
         typoRun.insertAtCursorPosition("で", inputStyle: .direct)

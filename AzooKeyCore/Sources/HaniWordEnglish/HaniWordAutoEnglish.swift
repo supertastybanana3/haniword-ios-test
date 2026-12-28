@@ -48,6 +48,8 @@ public struct HaniWordAutoEnglish: Sendable {
     public private(set) var englishActive = false
     /// 最後にこちらが見た入力中の文字列。ほかの操作で変わっていたら typed は使わない
     private var expected: ComposingText?
+    /// 打った列を、打ち間違いを直した列に替えたか (overrideTyped から確定まで)
+    private var typedOverridden = false
     /// 入力を始めたときのキャレットの直前の字 (数字の間の 。 、 の判定。Windows 版の comp.char_before)
     public private(set) var charBefore: Character?
     /// 最後に入れ直したときの、大文字小文字のもう一方の形 (Windows 版の Composition::case_alternates。入れ直すたびに作り直す)
@@ -191,8 +193,13 @@ public struct HaniWordAutoEnglish: Sendable {
         let tables = Bundle.module.url(forResource: "Tables", withExtension: nil)?.path
         #endif
         // 学習 (english_learned.txt) は拡張の自分の置き場 (Library/HaniWord) に書く。フルアクセスが無くても書ける
+        #if HANIWORD_TABLES_FROM_ENV
+        // Linux には Library が無いので、書く所まで見る試験だけが環境変数で渡す
+        let library = ProcessInfo.processInfo.environment["HANIWORD_LIBRARY"]
+        #else
         let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first?
             .appendingPathComponent("HaniWord", isDirectory: true).path
+        #endif
         withOptionalCString(tables) { tablesPointer in
             withOptionalCString(library) { libraryPointer in
                 hw_english_init(tablesPointer, libraryPointer, enabled)
@@ -219,6 +226,7 @@ public struct HaniWordAutoEnglish: Sendable {
     public mutating func willInput(_ text: String, inputStyle: InputStyle, composingText: ComposingText, textBefore: String?) {
         if composingText.isEmpty {
             self.typed = ""
+            self.typedOverridden = false
             self.valid = true
             self.englishActive = false
             self.lastCaseAlternates = []
@@ -250,6 +258,7 @@ public struct HaniWordAutoEnglish: Sendable {
         }
         if composingText.isEmpty {
             self.typed = ""
+            self.typedOverridden = false
             self.valid = true
             self.englishActive = false
             self.lastCaseAlternates = []
@@ -406,9 +415,15 @@ public struct HaniWordAutoEnglish: Sendable {
         if remaining.isEmpty {
             let explicitLatin = byUser && selectedCandidate && self.valid && Self.isLatinText(text) && text.lowercased() == self.typed.lowercased()
             let typed: String? = self.valid ? self.typed : nil
+            // ローマ字の打ち方の数えに使う、確定の前の入力中の字 (打ち間違いを直した列での確定では、字と打った列が合わないので渡さない)
+            let reading: String? = self.valid && !self.typedOverridden ? self.expected?.convertTarget : nil
+            let active = self.englishActive
             withOptionalCString(typed) { typedPointer in
-                text.withCString { hw_english_did_commit(typedPointer, $0, explicitLatin, byUser, spaced) }
+                withOptionalCString(reading) { readingPointer in
+                    text.withCString { hw_english_did_commit(typedPointer, $0, readingPointer, active, explicitLatin, byUser, spaced) }
+                }
             }
+            self.typedOverridden = false
             self.typed = ""
             self.valid = false
             self.englishActive = false
@@ -427,6 +442,7 @@ public struct HaniWordAutoEnglish: Sendable {
             return
         }
         self.typed = typed
+        self.typedOverridden = true
     }
 
     /// 確定を取り消して入力中に戻すときに入れ直す字 (打ったキーの列。使えなければ fallback = 入力中の字)
