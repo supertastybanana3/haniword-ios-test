@@ -737,6 +737,10 @@ final class HaniWordDomainsTests: XCTestCase {
         for (reading, word) in [("ばり", "尿"), ("しょう", "姓"), ("いちじょう", "一定"), ("すまい", "相撲")] {
             XCTAssertFalse(self.mainResults(converter, reading, memory: memory).prefix(10).contains { $0.text == word }, "\(word)/\(reading)")
         }
+        // 読みと表記の音が違うかなの語
+        let ilkhan = self.mainResults(converter, "いるはんこく", memory: memory).prefix(10).map(\.text)
+        XCTAssertTrue(ilkhan.contains { $0.hasPrefix("イル=ハン") }, "\(ilkhan)")
+        XCTAssertFalse(ilkhan.contains { $0.hasPrefix("イル=カーン") }, "\(ilkhan)")
         for (reading, word) in [("にょう", "尿"), ("せい", "姓"), ("いってい", "一定"), ("すもう", "相撲")] {
             XCTAssertTrue(self.mainResults(converter, reading, memory: memory).prefix(10).contains { $0.text == word }, "\(word)/\(reading)")
         }
