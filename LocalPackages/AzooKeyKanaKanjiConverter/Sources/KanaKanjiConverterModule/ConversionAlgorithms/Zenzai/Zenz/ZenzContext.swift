@@ -548,6 +548,101 @@ final class ZenzContext {
         self.getLogits(tokens: tokens, logits_start_index: startOffset, seqId: inputPredictionSeqId)
     }
 
+    /// HaniWord: 候補の比べ直し (sequenceLogProbabilities) に使う系列の頭の番号 (0 は評価、1 は次の入力の予測)
+    private static let scoringSeqId: llama_seq_id = 2
+    /// 1 回の decode で読ませる節の数の目安。n_ubatch と同じにして、評価 1 回の logits の置き場より大きく取らせない
+    private static let scoringNodeLimit = 64
+
+    /// HaniWord: 同じプロンプトに続けて candidates (文の終わりの印まで) のそれぞれを書く対数確率 (Windows 版の scoreSequencesBatched)。
+    /// 全部の候補に共通する頭の分は、順に効かないので足さない (値は候補どうしの差だけに意味がある)。
+    /// プロンプトの KV は評価の系列のものを使い、候補の分は別の系列で計算してすぐ消す (評価の系列の使い回しはそのまま効く)。計算できなければ nil
+    func sequenceLogProbabilities(promptTokens: [llama_token], candidates: [[llama_token]]) -> [Float]? {
+        let sequences = candidates.map { promptTokens + $0 }
+        guard sequences.count >= 2, let first = sequences.first else {
+            return nil
+        }
+        let shared = sequences.dropFirst().reduce(first.count) { min($0, first.commonPrefix(with: $1).count) }
+        guard shared >= 2, sequences.allSatisfy({ $0.count > shared }) else {
+            return nil
+        }
+        // 共通する頭 (最後の 1 トークンは候補と一緒に読ませる) を評価の系列に置く。直前の評価と同じ頭なら計算しない
+        let head = Array(first.prefix(shared - 1))
+        if (self.prevInputBySeq[evalSeqId] ?? []).commonPrefix(with: head).count < head.count,
+           self.getLogits(tokens: head, logits_start_index: head.count - 1, seqId: evalSeqId) == nil {
+            return nil
+        }
+        let tails = sequences.map { $0[(shared - 1)...] }
+        let longest = tails.map { $0.count - 1 }.max() ?? 0
+        let contextSize = Int(llama_n_ctx(context))
+        func freeCells() -> Int {
+            contextSize - self.prevInputBySeq.values.reduce(0) { $0 + $1.count }
+        }
+        if freeCells() < longest {
+            // 長い入力: 予測の系列と、評価の系列の共通する頭より後ろを空ける
+            llama_kv_cache_seq_rm(context, inputPredictionSeqId, 0, -1)
+            self.prevInputBySeq[inputPredictionSeqId] = nil
+            llama_kv_cache_seq_rm(context, evalSeqId, llama_pos(head.count), -1)
+            self.prevInputBySeq[evalSeqId] = head
+        }
+        let capacity = freeCells()
+        guard longest <= capacity else {
+            return nil
+        }
+        let vocabSize = self.vocabSize
+        var scores: [Float] = []
+        scores.reserveCapacity(tails.count)
+        while scores.count < tails.count {
+            var tree = HaniWordTokenTree()
+            for tail in tails[scores.count...] {
+                if !tree.paths.isEmpty && tree.nodes.count + tail.count - 1 > min(Self.scoringNodeLimit, capacity) {
+                    break
+                }
+                tree.append(tail, sequence: Self.scoringSeqId + llama_seq_id(tree.paths.count))
+            }
+            let sequenceIds = tree.paths.indices.map { Self.scoringSeqId + llama_seq_id($0) }
+            defer {
+                for id in sequenceIds {
+                    llama_kv_cache_seq_rm(context, id, 0, -1)
+                }
+            }
+            for id in sequenceIds {
+                llama_kv_cache_seq_rm(context, id, 0, -1)
+                llama_kv_cache_seq_cp(context, evalSeqId, id, 0, llama_pos(head.count))
+            }
+            var batch = llama_batch_init(numericCast(tree.nodes.count), 0, numericCast(sequenceIds.count))
+            defer {
+                llama_batch_free(batch)
+            }
+            batch.n_tokens = 0
+            for node in tree.nodes {
+                self.llama_batch_add(&batch, node.token, llama_pos(head.count + node.depth), node.sequences, logits: true)
+            }
+            guard llama_decode(context, batch) == 0, let logits = llama_get_logits(context) else {
+                return nil
+            }
+            // logits は batch に入れた順に、節 1 つに 1 行
+            let normalizers = tree.nodes.indices.map { Self.logSumExp(logits + $0 * vocabSize, count: vocabSize) }
+            for (path, tail) in zip(tree.paths, tails[scores.count...]) {
+                scores.append(zip(path, tail.dropFirst()).reduce(into: 0) { sum, step in
+                    sum += logits[step.0 * vocabSize + Int(step.1)] - normalizers[step.0]
+                })
+            }
+        }
+        return scores
+    }
+
+    private static func logSumExp(_ values: UnsafePointer<Float>, count: Int) -> Float {
+        var maximum = -Float.infinity
+        for i in 0 ..< count where values[i] > maximum {
+            maximum = values[i]
+        }
+        var sum: Float = 0
+        for i in 0 ..< count {
+            sum += expf(values[i] - maximum)
+        }
+        return maximum + logf(sum)
+    }
+
     var vocabSize: Int {
         Int(llama_vocab_n_tokens(self.sharedModel.vocab))
     }
