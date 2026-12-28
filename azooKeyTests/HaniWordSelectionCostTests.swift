@@ -49,7 +49,7 @@ final class HaniWordSelectionCostTests: XCTestCase {
         return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
     }
 
-    private func measure(count: Int) async throws {
+    private func withKeyboard(_ body: @MainActor (VariableStates, UIWindow) async throws -> Void) async throws {
         var scene: UIWindowScene?
         for _ in 0 ..< 100 where scene == nil {
             scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
@@ -82,6 +82,39 @@ final class HaniWordSelectionCostTests: XCTestCase {
             window.rootViewController = nil
         }
         try await pause(800)
+        try await body(states, window)
+    }
+
+    /// 選択をしないで、出たばかりの候補を指で横に送るのと同じ動き: 右へ 60 コマ、左へ 60 コマ
+    private func measureSwipe(count: Int) async throws {
+        try await withKeyboard { states, window in
+            for round in 0 ..< 8 {
+                states.resultModel.setResults((0 ..< count).map { CandidateMock(text: Self.words[$0 % Self.words.count] + "\($0)") })
+                try await pause(500)
+                let scroll = try XCTUnwrap(scrollView(in: window), "候補欄が無い")
+                let limit = scroll.contentSize.width - scroll.bounds.width
+                let steps = Array(1 ... 60).filter { CGFloat($0) * 30 < limit }
+                for (name, order) in [("swipe", steps), ("swipe_back", steps.reversed())] {
+                    HaniWordDrawCount.reset()
+                    let start = cpuTime()
+                    for step in order {
+                        scroll.contentOffset.x = CGFloat(step) * 30
+                        try await pause(16)
+                    }
+                    let frames = Double(max(order.count, 1))
+                    print("HANIWORD_SELECT \(name) count=\(count) round=\(round) frames=\(order.count) cpu_ms_per_frame=\((cpuTime() - start) / frames) keys=\(HaniWordDrawCount.keys) candidates=\(HaniWordDrawCount.candidates)")
+                }
+            }
+        }
+    }
+
+    private func measure(count: Int) async throws {
+        try await withKeyboard { states, window in
+            try await self.measure(count: count, states: states, window: window)
+        }
+    }
+
+    private func measure(count: Int, states: VariableStates, window: UIWindow) async throws {
         /// 次候補のキーの処理 (KeyboardActionManager) が、選んだあとに同じ値のまま書く状態
         func selectNextLikeKey() {
             states.resultModel.setSelectionRequest(.offset(1))
@@ -166,5 +199,7 @@ final class HaniWordSelectionCostTests: XCTestCase {
     func testCost10() async throws { try await measure(count: 10) }
     func testCost50() async throws { try await measure(count: 50) }
     func testCost200() async throws { try await measure(count: 200) }
+    func testSwipe50() async throws { try await measureSwipe(count: 50) }
+    func testSwipe200() async throws { try await measureSwipe(count: 200) }
 }
 #endif

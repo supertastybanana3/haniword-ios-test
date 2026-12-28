@@ -613,11 +613,14 @@ jobs:
           REFS: ${{ inputs.select_compare }}
         run: |
           i=0
+          cp azooKeyTests/HaniWordSelectionCostTests.swift "$RUNNER_TEMP/"
           for ref in $REFS; do
             i=$((i + 1))
             git fetch --depth 1 origin "$ref"
             git checkout --force --detach FETCH_HEAD
             git submodule update --init --recursive
+            # 測りの試験は、どの commit にもこの枝の先頭の物を使う (同じ測り方で比べるため)
+            cp "$RUNNER_TEMP/HaniWordSelectionCostTests.swift" azooKeyTests/
             HaniWordEnglish/scripts/build_xcframework.sh simulator
             xcodebuild build-for-testing -project azooKey.xcodeproj -scheme azooKeyTests \
               -configuration Release ENABLE_TESTABILITY=YES ARCHS=arm64 \
@@ -648,19 +651,22 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
 
       - name: Measure alternately
+        env:
+          TESTS: ${{ inputs.e2e_only }}
         run: |
           mkdir -p select_compare
+          ONLY=""
+          for name in ${TESTS:-testCost50 testCost200 testSwipe50 testSwipe200}; do ONLY="$ONLY -only-testing:azooKeyTests/HaniWordSelectionCostTests/$name"; done
           cp "$RUNNER_TEMP/compare_refs.txt" select_compare/
           n=$(wc -l < "$RUNNER_TEMP/compare_refs.txt" | tr -d ' ')
-          for round in 1 2 3 4; do
+          for round in 1 2 3 4 5 6; do
             order=$(seq 1 "$n")
             [ $((round % 2)) = 0 ] && order=$(seq "$n" -1 1)
             for i in $order; do
               XCTESTRUN=$(find "$RUNNER_TEMP/compare_$i/Build/Products" -maxdepth 1 -name "*.xctestrun" | head -1)
               xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
                 -destination "platform=iOS Simulator,id=$UDID" \
-                -only-testing:azooKeyTests/HaniWordSelectionCostTests/testCost50 \
-                -only-testing:azooKeyTests/HaniWordSelectionCostTests/testCost200 \
+                $ONLY \
                 -parallel-testing-enabled NO > "select_compare/${i}_${round}.log" 2>&1 || true
               echo "commit $i, round $round: $(grep -c '^HANIWORD_SELECT' "select_compare/${i}_${round}.log") lines"
             done
@@ -923,6 +929,21 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" \
             -only-testing:azooKeyUITests/HaniWordMarkedRangeUITests${E2E_ONLY:+/$E2E_ONLY} \
             -resultBundlePath e2e.xcresult > e2e_test.log 2>&1 || echo "xcodebuild test failed"
+          # キーボードの一覧に出てこず切り替えられなかった時は、1 回だけやり直す
+          if ls snapshots/*_nokeyboard.png > /dev/null 2>&1; then
+            echo "keyboard not listed; retry once"
+            mv e2e_test.log e2e_test_first.log
+            mkdir -p snapshots/first && mv snapshots/*.png snapshots/first/
+            TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
+              -destination "platform=iOS Simulator,id=$UDID" \
+              -only-testing:azooKeyUITests/HaniWordMarkedRangeUITests${E2E_ONLY:+/$E2E_ONLY} \
+              -resultBundlePath e2e_retry.xcresult > e2e_test.log 2>&1 || echo "xcodebuild test failed again"
+          fi
+          # キーボードの拡張が起動で落ちていないか
+          mkdir -p extension_log
+          cp ~/Library/Logs/DiagnosticReports/*.ips extension_log/ 2>/dev/null || true
+          xcrun simctl spawn "$UDID" log show --last 90m --style compact --predicate 'process == "Keyboard" OR eventMessage CONTAINS "azookey.keyboard"' 2>/dev/null | head -3000 > extension_log/keyboard_process.txt || true
+          ls -la extension_log
           grep -E "HANIWORD_E2E|error:|Test Case|\*\* TEST" e2e_test.log | head -400
           xcrun simctl spawn "$UDID" defaults read -g AppleKeyboards || true
           # キーボードの記録 (入力中に欄から届いた知らせ・選択の知らせ。字の中身は出ない)
@@ -946,6 +967,8 @@ jobs:
           path: |
             snapshots
             e2e_test.log
+            e2e_test_first.log
+            extension_log
             e2e_build.log
             e2e_keyboard_log.txt
           if-no-files-found: warn
