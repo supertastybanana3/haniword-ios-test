@@ -206,6 +206,7 @@ extension Kana2Kanji {
     }
 
     /// zenzaiシステムによる完全変換。
+    /// HaniWord: cancellation に印が付いたら途中で返す。そのときの答えと cache は作りかけなので、呼ぶ側は捨てる (印は付いたら外れないので、返ったあとに見ればよい)
     func all_zenzai(
         _ inputData: ComposingText,
         zenz: Zenz,
@@ -216,7 +217,8 @@ extension Kana2Kanji {
         personalizationMode: (mode: ConvertRequestOptions.ZenzaiMode.PersonalizationMode, base: EfficientNGram, personal: EfficientNGram)?,
         versionDependentConfig: ConvertRequestOptions.ZenzaiVersionDependentMode,
         dicdataStoreState: DicdataStoreState,
-        pathValue: (([DicdataElement]) -> PValue)? = nil
+        pathValue: (([DicdataElement]) -> PValue)? = nil,
+        cancellation: HaniWordConversionCancellation? = nil
     ) -> (result: LatticeNode, lattice: Lattice, cache: ZenzaiCache) {
         let latticeInputData = Self.zenzaiLatticeInputData(for: inputData)
         let zenzInputCursorPosition = Self.zenzaiInputCursorPosition(for: inputData)
@@ -305,7 +307,7 @@ extension Kana2Kanji {
         // 次の打鍵に引き継ぐ制約 (ZenzaiCache) は AI の答えのまま (Windows 版と同じ)
         var unconstrainedCandidates: [(RegisteredNode, Candidate)] = []
         func reselectBest() {
-            guard HaniWordZenzFusion.isEnabled, let pathValue, prefixCandidate == nil, zenzInputCursorPosition == nil,
+            guard cancellation?.isCancelled != true, HaniWordZenzFusion.isEnabled, let pathValue, prefixCandidate == nil, zenzInputCursorPosition == nil,
                   let best = insertedCandidates.first, HaniWordZenzFusion.canReselect(best.1) else {
                 return
             }
@@ -337,7 +339,8 @@ extension Kana2Kanji {
                 convertTarget: latticeInputData.convertTarget,
                 outputs: pool.map(\.item.1.text),
                 versionDependentConfig: versionDependentConfig,
-                memoizationCache: zenzaiMemoizationCache
+                memoizationCache: zenzaiMemoizationCache,
+                cancellation: cancellation
             ) else {
                 return
             }
@@ -358,6 +361,9 @@ extension Kana2Kanji {
         // same reading under a different constraint using the same model context.
         var previousEvaluationPrompt: String?
         while true {
+            if cancellation?.isCancelled == true {
+                return (eosNode, lattice, makeCache(constraint: PrefixConstraint([]), satisfyingCandidate: nil))
+            }
             let start = Date()
             // 学習・ユーザ辞書・personalizationの影響がなく、入力と制約が完全一致する
             // 初回draftだけを共有する。後続draftは直前の探索状態に依存するため対象外。
@@ -520,7 +526,8 @@ extension Kana2Kanji {
                     personalizationMode: personalizationMode,
                     versionDependentConfig: versionDependentConfig,
                     memoizationCache: zenzaiMemoizationCache,
-                    previousEvaluationPrompt: &previousEvaluationPrompt
+                    previousEvaluationPrompt: &previousEvaluationPrompt,
+                    cancellation: cancellation
                 )
                 inferenceLimit -= 1
                 let nextAction = self.review(
@@ -574,7 +581,8 @@ extension Kana2Kanji {
                     }
                     reselectBest()
                     if satisfied {
-                        if let resolvedConversionCacheKey,
+                        // 途中でやめたときは比べ直しが済んでいないので、覚えない
+                        if let resolvedConversionCacheKey, cancellation?.isCancelled != true,
                            insertedCandidates.allSatisfy({
                                $0.1.data.allSatisfy {
                                    $0.metadata.isDisjoint(

@@ -152,7 +152,7 @@ final class HaniWordBackgroundRefineTests: XCTestCase {
                 let keyboard = Keyboard()
                 keyboard.manager.input(text: Self.sentences[1], inputStyle: .direct)
                 try await self.pause(delay)
-                keyboard.manager.finishBackgroundRefine(apply: true)
+                keyboard.manager.finishBackgroundRefine(.wait)
                 let applied = keyboard.screen.updates
                 keyboard.manager.input(text: "で", inputStyle: .direct)
                 XCTAssertEqual(keyboard.screen.updates, applied + 1)
@@ -166,9 +166,37 @@ final class HaniWordBackgroundRefineTests: XCTestCase {
                 keyboard.manager.input(text: "す", inputStyle: .direct)
                 try await self.pause(delay)
                 let shown = keyboard.screen.updates
-                keyboard.manager.finishBackgroundRefine(apply: false)
+                keyboard.manager.finishBackgroundRefine(.discard)
                 try await self.pause(1500)
                 XCTAssertLessThanOrEqual(keyboard.screen.updates, shown + 1)
+            }
+        }
+    }
+
+    /// 清書の途中で次の字を打つと、残りの計算を待たない。終わりの一覧は、手を止めずに打ったときと同じ
+    func testTypingStopsRefineWithoutWaiting() async throws {
+        try await self.withSettings {
+            for sentence in Self.sentences {
+                var lists: [[String]] = []
+                for stops in [false, true] {
+                    let keyboard = Keyboard()
+                    keyboard.manager.input(text: sentence, inputStyle: .direct)
+                    if stops {
+                        try await self.pause(215)
+                    }
+                    let shown = keyboard.screen.updates
+                    let started = ProcessInfo.processInfo.systemUptime
+                    keyboard.manager.finishBackgroundRefine(.applyIfDone)
+                    keyboard.manager.input(text: "ね", inputStyle: .direct)
+                    let waited = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                    let updates = keyboard.screen.updates
+                    print("HANIWORD_REFINE typed stops=\(stops) shown=\(shown) waited_ms=\(waited)")
+                    try await self.wait(for: updates + 1, on: keyboard.screen)
+                    try await self.pause(600)
+                    XCTAssertEqual(keyboard.screen.updates, updates + 1)
+                    lists.append([keyboard.proxy.documentContextBeforeInput ?? ""] + keyboard.screen.texts)
+                }
+                XCTAssertEqual(lists[0], lists[1], sentence)
             }
         }
     }

@@ -78,25 +78,28 @@ package final class Zenz {
         personalizationMode: (mode: ConvertRequestOptions.ZenzaiMode.PersonalizationMode, base: EfficientNGram, personal: EfficientNGram)?,
         versionDependentConfig: ConvertRequestOptions.ZenzaiVersionDependentMode,
         memoizationCache: ZenzaiMemoizationCache,
-        previousEvaluationPrompt: inout String?
+        previousEvaluationPrompt: inout String?,
+        cancellation: HaniWordConversionCancellation? = nil
     ) -> CandidateEvaluationResult {
         self.inferenceLock.withLock {
             guard let zenzContext else {
                 return .error
             }
             for candidate in candidates {
-                return ZenzCandidateEvaluator.evaluate(
-                    context: zenzContext,
-                    input: convertTarget.toKatakana(),
-                    inputCursorPosition: convertTargetCursorPosition,
-                    candidate: candidate,
-                    requestRichCandidates: requestRichCandidates,
-                    prefixConstraint: prefixConstraint,
-                    personalizationMode: personalizationMode,
-                    versionDependentConfig: versionDependentConfig,
-                    memoizationCache: memoizationCache,
-                    previousEvaluationPrompt: &previousEvaluationPrompt
-                )
+                return zenzContext.withCancellation(cancellation) {
+                    ZenzCandidateEvaluator.evaluate(
+                        context: zenzContext,
+                        input: convertTarget.toKatakana(),
+                        inputCursorPosition: convertTargetCursorPosition,
+                        candidate: candidate,
+                        requestRichCandidates: requestRichCandidates,
+                        prefixConstraint: prefixConstraint,
+                        personalizationMode: personalizationMode,
+                        versionDependentConfig: versionDependentConfig,
+                        memoizationCache: memoizationCache,
+                        previousEvaluationPrompt: &previousEvaluationPrompt
+                    )
+                }
             }
             return .error
         }
@@ -108,7 +111,8 @@ package final class Zenz {
         convertTarget: String,
         outputs: [String],
         versionDependentConfig: ConvertRequestOptions.ZenzaiVersionDependentMode,
-        memoizationCache: ZenzaiMemoizationCache
+        memoizationCache: ZenzaiMemoizationCache,
+        cancellation: HaniWordConversionCancellation? = nil
     ) -> [Float]? {
         self.inferenceLock.withLock {
             guard let zenzContext else {
@@ -119,10 +123,12 @@ package final class Zenz {
                 userDictionaryPrompt: "",
                 versionDependentConfig: versionDependentConfig
             )
-            return zenzContext.sequenceLogProbabilities(
-                promptTokens: zenzContext.encodeEvaluationPrompt(prompt, memoizationCache: memoizationCache),
-                candidates: outputs.map { zenzContext.encode($0, addBOS: false, addEOS: true) }
-            )
+            return zenzContext.withCancellation(cancellation) {
+                zenzContext.sequenceLogProbabilities(
+                    promptTokens: zenzContext.encodeEvaluationPrompt(prompt, memoizationCache: memoizationCache),
+                    candidates: outputs.map { zenzContext.encode($0, addBOS: false, addEOS: true) }
+                )
+            }
         }
     }
 

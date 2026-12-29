@@ -81,11 +81,69 @@ final class HaniWordConverterWorkTests: XCTestCase {
         let work = HaniWordConverterWork()
         var applied = 0
         work.start({ Thread.sleep(forTimeInterval: 0.02) }) { applied += 1 }
-        work.discard()
+        work.cancel()
         work.wait()
         work.settle()
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(applied, 0)
+    }
+
+    /// やめさせられるまで続く計算
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        func raise() { self.lock.withLock { self.value = true } }
+        var isRaised: Bool { self.lock.withLock { self.value } }
+    }
+
+    private func startEndless(_ work: HaniWordConverterWork, _ flag: Flag, apply: @escaping @MainActor () -> Void) {
+        work.start({
+            while !flag.isRaised {
+                Thread.sleep(forTimeInterval: 0.001)
+            }
+        }, stop: { flag.raise() }) { apply() }
+    }
+
+    func testCancelStopsRunningWork() async throws {
+        let work = HaniWordConverterWork()
+        let flag = Flag()
+        var applied = 0
+        self.startEndless(work, flag) { applied += 1 }
+        XCTAssertTrue(work.isRunning)
+        work.cancel()
+        work.wait()
+        work.settle()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(flag.isRaised)
+        XCTAssertEqual(applied, 0)
+    }
+
+    func testStartStopsPreviousWork() async throws {
+        let work = HaniWordConverterWork()
+        var applied: [Int] = []
+        self.startEndless(work, Flag()) { applied.append(1) }
+        work.start({ 2 }) { applied.append($0) }
+        try await self.wait { !applied.isEmpty }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(applied, [2])
+    }
+
+    func testSettleIfDoneAppliesOnlyFinishedAnswer() async throws {
+        let work = HaniWordConverterWork()
+        var applied: [Int] = []
+        // 終わっていて、入れるのを待っているだけの答えは入れる
+        work.start({ 1 }, heldWhile: { true }) { applied.append($0) }
+        work.wait()
+        work.settleIfDone()
+        XCTAssertEqual(applied, [1])
+        // まだ続いている計算は、待たずにやめさせて捨てる
+        let flag = Flag()
+        self.startEndless(work, flag) { applied.append(2) }
+        work.settleIfDone()
+        work.wait()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(flag.isRaised)
+        XCTAssertEqual(applied, [1])
     }
 
     func testWorksNeverOverlapAndOnlyLastIsApplied() async throws {

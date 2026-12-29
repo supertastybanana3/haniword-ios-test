@@ -139,7 +139,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
 
     override func notifyComplete(_ candidate: any ResultViewItemData, variableStates: VariableStates) {
         // HaniWord: 押した候補は今見えている一覧の物なので、途中の AI の清書は入れない
-        self.inputManager.finishBackgroundRefine(apply: false)
+        self.inputManager.finishBackgroundRefine(.discard)
         if let candidate = candidate as? Candidate {
             // HaniWord: 1 段目の左のキーで選ぶ入力の道では、選んだかたまりだけを替えて入力中の全部を確定する (頭の区切りだけの候補は、その区切りまで)
             if !self.inputManager.modeKSelect(candidate) {
@@ -581,10 +581,20 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         self.doAction(action, variableStates: variableStates)
     }
 
-    /// HaniWord: 別の糸の AI の清書が途中なら、キーの操作の前に終わりを待って入れる (清書を画面の糸でしていたときと同じ順・同じ答え)。
-    /// 改行 (確定) のときは入れずに、見えている字を確定する
+    /// HaniWord: 別の糸の AI の清書が途中なら、キーの操作の前に片づける。字を打つ・消す・カーソルを動かすと清書は作り直しになるので、途中の計算はやめさせて待たせない。
+    /// 改行 (確定) のときも入れずに、見えている字を確定する。空白 (次候補) などは、終わりを待って清書の一覧を使う
     @MainActor private func finishBackgroundRefine(before action: ActionType?) {
-        self.inputManager.finishBackgroundRefine(apply: action != .enter)
+        let ending: InputManager.BackgroundRefineEnding = switch action {
+        case .enter:
+            .discard
+        case .input(let text, _) where !text.allSatisfy(\.isWhitespace):
+            .applyIfDone
+        case .delete, .smoothDelete, .smartDelete, .moveCursor, .smartMoveCursor, .changeCharacterType, .replaceLastCharacters:
+            .applyIfDone
+        default:
+            .wait
+        }
+        self.inputManager.finishBackgroundRefine(ending)
     }
 
     private enum ActionTriggerStyle {

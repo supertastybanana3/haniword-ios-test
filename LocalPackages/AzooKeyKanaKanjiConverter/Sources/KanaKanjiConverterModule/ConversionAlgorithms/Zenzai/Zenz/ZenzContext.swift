@@ -460,6 +460,27 @@ final class ZenzContext {
         self.prevInputBySeq = [:]
     }
 
+    /// HaniWord: operation の間、cancellation に印が付いたらモデルの計算を途中でやめる (計算は「できなかった」= nil になる)
+    func withCancellation<Result>(_ cancellation: HaniWordConversionCancellation?, _ operation: () -> Result) -> Result {
+        guard let cancellation else {
+            return operation()
+        }
+        llama_set_abort_callback(self.context, { data in
+            data.map { Unmanaged<HaniWordConversionCancellation>.fromOpaque($0).takeUnretainedValue().isCancelled } ?? false
+        }, Unmanaged.passUnretained(cancellation).toOpaque())
+        defer {
+            llama_set_abort_callback(self.context, nil, nil)
+        }
+        return withExtendedLifetime(cancellation, operation)
+    }
+
+    /// HaniWord: 計算が途中で終わったあとの片づけ。llama.cpp は途中までの分を戻すときに、置き場の番号を文の中の位置として消す
+    /// (llama_kv_slot_restorer) ので、残りの KV は当てにならない。全部捨てて、次は頭から計算する
+    private func forgetAfterFailedDecode() {
+        llama_kv_cache_clear(self.context)
+        self.prevInputBySeq = [:]
+    }
+
     private func getLogits(tokens: [llama_token], logits_start_index: Int = 0, seqId: llama_seq_id = 0) -> UnsafeMutablePointer<Float>? {
         // HaniWord: 文脈 (n_ctx) と batch の置き場 (n_len) に入りきらない長さは計算しない。前は batch の置き場の外に書いて、プロセスごと落ちた。
         // 呼び手は「計算できなかった」として扱い、変換は辞書だけの答えになる。KV と前の入力の覚えには触らない (短くなれば続きから使える)
@@ -510,6 +531,7 @@ final class ZenzContext {
         // 評価
         if llama_decode(context, self.batch) != 0 {
             debug("llama_decode() failed")
+            self.forgetAfterFailedDecode()
             return nil
         }
         // update cached input for next call (for KV cache management)
@@ -619,6 +641,7 @@ final class ZenzContext {
                 self.llama_batch_add(&batch, node.token, llama_pos(head.count + node.depth), node.sequences, logits: true)
             }
             guard llama_decode(context, batch) == 0, let logits = llama_get_logits(context) else {
+                self.forgetAfterFailedDecode()
                 return nil
             }
             // logits は batch に入れた順に、節 1 つに 1 行

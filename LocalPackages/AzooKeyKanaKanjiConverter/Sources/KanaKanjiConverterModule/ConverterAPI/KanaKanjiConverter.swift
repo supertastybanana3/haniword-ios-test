@@ -75,6 +75,8 @@ public final class KanaKanjiConverter {
     private var zenzaiPersonalization: (mode: ConvertRequestOptions.ZenzaiMode.PersonalizationMode, base: EfficientNGram, personal: EfficientNGram)?
     public private(set) var zenzStatus: String = ""
     private var dicdataStoreState: DicdataStoreState
+    /// HaniWord: いまの変換を途中でやめる印 (requestCandidatesInBackground の間だけ)
+    private var cancellation: HaniWordConversionCancellation?
 
     private var currentSessionState: ConversionSessionState {
         self.sessions[self.activeSessionID] ?? .init()
@@ -428,11 +430,20 @@ public final class KanaKanjiConverter {
     }
 
     /// HaniWord: 画面と別の糸で変換する (画面の糸が終わりを待っていても止まらない)。
-    /// 変換器はスレッドセーフではないので、返るまでほかの糸から変換器を使わない
-    public func requestCandidatesInBackground(_ inputData: ComposingText, options: ConvertRequestOptions) -> ConversionResult {
-        SpellChecker.withoutMainThread {
+    /// 変換器はスレッドセーフではないので、返るまでほかの糸から変換器を使わない。
+    /// cancellation に印が付いたら途中でやめて nil を返す。変換の覚えは、呼ぶ前のままか、最後まで変換したあとの物 (作りかけは残さない)
+    public func requestCandidatesInBackground(_ inputData: ComposingText, options: ConvertRequestOptions, cancellation: HaniWordConversionCancellation? = nil) -> ConversionResult? {
+        guard cancellation?.isCancelled != true else {
+            return nil
+        }
+        self.cancellation = cancellation
+        defer {
+            self.cancellation = nil
+        }
+        let result = SpellChecker.withoutMainThread {
             self.requestCandidates(inputData, options: options)
         }
+        return cancellation?.isCancelled == true ? nil : result
     }
 
     /// 動的ユーザ辞書を引数に与えたデータで上書きします。
@@ -1485,8 +1496,13 @@ public final class KanaKanjiConverter {
                 personalizationMode: self.getZenzaiPersonalization(mode: zenzaiMode.personalizationMode),
                 versionDependentConfig: zenzaiMode.versionDependentMode,
                 dicdataStoreState: self.dicdataStoreState,
-                pathValue: self.pathValue
+                pathValue: self.pathValue,
+                cancellation: self.cancellation
             )
+            if self.cancellation?.isCancelled == true {
+                // 作りかけの答えと覚えは捨てる
+                return nil
+            }
             self.updateCurrentSessionState {
                 $0.previousInputData = inputData
                 $0.zenzaiCache = cache

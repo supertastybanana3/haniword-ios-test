@@ -41,7 +41,7 @@ final class HaniWordBackgroundRequestTests: XCTestCase {
         let box = Box()
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
-            box.texts = converter.requestCandidatesInBackground(composing, options: options).mainResults.map(\.text)
+            box.texts = converter.requestCandidatesInBackground(composing, options: options)?.mainResults.map(\.text) ?? []
             done.signal()
         }
         thread.stackSize = 4 << 20
@@ -75,6 +75,31 @@ final class HaniWordBackgroundRequestTests: XCTestCase {
                 XCTAssertFalse(expected.contains { $0.isEmpty })
             }
         }
+    }
+
+    /// やめさせた変換は答えを返さず、そのあとの変換の答えも変えない
+    func testCancelledRequestReturnsNothingAndLeavesNoTrace() {
+        let keys = "atarasiikasawokattakaerimiti"
+        let options = self.options(english: true)
+        var answers: [[[String]]] = []
+        for cancels in [false, true] {
+            let converter = KanaKanjiConverter.withDefaultDictionary()
+            var composing = ComposingText()
+            var texts: [[String]] = []
+            for (index, key) in keys.enumerated() {
+                composing.insertAtCursorPosition(String(key), inputStyle: .roman2kana)
+                if cancels, index % 4 == 3 {
+                    let cancellation = HaniWordConversionCancellation()
+                    cancellation.cancel()
+                    XCTAssertNil(converter.requestCandidatesInBackground(composing, options: options, cancellation: cancellation))
+                }
+                texts.append(converter.requestCandidates(composing, options: options).mainResults.map(\.text))
+            }
+            // 印を付けなければ、渡しても答えが返る
+            XCTAssertNotNil(converter.requestCandidatesInBackground(composing, options: options, cancellation: .init()))
+            answers.append(texts)
+        }
+        XCTAssertEqual(answers[0], answers[1])
     }
 
     /// 画面の糸が別の糸の終わりを待っていても、英単語の補完で互いに待って止まらない (補完を前もって引いていなくても)

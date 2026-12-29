@@ -6,7 +6,8 @@
 //  変換器は同時に 2 つの糸から使えないので、走らせるのはいつも 1 つだけにし、画面の糸で変換器を使う前には必ず wait() で終わりを待つ。
 //  答えを画面に入れるのは画面の糸で、次のどちらか早い方で 1 回だけ:
 //  - 計算が終わったとき (heldWhile が真の間は待つ。候補の列を送っている間は一覧を替えない)
-//  - settle() を呼んだとき (キーを押したとき。計算の終わりを待ってから入れる)
+//  - settle() を呼んだとき (次候補を押したときなど。計算の終わりを待ってから入れる)
+//  要らなくなった計算は cancel() で途中でやめさせる (字を打った・確定したとき。残りの計算を待たせない)
 //
 
 import Foundation
@@ -63,6 +64,8 @@ import Foundation
 
     private let gate = Gate()
     private var pending: Pending?
+    /// 走らせた計算を途中でやめさせる手続き (終わったあとに呼んでもよい)
+    private var stop: (@MainActor () -> Void)?
     private var lastID = 0
 
     nonisolated public init() {}
@@ -72,11 +75,14 @@ import Foundation
         self.gate.isRunning
     }
 
-    /// work を別の糸で走らせ、終わったら画面の糸で apply に渡す。前の答えをまだ入れていなければ捨てる
-    public func start<Output: Sendable>(_ work: @escaping @Sendable () -> Output, heldWhile isHeld: @escaping @MainActor () -> Bool = { false },
+    /// work を別の糸で走らせ、終わったら画面の糸で apply に渡す。前の計算が残っていれば、やめさせて答えを捨てる。
+    /// stop: 計算を途中でやめさせる手続き (cancel() が呼ぶ。計算は早めに終わり、答えは捨てる)
+    public func start<Output: Sendable>(_ work: @escaping @Sendable () -> Output, stop: (@MainActor () -> Void)? = nil,
+                                        heldWhile isHeld: @escaping @MainActor () -> Bool = { false },
                                         apply: @escaping @MainActor (Output) -> Void) {
-        self.pending = nil
+        self.cancel()
         self.gate.wait()
+        self.stop = stop
         self.lastID += 1
         let id = self.lastID
         let box = Box<Output>()
@@ -115,9 +121,20 @@ import Foundation
         pending.finish()
     }
 
-    /// まだ入れていない答えを捨てる (計算は止めない)
-    public func discard() {
+    /// 計算が終わっていれば答えを今入れ、まだ続いていれば途中でやめさせて捨てる
+    public func settleIfDone() {
+        if self.isRunning {
+            self.cancel()
+        } else {
+            self.settle()
+        }
+    }
+
+    /// まだ入れていない答えを捨て、計算が続いていれば途中でやめさせる
+    public func cancel() {
         self.pending = nil
+        self.stop?()
+        self.stop = nil
     }
 
     private func deliver(_ id: Int) async {

@@ -140,7 +140,7 @@ final class InputManager {
 
     /// HaniWord: 段取りの状態を消す (入力を始め直す・確定する)
     @MainActor private func resetLiveStaging() {
-        self.converterWork.discard()
+        self.converterWork.cancel()
         self.liveRefineTask?.cancel()
         self.liveRefineTask = nil
         self.aiConvertedReading = nil
@@ -1531,12 +1531,25 @@ final class InputManager {
         self.candidateScroll = scroll
     }
 
-    /// HaniWord: 別の糸の AI の清書を、キーの操作の前に片づける。apply: 終わりを待って画面に入れる (偽なら捨てて、見えている物のまま進む)
-    @MainActor func finishBackgroundRefine(apply: Bool) {
-        if apply {
+    /// HaniWord: キーの操作の前の、別の糸の AI の清書の片づけ方
+    enum BackgroundRefineEnding {
+        /// 終わりを待って画面に入れる (清書の一覧を使う操作)
+        case wait
+        /// もう終わっていれば入れ、まだなら途中でやめさせる (字を打つ・消すなど。残りの計算を待たせない)
+        case applyIfDone
+        /// 捨てて、見えている物のまま進む
+        case discard
+    }
+
+    /// HaniWord: 別の糸の AI の清書を、キーの操作の前に片づける
+    @MainActor func finishBackgroundRefine(_ ending: BackgroundRefineEnding) {
+        switch ending {
+        case .wait:
             self.converterWork.settle()
-        } else {
-            self.converterWork.discard()
+        case .applyIfDone:
+            self.converterWork.settleIfDone()
+        case .discard:
+            self.converterWork.cancel()
         }
     }
 
@@ -1708,7 +1721,7 @@ final class InputManager {
     }
 
     /// HaniWord: 手が止まったあとの AI の清書。変換だけを別の糸で走らせ、その間も画面 (候補の列を指で送る動き・キーの描画) を止めない。
-    /// 答えは、候補の列を送っている間は入れずに待つ。次のキーが先に来たら、その前に入れる (finishBackgroundRefine)
+    /// 答えは、候補の列を送っている間は入れずに待つ。計算の途中で次の字を打ったら、計算をやめさせて待たせない (finishBackgroundRefine)
     @MainActor private func refineInBackground() {
         guard Self.refinesInBackground else {
             self.setResult(stage: .refine)
@@ -1726,26 +1739,29 @@ final class InputManager {
         self.kanaKanjiConverter.prepareForBackgroundRequest(job.inputData, options: job.options)
         nonisolated(unsafe) let converter = self.kanaKanjiConverter
         let snapshot = self.composingText
+        let cancellation = HaniWordConversionCancellation()
         self.converterWork.start({
             let started = Date()
-            let conversion = converter.requestCandidatesInBackground(job.inputData, options: job.options)
+            let conversion = converter.requestCandidatesInBackground(job.inputData, options: job.options, cancellation: cancellation)
             return (conversion: conversion, elapsed: Date().timeIntervalSince(started))
+        }, stop: {
+            cancellation.cancel()
         }, heldWhile: { [weak self] in
             self?.candidateScroll.isHeld == true
         }, apply: { [weak self] output in
-            guard let self, self.composingText == snapshot, !self.isSelected else {
+            guard let self, let conversion = output.conversion, self.composingText == snapshot, !self.isSelected else {
                 return
             }
             if self.hostClearedField(at: "refined") {
                 self.discardCompositionAfterHostClear()
                 return
             }
-            self.applyConversion(output.conversion, job: job, elapsed: output.elapsed)
+            self.applyConversion(conversion, job: job, elapsed: output.elapsed)
         })
     }
 
     @MainActor private func prepareConversion(stage: ConversionStage) -> ConversionJob {
-        self.converterWork.discard()
+        self.converterWork.cancel()
         self.liveRefineTask?.cancel()
         self.liveRefineTask = nil
         if stage == .draft {
