@@ -765,10 +765,10 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
                 return item.exists ? "\(index):\(Int(item.frame.minX))" : nil
             }.joined(separator: ",")
         }
-        func drag(from x0: Double, to x1: Double, hold: TimeInterval) {
+        func drag(from x0: Double, to x1: Double, at line: Double? = nil, hold: TimeInterval) {
             let origin = app.coordinate(withNormalizedOffset: .zero)
-            let start = origin.withOffset(CGVector(dx: x0, dy: y))
-            start.press(forDuration: 0.02, thenDragTo: origin.withOffset(CGVector(dx: x1, dy: y)), withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: hold)
+            let start = origin.withOffset(CGVector(dx: x0, dy: line ?? y))
+            start.press(forDuration: 0.02, thenDragTo: origin.withOffset(CGVector(dx: x1, dy: line ?? y)), withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: hold)
         }
         func check(_ step: String, _ expected: Bool, _ message: String) {
             print("HANIWORD_E2E finger_scroll \(step) \(label.label) y=\(Int(y)) \(history()) at=\(positions())")
@@ -776,6 +776,10 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
             XCTAssertEqual(held(), expected, "\(step): \(message) \(label.label)")
         }
         let width = bar[2]
+        // iPadOS 27.2 の試験機では、アプリを開いてから 1 回目のなぞりが画面に届かなかった。それが試験機の癖か、候補の列の 1 回目だけ動かないのかを分けるため、
+        // 先に候補の列でない所 (キーボードの下の空き) をなぞる。列の方の 1 回目は、このあともそのまま確かめる
+        drag(from: width * 0.75, to: width * 0.35, at: bar[1] + bar[3] + 200, hold: 0.5)
+        Thread.sleep(forTimeInterval: 1.5)
         for (kind, button) in [("short", "probe-short"), ("long", "probe-long")] {
             app.buttons[button].tap()
             Thread.sleep(forTimeInterval: 1)
