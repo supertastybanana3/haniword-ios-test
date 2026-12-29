@@ -22,27 +22,14 @@ pub mod scripts;
 /// Windows 版の direct_field (覚えない欄の見分け) の差し替え
 pub mod direct_field;
 
-/// Windows 版の embedded・korean_lane (日本語の中の中国語・韓国語) の差し替え。iPad 版には無いので、英字の打ち分けが問い合わせる所だけを「無い」と答える
-pub mod embedded {
-    /// かなの並びの値段の表 (kana_ngrams.bin) が無いときと同じ答え
-    #[cfg(not(test))]
-    pub fn japanese_cost(_typed: &str) -> Option<f64> {
-        None
-    }
+/// Windows 版の embedded のうち、日本語として読んだ値段の所だけを写したもの
+pub mod japanese_cost;
 
-    // Windows 版の試験 (auto_english.rs) が使う物。どのかなも同じ値段 (Windows 版の試験用の表と同じ 1 かな 3) の表があることにする
+/// Windows 版の embedded・korean_lane (日本語の中の中国語・韓国語) の差し替え。iPad 版には無いので、日本語の値段のほかは、英字の打ち分けが問い合わせる所だけを「無い」と答える
+pub mod embedded {
+    pub use super::japanese_cost::japanese_cost;
     #[cfg(test)]
-    thread_local! {
-        static FLAT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-    #[cfg(test)]
-    pub(crate) fn set_flat_kana_for_tests(on: bool) {
-        FLAT.set(on);
-    }
-    #[cfg(test)]
-    pub fn japanese_cost(typed: &str) -> Option<f64> {
-        FLAT.get().then(|| super::romaji_style::simulate(typed).iter().map(|unit| unit.kana.chars().count() as f64 * 3.0).sum())
-    }
+    pub(crate) use super::japanese_cost::set_flat_kana_for_tests;
 }
 /// Windows 版の試験が、見分けのあいだ学習の控えを 1 度だけ読むことを数えるのに呼ぶ
 #[cfg(test)]

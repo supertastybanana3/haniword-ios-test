@@ -17,7 +17,7 @@ engine_files=(auto_english.rs romaji_style.rs romaji_table.rs next_word.rs next_
 # 表 (Windows 版の配布物の IME 本体の隣に置くもののうち、打ち分けが読むもの。scripts/release/package.py と同じ範囲)
 table_files=(english_words_scowl.txt english_terms.txt english_case.txt english_romaji_priority.txt english_boundary_words.txt
   english_suru_words.txt english_n_split.txt english_words_context.txt english_brands.txt english_products.txt english_names.txt
-  japanese_names_romaji.txt initial_words.txt ENGLISH_CONTEXT_COPYRIGHT.txt SCOWL_COPYRIGHT.txt)
+  japanese_names_romaji.txt initial_words.txt kana_ngrams.bin ENGLISH_CONTEXT_COPYRIGHT.txt SCOWL_COPYRIGHT.txt)
 
 mkdir -p "$here/upstream/engine/romaji_style" "$root/AzooKeyCore/Sources/HaniWordEnglish/Tables"
 for f in "${engine_files[@]}"; do

@@ -66,6 +66,8 @@ pub unsafe extern "C" fn hw_english_init(resource_dir: *const c_char, data_dir: 
             let _ = auto_english::canonical_case("ipad");
             let _ = auto_english::english_name_case("einstein");
             let _ = auto_english::initial_word_case("j", "ri-gu");
+            // かなの並びの割合の表と、かなの打ち方の表 (つなげて打った英語の句を分けるときに引く)
+            let _ = crate::engine::japanese_cost::japanese_cost("kaku");
         });
         if ok.is_ok() {
             READY.store(true, Ordering::Release);

@@ -10,5 +10,7 @@ romaji_style.rs   学習の控えのファイルの錠 (FileLock) は Windows �
 そのほか          dll_dir など、Windows の API を呼ぶ所の分け
 
 # 写していない Windows 版の部品の代わり (src/engine/mod.rs)
-embedded・korean_lane: 中国語・韓国語の打ち分けの部品。iPad 版には無いので、表が無いとき・設定がオフのときと同じ答えを返す形だけ置いた。
-    日本語として読んだ値段 (japanese_cost) が無いので、かなの混ざりとしても読める並びを英語の句として分ける所は、Windows 版より控えめになる
+embedded・korean_lane: 中国語・韓国語の打ち分けの部品。iPad 版には無いので、設定がオフのときと同じ答えを返す形だけ置いた。
+    日本語として読んだ値段 (embedded.rs の japanese_cost) だけは、通る所を src/engine/japanese_cost.rs に写し、同じ表 (kana_ngrams.bin) を引く。
+    embedded.rs の値段・打ち方・分け方の残し方が替わったら、ここも合わせる
+    Windows 版はカタカナ語の元の英単語の表 (english_words.tsv) の語も英単語とみるが、iPad 版にはその表を入れていない (違いが出るのは、つなげて打った英語の句 24,020 のうち 17)
