@@ -1,10 +1,10 @@
 # 出どころ: HaniWord の Windows 版のリポジトリ
-commit: 01233f2a49bd7fa0c64c6b06a515bf84101956c3
-subject: 大文字の頭の綴りを直す (O型・語尾の付いた語・表に無い名前＋助詞・名前＋する)
-date: 2026-12-29 07:30:58 +0900
+commit: 04d291e0456761df73bc2c6cf0f7678e477acbaf
+subject: 大文字で始まる ふつうの語＋助詞 (Kekka＋は) を、語だけ英字に戻す
+date: 2026-12-29 11:41:52 +0900
 
 # upstream/engine/ <- crates/client/src/engine/ (patches/non_windows.patch を当てたもの)
-0173087c48773ac249df45cd539cc2df72e2f835  auto_english.rs
+c5d28ffe3440a3518c531e23cc67496d1f2d773a  auto_english.rs
 41f6741f4b3df55ce31c003af87c117a0b681f9e  romaji_style.rs
 4debbbe3c4cb3af384a19bb0afc920955b4bb162  romaji_table.rs
 e959ec2b082f2e60c6bc4b3a67c4b8e7e3a5e44e  next_word.rs
@@ -22,6 +22,7 @@ bdb374d493e3fc72d1824f4764e4ed70886e9498  japanese_reading_values.txt
 64a10b0cf57104878eabd5dcd622412dcb7a1d1e  japanese_rare_readings.txt
 640717da686c912a50541b033b5983b189632bc7  readable_english.txt
 abe9a340de844e4085d0c5f9d6fc7ff906f8e236  capital_initials.txt
+ea2ede932247f5f0f4b4865730d3d4c08041944e  noun_tails.txt
 
 # AzooKeyCore/Sources/HaniWordEnglish/Tables/ <- リポジトリ直下 (手を加えない)
 2c3ebc7493cfdd90234c24f2c0b6f471445f823d  english_words_scowl.txt

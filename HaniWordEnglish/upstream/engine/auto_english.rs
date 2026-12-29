@@ -2207,7 +2207,7 @@ fn is_capital_initial(word: &str) -> bool {
 
 /// 2026-12-28: 頭だけ大文字で打って、かなとしても読める並び lower[i..end] (Renamiwoyobu) で、どこまでを英字の 1 語にするか。英字にしたい人は頭を大文字で打つ、
 /// という作者の決めを、名前や表に無い語でも守る。大文字 1 字だけなら Some(i + 1)、この決まりで決めない所 (読めない並び・元素記号や 1 字の記号 + 助詞) は None。
-/// 切れ目は、並びの終わりか、助詞などの付属語 (CAP_BOUNDARY) の前 (表の英単語なら、後ろが日本語の語で始まる所も)。
+/// 切れ目は、並びの終わりか、助詞などの付属語 (noun_tails) の前 (表の英単語なら、後ろが日本語の語で始まる所も)。
 /// 切れ目ごとに、英字の側の値と後ろの かな の値 (kana_price) を足して、いちばん安い所 (同じなら長い方) を採る。英字の側の値は、表の英単語・日本の名前なら KNOWN、
 /// かなの語ならその読みの値、どれでもなければ名前らしさの値。
 /// typing は並びの終わりが打っている途中か (打ちかけの子音は語に含める)、known は表の英単語か
@@ -2246,16 +2246,42 @@ fn capital_word_end(lower: &str, i: usize, end: usize, typing: bool, known: impl
     let text = |morae: &[(String, usize)]| morae.iter().map(|(kana, _)| kana.as_str()).collect::<String>();
     let tails = native_romaji_suffixes(&head[i..], false);
     let tail_price = |from: usize| if from == stop { 0 } else { kana_price(&text(&kana(from, stop)).chars().take(WINDOW).collect::<String>()) };
-    let boundary = |k: usize| k < stop && tails[k - i] && cap_boundary(&head[k..]);
+    // head[k..] が付属語 p で始まるか。ん で終わる打ち方 (kun) は、次が母音か y なら ん ではない (くに)
+    let tail_at = |k: usize, p: &str| head[k..].starts_with(p)
+        && !(p.ends_with('n') && !p.ends_with("nn") && b[k + p.len()..stop].first().is_some_and(|&c| is_vowel(c) || c == b'y'));
+    let boundary = |k: usize| k < stop && tails[k - i] && noun_tails().iter().any(|p| tail_at(k, p));
+    // lower[i..k] が読みの値の表の 2 音以上の語なら、その値 (名前や英単語かは見ない)。っ で終わる語は、付属語の前に立たない
+    let common = |k: usize| {
+        let morae = kana(i, k);
+        if morae.len() < 2 || morae.last().is_none_or(|(kana, e)| *e != k || kana == "っ") { return None; }
+        Some(sorted_table_count(READING_VALUES, &text(&morae))).filter(|&value| value > 0).map(|value| i64::from(value) + WORD)
+    };
+    // lower[i..k] を、ふつうの語 + 付属語 1 つ (list の中) に分けて読んだ値から、線 (tail_line。least より小さければ least) を引いた値。1 語の値がこれより高ければ分ける
+    let noun_and_tail = |k: usize, list: &[&str], least: i64| list.iter().filter(|p| lower[i..k].ends_with(**p)).map(|p| (k - p.len(), p))
+        .filter(|&(cut, _)| cut >= i + 2 && tails[cut - i])
+        .filter_map(|(cut, p)| Some(common(cut)? + kana_price(&text(&kana(cut, k))) - with_japanese_names(|names| names.tail_line(p)).max(least))).min();
+    // 読みの値の表に、語 + 助詞 (けっか + は) のまま 1 語で載っている読みか。分けた値より語 1 つ分は安い物 (さすが) は 1 語
+    let compound = |k: usize| common(k).zip(noun_and_tail(k, STRONG_BOUNDARY, WORD)).is_some_and(|(whole, split)| whole > split);
+    // ふつうの語 (せいかく) の終わり。後ろは、並びの終わりか付属語の前。その途中の切れ目 (せい + か…) では、後ろを 付属語 + 残り と読む
+    let common_ends: Vec<usize> = (i + 3..=stop.min(i + 16)).filter(|&k| (k == stop || boundary(k)) && tails[k - i] && common(k).is_some() && !compound(k)).collect();
+    let inside_common = |k: usize| common_ends.iter().any(|&e| e > k);
+    // 語の後ろの値。1 字の英字・元素記号の後ろ (A + がら) は、語の途中ではないので tail_price のまま
+    let after_word = |k: usize| if !inside_common(k) { tail_price(k) } else {
+        noun_tails().iter().filter(|p| tail_at(k, p)).map(|p| k + p.len()).filter(|&from| from == stop || tails[from - i])
+            .map(|from| kana_price(&text(&kana(k, from))) + tail_price(from)).min().unwrap_or_else(|| tail_price(k))
+    };
     // cut から先が、付属語 + 2 字以上の日本語の語 (名前 + が + ふね) で始まるか。名前の終わりが助詞と同じ音のこと (Renasato) があるので、助詞だけでは決めない
-    let particle_and_word = |cut: usize, k: usize| boundary(cut) && CAP_BOUNDARY.iter().filter(|p| head[cut..].starts_with(**p)).any(|p| {
+    let particle_and_word = |cut: usize, k: usize| boundary(cut) && noun_tails().iter().filter(|p| tail_at(cut, p)).any(|p| {
         let morae = kana(cut + p.len(), k);
         morae.len() >= 2 && (2..=morae.len().min(6)).any(|n| reading_value(&text(&morae[..n])) > 0)
     });
-    // 打っている途中の、付属語の頭 (名前 + su〔する〕・ma〔まで〕) の値。もっと長い名前や英単語の頭なら、まだ付属語とみない
+    // 打っている途中の、付属語の頭 (名前 + su〔する〕・ma〔まで〕) の値。もっと長い名前や英単語の頭なら、まだ付属語とみない。
+    // 表 (noun_tails.txt) で足した付属語の頭は、その音で終わる名前があるとき (ほど の ho) も、まだ付属語とみない
     let longer = || japanese_name_prefix(&lower[i..end]) || is_word_prefix(&lower[i..end]) || context_word_prefix(&lower[i..end]);
     let opening = |k: usize| if !typing || k >= stop || end < k + 2 || !tails[k - i] { None } else {
-        CAP_BOUNDARY.iter().filter(|p| p.len() > end - k && p.starts_with(&lower[k..end]))
+        let typed = &lower[k..end];
+        let ends_names = || native_romaji_readable(typed, false) && with_japanese_names(|names| names.any_ends_with(typed));
+        noun_tails().iter().filter(|p| p.len() > typed.len() && p.starts_with(typed) && (CAP_BOUNDARY.contains(p) || !ends_names()))
             .map(|p| kana_price(&text(&kana_morae_ends(p, 0, usize::MAX - 1)))).min().filter(|_| !longer())
     };
     let syllable = |len: usize| i + len <= stop && !is_vowel(b[i]) && is_syllable(&lower[i..i + len]);
@@ -2266,7 +2292,7 @@ fn capital_word_end(lower: &str, i: usize, end: usize, typing: bool, known: impl
     let element = ELEMENT_SYMBOLS.iter().any(|e| e.eq_ignore_ascii_case(&lower[i..i + 2]));
     let bare = |k: usize| (!two && CAP_BOUNDARY.contains(&&lower[i + 1..k])) || (element && PAIR_PARTICLES.contains(&&lower[i + 2..k]));
     // 1 字のすぐ後ろの、3 字以上の付属語 (A + まで) の途中では切らない
-    let within = if two { 0 } else { CAP_BOUNDARY.iter().filter(|p| p.len() >= 3 && lower[i + 1..stop].starts_with(**p)).map(|p| i + 1 + p.len()).max().unwrap_or(0) };
+    let within = if two { 0 } else { noun_tails().iter().filter(|p| p.len() >= 3 && lower[i + 1..stop].starts_with(**p)).map(|p| i + 1 + p.len()).max().unwrap_or(0) };
     // (値, 語の終わり, 表の語か)
     let mut found: Vec<(i64, usize, bool)> = vec![];
     let mut begun_at = None;
@@ -2275,21 +2301,26 @@ fn capital_word_end(lower: &str, i: usize, end: usize, typing: bool, known: impl
         // 助詞などの前でない切れ目は、表の英単語の後ろが日本語の語で始まるときだけ
         let begun = if k < stop && !boundary(k) && (known(word) || is_japanese_name(word)) { opening(k) } else { None };
         let joined = k < stop && begun.is_none() && !boundary(k);
-        if joined && !(tails[k - i] && known(word) && splits_before_japanese(lower, i, k, stop)) { continue; }
+        if joined && !(tails[k - i] && !inside_common(k) && known(word) && splits_before_japanese(lower, i, k, stop)) { continue; }
         let spelled = readable(k);
         if (!spelled && !known(word)) || bare(k) || k < within { continue; }
         let morae = if spelled { kana(i, k) } else { vec![] };
         let listed = known(word) || (morae.len() >= 2 && is_japanese_name(word));
-        let price = if listed { KNOWN } else if morae.len() < 2 { continue } else {
+        let price = if listed { KNOWN } else if morae.len() < 2 || compound(k) { continue } else {
             match sorted_table_count(READING_VALUES, &text(&morae)) {
-                0 if name_head => UNLISTED + with_japanese_names(|names| names.price(word))?
-                    + if found.iter().any(|&(_, cut, _)| begun_at == Some(cut) || particle_and_word(cut, k)) { PAST_PARTICLE } else { 0 },
+                0 if name_head => {
+                    let price = UNLISTED + with_japanese_names(|names| names.price(word))?
+                        + if found.iter().any(|&(_, cut, _)| begun_at == Some(cut) || particle_and_word(cut, k)) { PAST_PARTICLE } else { 0 }
+                        + if found.iter().any(|&(_, cut, _)| common(cut).is_some() && particle_and_word(cut, k)) { PAST_PARTICLE } else { 0 };
+                    if noun_and_tail(k, noun_tails(), 0).is_some_and(|split| price > split) { continue; }
+                    price
+                }
                 0 => continue,
                 value => i64::from(value) + WORD,
             }
         };
         if begun.is_some() { begun_at = Some(k); }
-        found.push((price + begun.unwrap_or_else(|| tail_price(k)) + if joined { NO_PARTICLE } else { 0 }, k, listed));
+        found.push((price + begun.unwrap_or_else(|| after_word(k)) + if joined { NO_PARTICLE } else { 0 }, k, listed));
     }
     // 英字 1 字 + 語 の表 (Bmen・Kpoppu・Omen) に当たり、それより長い表の語が無ければ、大文字 1 字だけ。語の後ろは、並びの終わりか付属語の前
     // (次の字が子音なら、どこでも)
@@ -4184,6 +4215,8 @@ struct NameTable {
     letters: Vec<u16>,
     /// letters を、3 字目ごとに足した回数
     ends: [u32; NameTable::LETTERS],
+    /// 付属語 (noun_tails) ごとの、名前の終わりとしての珍しさ (1/100 単位。その音で終わる名前の割合の対数)
+    tails: Vec<i64>,
 }
 
 impl NameTable {
@@ -4199,7 +4232,9 @@ impl NameTable {
             letters[at] = letters[at].saturating_add(1);
             ends[at % Self::LETTERS] += 1;
         }
-        NameTable { text: names.join("\n"), letters, ends }
+        let tails = noun_tails().iter().map(|p| names.iter().filter(|name| name.len() > p.len() + 2 && name.ends_with(p)).count().max(1))
+            .map(|count| (100.0 * (names.len().max(1) as f64 / count as f64).ln()).round() as i64).collect();
+        NameTable { text: names.join("\n"), letters, ends, tails }
     }
 
     /// 名前の頭から終わりまでの、続いた 3 字の番号 (a〜z のほかの字があれば空)
@@ -4220,6 +4255,16 @@ impl NameTable {
             if &self.text[start..end] < p { lo = end + 1 } else { hi = start }
         }
         self.text.get(lo..)?.split('\n').next().filter(|name| !name.is_empty())
+    }
+
+    /// ふつうの語 + 付属語 p にも読める綴り (けっかは・がいが) を 1 語とみるのに要る、値の差。p の音で終わる名前が多い (の・と) ほど小さい
+    fn tail_line(&self, p: &str) -> i64 {
+        noun_tails().iter().position(|tail| *tail == p).map_or(0, |at| ((self.tails[at] - 380) * 2).clamp(0, 500))
+    }
+
+    /// end で終わる名前があるか (end より長い名前だけ)
+    fn any_ends_with(&self, end: &str) -> bool {
+        self.text.split('\n').any(|name| name.len() > end.len() && name.ends_with(end))
     }
 
     /// 表に無い綴りの、名前らしさの値 (1/100 単位。小さいほど名前らしい)。続いた 3 字の出やすさの対数の和
@@ -4632,6 +4677,12 @@ fn japanese_until_english(lower: &str, j: usize, suffixes: &[bool]) -> bool {
     let n = lower.len();
     ((j + 1)..n.min(j + 40)).any(|p| lower.is_char_boundary(p) && native_romaji_readable(&lower[j..p], false)
         && ((p + 3)..=n.min(p + 30)).any(|q| lower.is_char_boundary(q) && is_lexicon_word(&lower[p..q])))
+}
+
+/// 名前のすぐ後ろに付く付属語のローマ字の打ち方: CAP_BOUNDARY と、足りない物を主辞書の品詞から機械で足した表 (noun_tails.txt。だった・なら・くらい …)
+fn noun_tails() -> &'static [&'static str] {
+    static TABLE: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| CAP_BOUNDARY.iter().copied().chain(include_str!("noun_tails.txt").lines().filter(|l| !l.starts_with('#')).collect::<Vec<_>>()).collect())
 }
 
 fn cap_boundary(s: &str) -> bool {
@@ -9239,6 +9290,14 @@ mod tests {
         // 打っている途中の、表の名前 + 付属語の頭 (す〔する〕・ま〔まで〕) は、名前まで。もっと長い名前の頭なら待つ
         for raw in ["Renamisu", "Renamisur", "Renamima", "Renamimad"] { assert_eq!(end(raw, true), Some(6), "{raw}"); }
         assert_ne!(end("Hinosa", true), Some(4));
+        // 前からの一覧に無い付属語 (noun_tails.txt) の前も切れ目。な で終わる名前 + の を なの の前で切らない
+        for raw in ["Renaminara", "Renamidatta", "Renamikurai", "Renamihodonuru"] { assert_eq!(end(raw, false), Some(6), "{raw}"); }
+        assert_eq!(end("Renasanano", false), Some(8));
+        // 足した付属語の頭 (ほど の ho) は、その音で終わる名前があるなら、最後まで打つまで切れ目にしない
+        set_test_names(&["hinosawa", "renamiho"]);
+        assert_ne!(end("Hinosawaho", true), Some(8));
+        assert_eq!(end("Hinosawahodo", false), Some(8));
+        set_test_names(&["harunami", "renami", "renako", "minasato", "hinosawa", "negimura", "mukunoki", "aya", "naya", "ama", "hino"]);
         // 名前の表に無い綴りは、大文字 1 字 + かな のことがある。大文字と次の字で音にならない並び・読めない所のある英単語は、今までの決まりで決める
         for raw in ["Bnoiro", "Tshatu", "Designwoyobu", "Fe", "Fewo"] { assert_eq!(end(raw, false).filter(|&k| k > 2), None, "{raw}"); }
         // 母音の字 + 語 (A面、頭が濁る O型・A組 も) は大文字 1 字だけ。語の後ろがほかの かな なら、この決まりは使わない
@@ -9250,6 +9309,27 @@ mod tests {
         RUN_BEFORE_HYPHEN.set(true);
         assert_eq!(end("Renami", false), None);
         RUN_BEFORE_HYPHEN.set(false);
+    }
+
+    /// 2026-12-29: 頭だけ大文字の、ふつうの語 + 助詞 (Kekka + は) は、語だけを英字に
+    #[test]
+    fn capital_common_words_split_before_a_particle() {
+        // の で終わる名前は多く、は・が で終わる名前は少ない表
+        let filler: Vec<String> = ('a'..='z').flat_map(|a| ('a'..='z').map(move |b| format!("renami{a}{b}")).chain([format!("renami{a}no")])).collect();
+        set_test_names(&filler.iter().map(String::as_str).chain(["sei", "suruga", "minasato"]).collect::<Vec<_>>());
+        with_japanese_names(|names| {
+            assert_eq!(names.tail_line("no"), 0);
+            assert!(names.tail_line("ha") > 400 && names.tail_line("ga") > 400);
+        });
+        let end = |raw: &str| capital_word_end(&raw.to_ascii_lowercase(), 0, raw.len(), false, |_| false);
+        // 読みの値の表に 語 + 助詞 が 1 語で載っていても、語の前で切る。名前の表の物は 1 語のまま
+        for (raw, word) in [("Kekkaha", 5), ("Kekka", 5), ("Suruga", 6), ("Surugaha", 6)] { assert_eq!(end(raw), Some(word), "{raw}"); }
+        // 表に無い綴りでも、ふつうの語 + 助詞 (+ 語) に読める物は、語の前で切る
+        for raw in ["Muriga", "Murigakaeru"] { assert_eq!(end(raw), Some(4), "{raw}"); }
+        // ふつうの語の途中が、短い名前 + 助詞 (せい + か) に見えても切らない
+        for (raw, word) in [("Seikakuha", 7), ("Seikaku", 7), ("Seigakaeru", 3)] { assert_eq!(end(raw), Some(word), "{raw}"); }
+        // 1 字の英字の後ろ (A + がら) は、全体がふつうの語に読めても、そのままの読み方で比べる
+        assert_eq!(end("Agara"), None);
     }
 
     /// 名前の表 (1 本の文字列) を二分探索で引く口。前から引ける語・続いた 3 字の出やすさ

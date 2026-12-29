@@ -196,7 +196,7 @@ final class HaniWordAutoEnglishTests: XCTestCase {
         for (keys, windows) in [
             ("Tokyoniiku", "Tokyoにいく"), ("Aniiku", "Aにいく"), ("Iphonewotsukau", "Iphoneをつかう"), ("Anoktoume", "Aのkとうめ"),
             ("Bgatadashii", "Bがただしい"), ("Xwomotomeru", "Xをもとめる"), ("Pythondekaku", "Pythonでかく"), ("Watashiha", "Watashiは"),
-            ("Kyouhaiitenki", "Kようはいいてんき"),
+            ("Kyouhaiitenki", "Kyouはいいてんき"), ("Kekkaha", "Kekkaは"), ("Murigakaeru", "Muriがかえる"), ("Kurumidatta", "Kurumiだった"),
         ] {
             let got = self.typed(keys).convertTarget
             print("HANIWORD_UPPER \(keys) -> \(got) (Windows: \(windows))")
