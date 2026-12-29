@@ -50,11 +50,11 @@ struct HaniWordCandidateScrollProbeView: View {
         self._states = StateObject(wrappedValue: states)
     }
 
-    private func show(long: Bool, typed: Bool) {
+    private func show(_ count: Int = 50, long: Bool, typed: Bool) {
         if typed {
             states.candidateScroll.reset()
         }
-        states.resultModel.setResults((0 ..< 50).map {
+        states.resultModel.setResults((0 ..< count).map {
             HaniWordProbeCandidate(text: long && $0 == 0 ? String(repeating: "山の上の空気", count: 12) : "候補\($0)")
         })
     }
@@ -64,6 +64,7 @@ struct HaniWordCandidateScrollProbeView: View {
             HStack(spacing: 24) {
                 Button("short") { show(long: false, typed: true) }.accessibilityIdentifier("probe-short")
                 Button("long") { show(long: true, typed: true) }.accessibilityIdentifier("probe-long")
+                Button("few") { show(2, long: false, typed: true) }.accessibilityIdentifier("probe-few")
                 Button("refined") { show(long: true, typed: false) }.accessibilityIdentifier("probe-refined")
             }
             Text("held=\(held ? 1 : 0) bar=\(Int(frame.minX)),\(Int(frame.minY)),\(Int(frame.width)),\(Int(frame.height))")

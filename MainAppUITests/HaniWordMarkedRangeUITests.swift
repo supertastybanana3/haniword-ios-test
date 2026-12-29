@@ -780,7 +780,12 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         // 先に候補の列でない所 (キーボードの下の空き) をなぞる。列の方の 1 回目は、このあともそのまま確かめる
         drag(from: width * 0.75, to: width * 0.35, at: bar[1] + bar[3] + 200, hold: 0.5)
         Thread.sleep(forTimeInterval: 1.5)
-        for (kind, button) in [("short", "probe-short"), ("long", "probe-long")] {
+        // few: 候補が 2 つだけの (送れない) 一覧を出したあとの、ふつうの一覧
+        for (kind, button) in [("short", "probe-short"), ("long", "probe-long"), ("few", "probe-short")] {
+            if kind == "few" {
+                app.buttons["probe-few"].tap()
+                Thread.sleep(forTimeInterval: 1)
+            }
             app.buttons[button].tap()
             Thread.sleep(forTimeInterval: 1)
             check("\(kind)_shown", false, "触っていないのに待っている")

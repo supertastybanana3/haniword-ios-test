@@ -242,14 +242,13 @@ struct CandidateScrollReporter: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 18.0, macOS 15.0, *) {
             content
-                .onScrollPhaseChange { _, phase in
+                .onScrollPhaseChange { _, phase, context in
+                    // 触れた時・離した時は、位置もその場で読む (下の位置の知らせが抜けていると、先頭の位置を取り違える)
+                    scroll.setOffset(self.offset(of: context.geometry), in: list)
                     scroll.setMoving(phase == .tracking || phase == .interacting || phase == .decelerating, in: list)
                 }
                 .onScrollGeometryChange(for: Double.self) { geometry in
-                    switch list {
-                    case .row: Double(geometry.contentOffset.x + geometry.contentInsets.leading)
-                    case .expanded: Double(geometry.contentOffset.y + geometry.contentInsets.top)
-                    }
+                    self.offset(of: geometry)
                 } action: { _, offset in
                     scroll.setOffset(offset, in: list)
                 }
@@ -258,6 +257,15 @@ struct CandidateScrollReporter: ViewModifier {
                 }
         } else {
             content
+        }
+    }
+
+    /// 送った位置 (中身の左端・上端が欄の端にあるとき 0)
+    @available(iOS 18.0, macOS 15.0, *)
+    nonisolated private func offset(of geometry: ScrollGeometry) -> Double {
+        switch list {
+        case .row: Double(geometry.contentOffset.x + geometry.contentInsets.leading)
+        case .expanded: Double(geometry.contentOffset.y + geometry.contentInsets.top)
         }
     }
 }

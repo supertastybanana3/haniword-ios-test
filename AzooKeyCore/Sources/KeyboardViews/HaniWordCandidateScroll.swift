@@ -37,6 +37,11 @@
         self.tracks.values.contains { $0.isHeld }
     }
 
+    /// 試験の記録に出す、列ごとの位置と先頭
+    public var trace: String {
+        self.tracks.map { "\($0.key) offset=\(Int($0.value.offset)) head=\(Int($0.value.head)) moved=\($0.value.wasMoved)" }.sorted().joined(separator: " ")
+    }
+
     /// 指が触れている・離したあと滑っている
     public func setMoving(_ moving: Bool, in list: List) {
         self.tracks[list, default: Track()].isMoving = moving

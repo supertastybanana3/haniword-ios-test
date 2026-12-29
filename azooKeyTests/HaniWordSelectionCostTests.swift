@@ -207,6 +207,8 @@ final class HaniWordSelectionCostTests: XCTestCase {
 
     /// 指で送る代わり: 指が触れた印を付けて位置を動かし、離した印にする (本物の指の印は azooKeyUITests の test13_FingerScrollHolds)
     private func drag(_ scroll: UIScrollView, to offset: CGPoint, list: HaniWordCandidateScroll.List, in states: VariableStates) async throws {
+        // 触れた時の位置を先に渡す (アプリでは onScrollPhaseChange が同じ順で渡す)。一覧が替わって先頭へ戻った知らせは、来ない OS がある (27.2)
+        states.candidateScroll.setOffset(list == .row ? scroll.contentOffset.x : scroll.contentOffset.y, in: list)
         states.candidateScroll.setMoving(true, in: list)
         scroll.contentOffset = offset
         try await pause(100)
@@ -254,9 +256,11 @@ final class HaniWordSelectionCostTests: XCTestCase {
                 XCTAssertFalse(states.candidateScroll.isHeld, "出しただけの一覧で待っている (\(round))")
                 let scroll = try XCTUnwrap(self.scrollView(in: window), "候補欄が無い")
                 let head = scroll.contentOffset.x
+                print("HANIWORD_SELECT held round=\(round) shown x=\(scroll.contentOffset.x) \(states.candidateScroll.trace)")
                 try await self.drag(scroll, to: CGPoint(x: head + 4, y: 0), list: .row, in: states)
                 XCTAssertFalse(states.candidateScroll.isHeld, "先頭が見えているのに待っている (\(round))")
                 try await self.drag(scroll, to: CGPoint(x: head + 300, y: 0), list: .row, in: states)
+                print("HANIWORD_SELECT held round=\(round) moved x=\(scroll.contentOffset.x) same_view=\(scroll === self.scrollView(in: window)) \(states.candidateScroll.trace)")
                 XCTAssertTrue(states.candidateScroll.isHeld, "列を送っても待たない (\(round))")
                 try await self.drag(scroll, to: CGPoint(x: head, y: 0), list: .row, in: states)
                 XCTAssertFalse(states.candidateScroll.isHeld, "先頭に戻しても待っている (\(round))")
@@ -268,6 +272,7 @@ final class HaniWordSelectionCostTests: XCTestCase {
                 XCTAssertFalse(states.candidateScroll.isHeld, "新しい一覧を先頭から出しても待っている (\(round))")
                 // 候補が少なく、送れない一覧
                 try await self.show(2, in: states)
+                print("HANIWORD_SELECT held round=\(round) few x=\(scroll.contentOffset.x) \(states.candidateScroll.trace)")
                 XCTAssertFalse(states.candidateScroll.isHeld, "送れない一覧で待っている (\(round))")
             }
         }
