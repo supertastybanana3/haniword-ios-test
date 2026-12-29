@@ -962,6 +962,178 @@ fn promote_readable_words_with(run: &str, tokens: Vec<Token>, known: impl Fn(&st
     tokens
 }
 
+/// kana_morae_ends に、っち を tch と打つ形を足した読み
+fn lattice_morae(text: &str, begin: usize) -> Vec<(String, usize)> {
+    let mut out = kana_morae_ends(text, begin, usize::MAX - 1);
+    loop {
+        let at = out.last().map_or(begin, |(_, e)| *e);
+        if !text[at..].starts_with("tch") { return out; }
+        let rest = kana_morae_ends(text, at + 1, usize::MAX - 1);
+        if rest.is_empty() { return out; }
+        out.push(("っ".into(), at + 1));
+        out.extend(rest);
+    }
+}
+
+/// かなで読んだ並びの値。読めない字 (打ち間違いで残った子音) は 1 字ずつ UNREADABLE とし、その前と後ろは語の値で足す
+fn kana_region_price(run: &str, begin: usize, end: usize, open: bool) -> i64 {
+    const UNREADABLE: i64 = 1400;
+    let (mut p, mut sum) = (begin, 0);
+    while p < end {
+        if let Some(l) = KanaLattice::new(run, p, end, open) { return sum + l.whole(); }
+        let q = lattice_morae(&run[..end], p).last().map_or(p, |x| x.1);
+        if q > p { sum += KanaLattice::new(run, p, q, false).map_or(0, |l| l.whole()); }
+        sum += UNREADABLE;
+        p = q + 1;
+    }
+    sum
+}
+
+/// 表の英単語・名前 + 英語の語尾 (mossipese) か。表に無い綴りでも、表の語と同じに数える
+fn has_english_suffix(w: &str) -> bool {
+    w.len() >= 6 && ENGLISH_SUFFIXES.contains(&&w[w.len() - 3..]) && suffix_stem(&w[..w.len() - 3], suffix_head).is_some()
+}
+
+/// 2026-12-29: 英単語のすぐ後ろに、母音か y で始まる日本語が続く所の切れ目を決め直す (nugget + いれた・tripod + おくった)。
+/// 語の終わりの子音が後ろの母音に取られて、1 字短い英単語 + かな・全部 かな・表に無い長い英字 のどれかになっていた。
+/// 2026-12-30: 終わりが s の英単語と、助詞の は (canvas + は) も。s と ha で しゃ と読まれ、1 字短い語 + しゃ (realm + しゃ) や全部 かな に崩れていた。
+/// 今の区切りの値と、表の英単語 (4 字以上) + 日本語 に分けた値 (英単語は日本語の文の中に英字のまま出る割合、日本語は KanaLattice) を比べ、
+/// 分けた方が線を超えて良いときだけ替える。latin は、known に無くても英字の語と決まっている物 (略語・社名・英単語 + 語尾)、
+/// kept は、使っている人が覚えさせた語 (区切りを替えない)、listed は、known のうち JA_LATIN_WORDS にだけある語、
+/// types_c は、その音 (ce など) を c の綴りでも打つ人か。count の 2 つ目は、s + は の切れ目の比べか (その比べだけで使う回数がある)
+fn settle_vowel_boundary(run: &str, style: Style, tokens: Vec<Token>) -> Vec<Token> {
+    let before = tokens.clone();
+    let table = |w: &str| words().set.contains(w) || words().context.contains(w);
+    let listed = |w: &str| sorted_table_count(JA_LATIN_WORDS, w) > 0 && !table(w);
+    let out = settle_vowel_boundary_with(run, tokens, |w| (table(w) || listed(w)) && !learned_kana(w), listed,
+        |w| is_word_prefix(w) || context_word_prefix(w), |w, s_ha| {
+            let n = sorted_table_count(LATIN_JA, w).max(sorted_table_count(JA_LATIN_WORDS, w));
+            if n == 0 && s_ha && w.ends_with('s') { sorted_table_count(LATIN_JA, &format!("{w}+")) } else { n }
+        }, |w| SHORT_ABBREVIATIONS.contains(&w) || has_english_suffix(w) || is_word(w) || canonical_case(w).is_some(),
+        |w| learned_english(w) || session_english(w), |syl| style.adaptive.is_some() && types_c_spelling(&super::romaji_style::load(), syl));
+    if out != before { LEADING_REPAIRED.set(true); }
+    out
+}
+
+fn settle_vowel_boundary_with(run: &str, tokens: Vec<Token>, known: impl Fn(&str) -> bool + Copy, listed: impl Fn(&str) -> bool, prefix: impl Fn(&str) -> bool + Copy,
+    count: impl Fn(&str, bool) -> u32 + Copy, latin: impl Fn(&str) -> bool, kept: impl Fn(&str) -> bool, types_c: impl Fn(&str) -> bool) -> Vec<Token> {
+    // 分けた方がこれだけ良ければ替える (1/100 単位)。NEW_WORD・SHORT_WORD は、かな の並びから 5 字以上・4 字の英単語を作るとき、
+    // LISTED_WORD は、それが listed の 4 字の語のとき、WEAK は、回数がどちらも無い語を 1 字だけ伸ばすとき、LONGER_BY_ONE は 1 字短い語の方が出やすいとき
+    const LINE: i64 = 250;
+    const WEAK: i64 = 700;
+    const NEW_WORD: i64 = 1050;
+    const SHORT_WORD: i64 = 1800;
+    const LISTED_WORD: i64 = 1200;
+    const LONGER_BY_ONE: i64 = 1000;
+    // s + は の切れ目では、今の英字と比べる線は 0 (しゃ の読みの値が かな の側に入っている)、かな の並びから作る線は 5 字以上・4 字でこれだけ。
+    // C_SPELLING は、せ・し などを c で打つ人が少ない分 (types_c_spelling の線の 5%) で、c の綴りを かな と読む側に足す。
+    // せ を ce と打つ人はもっと少なく、足りないと 拙者 の読みが勝つ (cess + は) ので、ce だけ CE_SPELLING で決める
+    const S_HA_WORD: i64 = 250;
+    const S_HA_SHORT: i64 = 600;
+    const C_SPELLING: i64 = 300;
+    const CE_SPELLING: i64 = 1000;
+    let n = run.len();
+    if anchor_level() < 1 || n < 5 || !run.bytes().all(|b| b.is_ascii_lowercase()) || known(run) || learned_kana(run) { return tokens; }
+    // 続いた英字が、つなげると表の 1 語 (tick + eta) なら、1 語として比べる。替える所が無ければ元の区切りを返す
+    let original = tokens;
+    let mut tokens: Vec<Token> = Vec::with_capacity(original.len());
+    let mut m = 0;
+    while m < original.len() {
+        let stop = (m..original.len()).find(|&x| original[x].kind == TokenKind::Romaji).unwrap_or(original.len());
+        let joined: String = original[m..stop].iter().map(|t| t.raw.as_str()).collect();
+        if stop > m + 1 && known(&joined) { tokens.push(Token { raw: joined, kind: TokenKind::English }); m = stop; }
+        else { tokens.push(original[m].clone()); m += 1; }
+    }
+    let b = run.as_bytes();
+    let mut starts = Vec::with_capacity(tokens.len() + 1);
+    let mut at = 0;
+    for t in &tokens { starts.push(at); at += t.raw.len(); }
+    if at != n { return original; }
+    starts.push(n);
+    let typing = RUN_AT_END.get() && !FINISHING.get();
+    let price = |w: &str, s_ha: bool| if known(w) || latin(w) { (-100.0 * ((f64::from(count(w, s_ha)) + 0.5) / 7_498_502.0).ln()).round() as i64 } else { 1700 + 300 * w.len() as i64 };
+    let kana = |x: usize, y: usize| KanaLattice::new(run, x, y, typing && y == n);
+    // 区切りの列 [x..y] の今の値
+    let current = |x: usize, y: usize, s_ha: bool| {
+        let (mut k, mut sum) = (x, 0);
+        while k < y {
+            if tokens[k].kind == TokenKind::English { sum += price(&tokens[k].raw, s_ha); k += 1; continue; }
+            let m = (k..y).find(|&m| tokens[m].kind == TokenKind::English).unwrap_or(y);
+            sum += kana_region_price(run, starts[k], starts[m], typing && starts[m] == n);
+            k = m;
+        }
+        sum
+    };
+    // (良くなる値, 頭の区切り, 英単語の終わり, 終わりの区切り)
+    let mut best: Option<(i64, usize, usize, usize)> = None;
+    for k in 0..tokens.len() {
+        let s = starts[k];
+        if k > 0 && tokens[k - 1].kind == TokenKind::English { continue; }
+        // 続きの並びの頭 (かな の並びの頭か、この区切り)
+        let head = (0..k).rev().take_while(|&m| tokens[m].kind == TokenKind::Romaji).last().unwrap_or(k);
+        // 今の長い英字が、表の英単語 2 つ (4 字以上どうし) に割り切れるなら、日本語は混ざっていない (tripod + image)
+        let end = starts[k + 1];
+        if tokens[k].kind == TokenKind::English && !known(&tokens[k].raw) && (s + 4..(end + 1).saturating_sub(4)).any(|x| known(&run[s..x]) && known(&run[x..end])) { continue; }
+        let mut left: Option<Option<i64>> = None;
+        // 続いた英字の語の並び (hand + some) の終わり
+        let tail = (k..tokens.len()).find(|&m| tokens[m].kind == TokenKind::Romaji).unwrap_or(tokens.len());
+        let end = starts[tail];
+        // その英字のすぐ後ろが、列の終わりか助詞か。助詞かは、そこで切る読みが、いちばん安い読みから LINE 以内かで見る
+        // (を + ひろげる は、助詞まで 1 続きの読みが値の表にあって少し安い。それより高くなる所は、助詞で切らない読みを取る)
+        let mut closed: Option<bool> = None;
+        let mut is_closed = || *closed.get_or_insert_with(|| end == n || {
+            let stop = (tail..tokens.len()).find(|&m| tokens[m].kind == TokenKind::English).unwrap_or(tokens.len());
+            let open = typing && stop == tokens.len();
+            kana(end, starts[stop]).is_some_and(|l| VOWEL_HEAD_PARTICLES.iter().chain(&["da"])
+                .any(|p| run[end..starts[stop]].starts_with(p) && l.around(end + p.len(), end + p.len(), open).is_some_and(|cut| cut <= l.whole() + LINE)))
+        });
+        for e in s + 4..n {
+            let s_ha = b[e - 1] == b's' && run[e..].starts_with("ha");
+            if !(is_vowel(b[e]) || b[e] == b'y' || s_ha) || !known(&run[s..e]) { continue; }
+            // 表の語 (glade + が、hand + some + が) は、語の途中で切って残りを かな (glad + えが、hands + おめが) にしない。表に無い長い英字 (tripodos + を) は、助詞の頭の字を取る読み (お + すぉ) にしない
+            if e < end && tokens[k].kind == TokenKind::English && is_closed()
+                && (tokens[k..tail].iter().all(|t| known(&t.raw) || latin(&t.raw)) || !lattice_morae(run, e).iter().any(|(_, q)| *q == end)) { continue; }
+            // かな の並びから取り出すのは、日本語の文の中に英字で出たことのある語だけ (打ち間違いで残った子音の前後が、出番の無い語の綴りと重なる)
+            if tokens[k].kind == TokenKind::Romaji && count(&run[s..e], s_ha) == 0 { continue; }
+            // listed の語は、今の英字を伸ばす形には使わない (日本語の打ち間違いで英字と取り違えた所が、もっと長い英字になる)
+            if listed(&run[s..e]) && (k..tokens.len()).any(|m| tokens[m].kind == TokenKind::English && starts[m + 1] < e) { continue; }
+            // 打っている途中で、もっと長い表の英単語の頭なら待つ
+            if typing && prefix(&run[s..]) { continue; }
+            // 比べる範囲は、分けた後ろの かな が続く所まで (次の英字の語の前まで)
+            let stop = (k..tokens.len()).find(|&m| tokens[m].kind == TokenKind::English && starts[m] > e && tokens[m - 1].kind == TokenKind::Romaji && starts[m - 1] >= e)
+                .unwrap_or(tokens.len());
+            if tokens[k..stop].iter().any(|t| t.kind == TokenKind::English && kept(&t.raw)) { continue; }
+            if starts[k + 1] == e && tokens[k].kind == TokenKind::English && tokens[k + 1..stop].iter().all(|t| t.kind == TokenKind::Romaji) { continue; }
+            // かな の並びから英単語を作る形 (日本語の打ち間違いとぶつかる) と、語の回数と後ろの かな の出やすさの比べ (extension_score) に反して
+            // 今の英単語を 1 字だけ伸ばす形は、はっきり良いときだけ
+            let need = if tokens[k].kind == TokenKind::Romaji {
+                    if e > s + 4 { if s_ha { S_HA_WORD } else { NEW_WORD } } else if listed(&run[s..e]) { LISTED_WORD } else if s_ha { S_HA_SHORT } else { SHORT_WORD }
+                } else if starts[k + 1] + 1 != e { if s_ha { 0 } else { LINE } }
+                else if extension_score_with(run, s, e, known, true).is_some_and(|x| x > 0.0) { LONGER_BY_ONE }
+                else if s_ha { 0 }
+                else if count(&run[s..e], false) == 0 && count(&run[s..e - 1], false) == 0 { WEAK } else { LINE };
+            let Some(rest) = kana(e, starts[stop]).and_then(|l| l.around(e, e, typing && stop == tokens.len())) else { continue };
+            // 前の かな は、並びの頭か、日本語の語 (2 字以上か助詞) の終わり
+            let Some(left) = *left.get_or_insert_with(|| if head == k { Some(0) } else { KanaLattice::new(run, starts[head], s, false).and_then(|l| l.around(s, s, false)) }) else { break };
+            let c_spelled: i64 = if !s_ha { 0 } else { (k..stop).filter(|&m| tokens[m].kind == TokenKind::Romaji && starts[m] < e).map(|m| match tokens[m].raw.as_str() {
+                "ce" if !types_c("ce") => CE_SPELLING,
+                "ca" | "ci" | "cu" | "co" if !types_c(&tokens[m].raw) => C_SPELLING,
+                _ => 0,
+            }).sum() };
+            let gain = current(head, stop, s_ha) + c_spelled - left - price(&run[s..e], s_ha) - rest;
+            if gain > need && best.is_none_or(|(g, ..)| gain > g) { best = Some((gain, k, e, stop)); }
+        }
+    }
+    let Some((_, k, e, stop)) = best else { return original };
+    let mut out: Vec<Token> = tokens[..k].to_vec();
+    out.push(Token { raw: run[starts[k]..e].to_string(), kind: TokenKind::English });
+    let mut p = e;
+    for (_, q) in lattice_morae(&run[..starts[stop]], e) { out.push(Token { raw: run[p..q].to_string(), kind: TokenKind::Romaji }); p = q; }
+    if p < starts[stop] { out.push(Token { raw: run[p..starts[stop]].to_string(), kind: TokenKind::Romaji }); }
+    out.extend_from_slice(&tokens[stop..]);
+    out
+}
+
 /// 2026-12-28: ローマ字の並びを日本語の語に分けて読む値の表 (値の付け方は kana_price と同じ)。頭からと終わりからの両方を持つ
 struct KanaLattice {
     /// 音の境目: (打った字の位置, かな の字の位置)
@@ -987,7 +1159,7 @@ impl KanaLattice {
     /// lower[begin..end] を読む。終わりまで読めなければ None (open なら、終わりの打ちかけの子音は読まずに置く)
     fn new(lower: &str, begin: usize, end: usize, open: bool) -> Option<KanaLattice> {
         let text = &lower[..end];
-        let mut morae = kana_morae_ends(text, begin, usize::MAX - 1);
+        let mut morae = lattice_morae(text, begin);
         let mut stop = morae.last().map_or(begin, |(_, e)| *e);
         if !open && stop + 1 == end && text.ends_with('n') { morae.push(("ん".into(), end)); stop = end; }
         if stop < end && !(open && (is_syllable_prefix(&text[stop..]) || text[stop..].bytes().all(|c| c == text.as_bytes()[stop]))) { return None; }
@@ -2135,8 +2307,14 @@ fn reread_common_word(w: &str) -> bool {
 }
 
 /// 2026-12-04 (a/anchor の段 3): 日本語の文の中に英字のまま出てくる語の回数 (latin_ja_counts.txt。小文字にまとめた語<TAB>回数、語の順。tools/latin_ja)。
-/// 表の英単語と、その 1 字短い形がどちらも表の英単語になる組の語だけを入れる (extension_score で比べる分だけ)
+/// 表の英単語と、その 1 字短い形がどちらも表の英単語になる組の語だけを入れる (extension_score で比べる分)。
+/// ほかに入れる語は tools/latin_ja/make_table.py の頭。語の後ろに + の付いた行 (campus+) は、終わりが s の語のうちほかの決まりで入らない物で、
+/// settle_vowel_boundary の s + は の所だけで使う
 const LATIN_JA: &str = include_str!("latin_ja_counts.txt");
+
+/// 2026-12-29: 英単語の表に無いが、日本語の文の中に英字のままよく書かれる語 (babymetal) と回数。語の後ろで切ってよいかを見る所 (settle_vowel_boundary) だけで使う。
+/// 表の語にはしないので、大小を直す・綴りを直す・空白を入れる判断には効かない
+const JA_LATIN_WORDS: &str = include_str!("ja_latin_words.txt");
 
 /// 2026-12-26: 文脈用の表の語が、日本語の文の中に英字のままよく書かれる語か (LATIN_JA の回数)。
 /// 短い語ほど、かな 1 音と打ち損ねた子音の並びに当たりやすいので、線を高くする
@@ -3437,7 +3615,7 @@ fn without_leading_repair<T>(f: impl FnOnce() -> T) -> T {
 /// 英字だけの連続 1 つを区切る
 fn segment_run(run: &str, style: Style) -> Vec<Token> {
     let tokens = segment_run_unadjusted(run, style);
-    if LEADING_REPAIR.get() { repair_leading_english_boundary(run, style, tokens) } else { tokens }
+    if LEADING_REPAIR.get() { settle_vowel_boundary(run, style, repair_leading_english_boundary(run, style, tokens)) } else { tokens }
 }
 
 fn segment_run_unadjusted(run: &str, style: Style) -> Vec<Token> {
@@ -3884,8 +4062,12 @@ fn suffix_stem(stem: &str, known: impl Fn(&str) -> bool) -> Option<String> {
 ///   (頭だけ大文字の列は、英字の語の始まりと分かるので、語尾まで かな に読めても、頭の 1 字で切れていてもつなぐ)
 /// 打っている途中の終わりの ish・ify は、い + し の打ちかけのことがあるので、次の字を見るまで待つ
 fn join_english_suffix(run: &str, tokens: Vec<Token>) -> Vec<Token> {
-    let known = |w: &str| (is_word(w) || words().context.contains(w) || canonical_case(w).is_some() || english_name_case(w).is_some()) && !learned_kana(w);
-    join_english_suffix_with(run, tokens, known)
+    join_english_suffix_with(run, tokens, suffix_head)
+}
+
+/// 英語の語尾を付けられる語 (表の英単語・名前)
+fn suffix_head(w: &str) -> bool {
+    (is_word(w) || words().context.contains(w) || canonical_case(w).is_some() || english_name_case(w).is_some()) && !learned_kana(w)
 }
 
 fn join_english_suffix_with(run: &str, mut tokens: Vec<Token>, known: impl Fn(&str) -> bool) -> Vec<Token> {
@@ -9388,6 +9570,75 @@ mod tests {
         assert!(!types_c_spelling(&crate::engine::romaji_style::Stats::default(), "co"));
         assert!(!types_c_spelling(&stats(100.0, 1.0), "co") && !types_c_spelling(&stats(100.0, 3.0), "co"));
         assert!(types_c_spelling(&stats(20.0, 5.0), "co") && types_c_spelling(&stats(0.0, 5.0), "co"));
+    }
+
+    /// 2026-12-29: 英単語のすぐ後ろに、母音・y で始まる日本語が続く切れ目。語の終わりの子音を後ろの かな に渡さない
+    #[test]
+    fn words_keep_their_last_consonant_before_a_vowel() {
+        let known = |w: &str| ["tripod", "trip", "socket", "sock", "nugget", "ticket", "tick", "goblet", "gobletaketa", "image", "tripode", "eta", "moss", "mossip"].contains(&w);
+        let prefix = |w: &str| ["tripod", "socket", "nugget", "ticket", "goblet", "nuggetier"].iter().any(|x| x.starts_with(w));
+        let count = |w: &str, _: bool| if known(w) && w != "goblet" && w != "tripode" { 300 } else { 0 };
+        let settle = |text: &str, typing: bool| {
+            RUN_AT_END.set(typing);
+            FINISHING.set(false);
+            let tokens: Vec<Token> = text.split('|').map(|t| match t.strip_prefix('[') {
+                Some(t) => Token { raw: t.trim_end_matches(']').into(), kind: TokenKind::English },
+                None => Token { raw: t.into(), kind: TokenKind::Romaji },
+            }).collect();
+            let run: String = tokens.iter().map(|t| t.raw.as_str()).collect();
+            let out = settle_vowel_boundary_with(&run, tokens, known, |w| w == "mossip", prefix, count, |w| w == "tripodese", |w| w == "socketi", |_| false).iter()
+                .map(|t| if t.kind == TokenKind::English { format!("[{}]", t.raw) } else { t.raw.clone() }).collect::<Vec<_>>().join("|");
+            RUN_AT_END.set(false);
+            out
+        };
+        // 1 字短い英単語 + かな・全部 かな・長い英字 のどれからでも
+        assert_eq!(settle("[trip]|o|di|re|ta", false), "[tripod]|i|re|ta");
+        assert_eq!(settle("[sock]|e|tyo|n|da", false), "[socket]|yo|n|da");
+        assert_eq!(settle("nu|g|ge|ti|re|ta", false), "[nugget]|i|re|ta");
+        assert_eq!(settle("[tripodi]|re|ta", false), "[tripod]|i|re|ta");
+        // 日本語の文に英字で出てこない語は、かな の並びからは取り出さない
+        assert_eq!(settle("go|b|le|ti|re|ta", false), "go|b|le|ti|re|ta");
+        // 正しく分かれている並び・続きが子音で始まる並び・表の英単語 1 つはそのまま
+        for same in ["[tripod]|i|re|ta", "[tripod]|no|nu|ma", "[gobletaketa]", "ko|t|chi|i|ku", "nu|ma|no|i|ro"] { assert_eq!(settle(same, false), same); }
+        // 表の語 + 英語の語尾 の 1 語は、表に無くても切らない
+        assert_eq!(settle("[tripodese]|wo|nu|ru", false), "[tripodese]|wo|nu|ru");
+        // 英単語 2 つに割り切れる長い英字は、日本語と混ざっていないので切らない
+        assert_eq!(settle("[tripodimage]|wo|nu|ru", false), "[tripodimage]|wo|nu|ru");
+        // 表の語のすぐ後ろが助詞なら縮めない。助詞の頭の字を取る読み (お + すぉ) にもしない。覚えさせた語もそのまま
+        for same in ["[tripode]|ga|i|re|ru", "[trip]|[ode]|ga|i|re|ru", "[tripodos]|wo|nu|ru", "[tripodos]|wo|hi|ro|ge|ru", "[tick]|[eta]|ga|yu|re|ru", "[socketi]|re|ta"] { assert_eq!(settle(same, false), same); }
+        // listed の語は、かな の並びからは取り出すが、今の英字は伸ばさない
+        assert_eq!(settle("mo|s|si|pi|re|ta", false), "[mossip]|i|re|ta");
+        assert_eq!(settle("[moss]|i|pi|re|ta", false), "[moss]|i|pi|re|ta");
+        // 打っている途中で、もっと長い英単語の頭なら待つ
+        assert_eq!(settle("[nug]|ge|ti|e", true), "[nug]|ge|ti|e");
+    }
+
+    /// 2026-12-30: 終わりが s の英単語と は の間を、しゃ と読まない。しゃ の付く日本語・短い英単語 + 社・を などの続きはそのまま
+    #[test]
+    fn words_ending_in_s_keep_the_s_before_ha() {
+        let known = |w: &str| ["canvas", "canva", "cactus", "compass", "walrus", "tripod", "tripods", "gins", "moss", "maces", "tacos", "ciras"].contains(&w);
+        // s + は だけで使う回数は、ほかの引き方では出ない
+        assert!(sorted_table_count(LATIN_JA, "campus+") > 0 && sorted_table_count(LATIN_JA, "campus") == 0);
+        let count = |w: &str, _: bool| match w { "canvas" => 147, "compass" => 60, "cactus" => 14, "walrus" => 10, "tripod" => 300, "gins" => 1, "moss" => 40, "maces" => 40, "tacos" => 20, "ciras" => 17, _ => 0 };
+        let settle = |text: &str, types_c: bool| {
+            RUN_AT_END.set(false);
+            let tokens: Vec<Token> = text.split('|').map(|t| match t.strip_prefix('[') {
+                Some(t) => Token { raw: t.trim_end_matches(']').into(), kind: TokenKind::English },
+                None => Token { raw: t.into(), kind: TokenKind::Romaji },
+            }).collect();
+            let run: String = tokens.iter().map(|t| t.raw.as_str()).collect();
+            settle_vowel_boundary_with(&run, tokens, known, |_| false, |_| false, count, |_| false, |_| false, |_| types_c).iter()
+                .map(|t| if t.kind == TokenKind::English { format!("[{}]", t.raw) } else { t.raw.clone() }).collect::<Vec<_>>().join("|")
+        };
+        // 1 字短い英単語 + しゃ・全部 かな のどちらからでも
+        assert_eq!(settle("[canva]|sha|nu|ma", false), "[canvas]|ha|nu|ma");
+        assert_eq!(settle("nu|ma|no|wa|l|ru|sha", false), "nu|ma|no|[walrus]|ha");
+        assert_eq!(settle("co|m|pa|s|sha|nu|ru", false), "[compass]|ha|nu|ru");
+        // せ を ce と打つ人は少ないので、かな と読みにくくする。c で打つ人と、ほかの c の綴り (たこ + しゃぶ) では、そこまでしない
+        assert_eq!(settle("ma|ce|sha|nu|ru", false), "[maces]|ha|nu|ru");
+        for (same, types_c) in [("ma|ce|sha|nu|ru", true), ("nu|ma|no|ta|co|sha|bu", false), ("nu|ma|no|ci|ra|sha", false)] { assert_eq!(settle(same, types_c), same); }
+        // 日本語の しゃ・っしゃ、は でない続き、英字 1 語 + 社 (短い方がよく出る) はそのまま
+        for same in ["gi|n|sha|ri", "ha|s|sha|no|nu|ma", "nu|ma|no|ki|sha|ga", "[tripod]|sha|no", "[canvas]|wo|nu|ru"] { assert_eq!(settle(same, false), same); }
     }
 
     /// 読める英単語の表は語の順に並び、どの語も引ける
