@@ -1,10 +1,10 @@
 # 出どころ: HaniWord の Windows 版のリポジトリ
-commit: 04d291e0456761df73bc2c6cf0f7678e477acbaf
-subject: 大文字で始まる ふつうの語＋助詞 (Kekka＋は) を、語だけ英字に戻す
-date: 2026-12-29 11:41:52 +0900
+commit: f1c119d80bdccdbef1f27077edda53ac6609dd36
+subject: 終わりが s の英単語のすぐ後ろに助詞の は が続く所を、しゃ と読まずに切る (canvas + は・realms + は)
+date: 2026-12-30 01:58:18 +0900
 
 # upstream/engine/ <- crates/client/src/engine/ (patches/non_windows.patch を当てたもの)
-c5d28ffe3440a3518c531e23cc67496d1f2d773a  auto_english.rs
+efd9509645b3afec01f2ba3b297ef3942ddcda6b  auto_english.rs
 41f6741f4b3df55ce31c003af87c117a0b681f9e  romaji_style.rs
 4debbbe3c4cb3af384a19bb0afc920955b4bb162  romaji_table.rs
 e959ec2b082f2e60c6bc4b3a67c4b8e7e3a5e44e  next_word.rs
@@ -16,18 +16,19 @@ e333f9de2909a5d094cfafb65cfdcd33c85c0744  diacritics.rs
 b8a8e25408ec6e778906ed3076322dc0e93eb4c9  after_latin.txt
 ae5a4bc5e43ce6c3be8099ec20f74fe36e4bf0fd  japanese_heads.txt
 0579dc0d7f26605bf2020e3183fc5f2c092a05e9  romaji_style/input.rs
-2e638e3d2f9ca1f905d3a1dd65bdd1d4c0645c38  latin_ja_counts.txt
+155a1eb54ea0365005a603bae2dbe49cc27d807d  latin_ja_counts.txt
 16ee618298fdcb508eef13bc5cdf5557b9f9a8ea  particle_anchors.txt
 bdb374d493e3fc72d1824f4764e4ed70886e9498  japanese_reading_values.txt
 64a10b0cf57104878eabd5dcd622412dcb7a1d1e  japanese_rare_readings.txt
 640717da686c912a50541b033b5983b189632bc7  readable_english.txt
 abe9a340de844e4085d0c5f9d6fc7ff906f8e236  capital_initials.txt
 ea2ede932247f5f0f4b4865730d3d4c08041944e  noun_tails.txt
+070f5f4f17bdd523e9917807a676fde1e098e7fb  ja_latin_words.txt
 
 # AzooKeyCore/Sources/HaniWordEnglish/Tables/ <- リポジトリ直下 (手を加えない)
 2c3ebc7493cfdd90234c24f2c0b6f471445f823d  english_words_scowl.txt
 eea525397aeb69eca1487b83697eb0ffdce39e26  english_terms.txt
-88dfab5a31e407a27fa09d766e35cd801405ebd1  english_case.txt
+c73bc54449ecfea32de42bc38e834d992335c50a  english_case.txt
 5f586ce4720c4e4450b31e505126cd0aa6d180be  english_romaji_priority.txt
 b7c06fd56adfcf2e67d7cbed8635d33153572786  english_boundary_words.txt
 e4ba81c7145365348f9a46aa958d2a203235f43e  english_suru_words.txt

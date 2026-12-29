@@ -532,7 +532,7 @@ Etsy
 Zillow
 Kahoot
 # 2026-12-28: 和文にすき間なくつながっているときだけ大文字にする略語 (HPV・NHK・ATM)。日本語の文での書き方の回数から tools/english_lists/make_case_caps.py で
-# 作った行で、手では足さない。この行から下は CC BY-SA 4.0 (出典は DATA_LICENSES.md)
+# 作った行で、手では足さない。この行から下は CC BY-SA 4.0 (出典は、配布物では THIRD_PARTY_NOTICES.txt の「データの出典」、リポジトリでは DATA_LICENSES.md)
 ~AAC
 ~AACS
 ~AAF
