@@ -1,5 +1,6 @@
 #if HANIWORD_TEXT_PROBE
 import AzooKeyUtils
+import KeyboardViews
 import SwiftUI
 import UIKit
 import WebKit
@@ -15,6 +16,77 @@ enum HaniWordTextProbe {
     @MainActor static func applyLaunchSettings() {
         if let live = UserDefaults.standard.string(forKey: "HaniWordTextProbeLive") {
             LiveConversionInputMode.value = live == "1"
+        }
+    }
+}
+
+private struct HaniWordProbeCandidate: ResultViewItemData {
+    let inputable = true
+    let text: String
+    var label: ResultViewItemLabelStyle { .text(text) }
+    #if DEBUG
+    func getDebugInformation() -> String { text }
+    #endif
+}
+
+/// 候補の列を本物の指の動きで送ったとき、「一覧を替えずに待つ」の印が付いて外れるかを見る画面 (起動の引数 -HaniWordTextProbe candidates)。
+/// アプリの中に候補欄とキーを出し、印を札 (probe-state) に、印の移り変わりを probe-history に出す
+struct HaniWordCandidateScrollProbeView: View {
+    @StateObject private var states: VariableStates
+    @State private var held = false
+    @State private var history = ""
+    @State private var frame: CGRect = .zero
+    private let size = CGSize(width: UIScreen.main.bounds.width, height: 400)
+
+    init() {
+        let states = VariableStates(
+            interfaceWidth: UIScreen.main.bounds.width,
+            orientation: .vertical,
+            clipboardHistoryManagerConfig: ClipboardHistoryManagerConfig(),
+            tabManagerConfig: TabManagerConfig(),
+            userDefaults: UserDefaults.standard
+        )
+        states.setTabForPreview(.qwerty_hira)
+        self._states = StateObject(wrappedValue: states)
+    }
+
+    private func show(long: Bool, typed: Bool) {
+        if typed {
+            states.candidateScroll.reset()
+        }
+        states.resultModel.setResults((0 ..< 50).map {
+            HaniWordProbeCandidate(text: long && $0 == 0 ? String(repeating: "山の上の空気", count: 12) : "候補\($0)")
+        })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 24) {
+                Button("short") { show(long: false, typed: true) }.accessibilityIdentifier("probe-short")
+                Button("long") { show(long: true, typed: true) }.accessibilityIdentifier("probe-long")
+                Button("refined") { show(long: true, typed: false) }.accessibilityIdentifier("probe-refined")
+            }
+            Text("held=\(held ? 1 : 0) bar=\(Int(frame.minX)),\(Int(frame.minY)),\(Int(frame.width)),\(Int(frame.height))")
+                .accessibilityIdentifier("probe-state")
+            Text("history=\(history)")
+                .accessibilityIdentifier("probe-history")
+            KeyboardView<AzooKeyKeyboardViewExtension>(defaultTab: .qwerty_hira)
+                .environmentObject(states)
+                .themeEnvironment(AzooKeySpecificTheme.nativePad)
+                .environment(\.showMessage, false)
+                .frame(width: size.width, height: size.height)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+            Spacer()
+        }
+        .task {
+            while !Task.isCancelled {
+                let now = states.candidateScroll.isHeld
+                if now != held {
+                    held = now
+                    history += now ? "1" : "0"
+                }
+                try? await Task.sleep(nanoseconds: 20_000_000)
+            }
         }
     }
 }

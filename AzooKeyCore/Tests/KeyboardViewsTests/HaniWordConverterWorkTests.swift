@@ -136,25 +136,90 @@ final class HaniWordConverterWorkTests: XCTestCase {
         let work = HaniWordConverterWork()
         let scroll = HaniWordCandidateScroll()
         var applied = 0
-        scroll.setMoving(true)
+        scroll.setMoving(true, in: .row)
         work.start({}, heldWhile: { scroll.isHeld }) { applied += 1 }
         work.wait()
         try await Task.sleep(nanoseconds: 150_000_000)
         XCTAssertEqual(applied, 0)
         // 離しても、先頭から離れた所を見ている間は待つ
-        scroll.setAwayFromHead(true)
-        scroll.setMoving(false)
+        scroll.setOffset(300, in: .row)
+        scroll.setMoving(false, in: .row)
         try await Task.sleep(nanoseconds: 150_000_000)
         XCTAssertEqual(applied, 0)
-        scroll.setAwayFromHead(false)
+        scroll.setOffset(0, in: .row)
         try await self.wait { applied == 1 }
+    }
+
+    /// 1 番目の候補が候補欄より長いと、触っていなくても列の位置は 0 でない (1 番目の右端を欄の右端に合わせる)。これを「送っている」としない
+    func testLongFirstCandidateIsNotHeld() {
+        let scroll = HaniWordCandidateScroll()
+        scroll.setOffset(0, in: .row)
+        XCTAssertFalse(scroll.isHeld)
+        scroll.reset()
+        scroll.setOffset(240, in: .row)
+        XCTAssertFalse(scroll.isHeld)
+        // 指で右の候補へ送ると待つ。1 番目の頭を見に左へ送る・元の所へ戻すのは待たない
+        scroll.setMoving(true, in: .row)
+        XCTAssertTrue(scroll.isHeld)
+        scroll.setOffset(500, in: .row)
+        scroll.setMoving(false, in: .row)
+        XCTAssertTrue(scroll.isHeld)
+        scroll.setOffset(246, in: .row)
+        XCTAssertFalse(scroll.isHeld)
+        scroll.setOffset(0, in: .row)
+        XCTAssertFalse(scroll.isHeld)
+        // 新しい一覧: 位置が替わらなくても (知らせが来なくても)、替わっても、先頭とする
+        scroll.setOffset(500, in: .row)
+        XCTAssertTrue(scroll.isHeld)
+        scroll.reset()
+        XCTAssertFalse(scroll.isHeld)
+        scroll.setOffset(720, in: .row)
+        XCTAssertFalse(scroll.isHeld)
+        // その位置から送っても待つ
+        scroll.setMoving(true, in: .row)
+        scroll.setOffset(900, in: .row)
+        scroll.setMoving(false, in: .row)
+        XCTAssertTrue(scroll.isHeld)
+    }
+
+    /// 触れただけ (押して離した) のあとに入れ替わった一覧が長くても待たない
+    func testTouchWithoutScrollIsForgottenByNewList() {
+        let scroll = HaniWordCandidateScroll()
+        scroll.setMoving(true, in: .row)
+        scroll.setMoving(false, in: .row)
+        XCTAssertFalse(scroll.isHeld)
+        scroll.reset()
+        scroll.setOffset(300, in: .row)
+        XCTAssertFalse(scroll.isHeld)
+    }
+
+    /// 広げた一覧と横の列は別に見る。片方が消えても、もう片方の印は残る
+    func testRowAndExpandedListAreSeparate() {
+        let scroll = HaniWordCandidateScroll()
+        scroll.setMoving(true, in: .row)
+        scroll.setOffset(300, in: .row)
+        scroll.setMoving(false, in: .row)
+        scroll.setOffset(0, in: .expanded)
+        XCTAssertTrue(scroll.isHeld)
+        scroll.disappear(.row)
+        XCTAssertFalse(scroll.isHeld)
+        scroll.setMoving(true, in: .expanded)
+        scroll.setOffset(200, in: .expanded)
+        scroll.setMoving(false, in: .expanded)
+        XCTAssertTrue(scroll.isHeld)
+        // 閉じたあとの列は、広げた一覧の位置を引き継がない
+        scroll.setOffset(240, in: .row)
+        scroll.disappear(.expanded)
+        XCTAssertFalse(scroll.isHeld)
     }
 
     func testKeyPressAppliesEvenWhileScrolled() {
         let work = HaniWordConverterWork()
         let scroll = HaniWordCandidateScroll()
         var applied = 0
-        scroll.setAwayFromHead(true)
+        scroll.setMoving(true, in: .row)
+        scroll.setOffset(300, in: .row)
+        scroll.setMoving(false, in: .row)
         work.start({}, heldWhile: { scroll.isHeld }) { applied += 1 }
         work.settle()
         XCTAssertEqual(applied, 1)
@@ -163,8 +228,8 @@ final class HaniWordConverterWorkTests: XCTestCase {
     func testScrollSettledReturnsOnResetAndCancel() async throws {
         let scroll = HaniWordCandidateScroll()
         await scroll.settled()
-        scroll.setMoving(true)
-        scroll.setAwayFromHead(true)
+        scroll.setMoving(true, in: .row)
+        scroll.setOffset(300, in: .row)
         var done = 0
         let waiting = Task { @MainActor in
             await scroll.settled()

@@ -11,7 +11,9 @@ struct MainApp: App {
     var body: some Scene {
         WindowGroup {
             #if HANIWORD_TEXT_PROBE
-            if let mode = HaniWordTextProbe.mode {
+            if HaniWordTextProbe.mode == "candidates" {
+                HaniWordCandidateScrollProbeView()
+            } else if let mode = HaniWordTextProbe.mode {
                 HaniWordTextProbeView(mode: mode)
                     .onAppear {
                         AppLaunchTasks.performInitialSetup()

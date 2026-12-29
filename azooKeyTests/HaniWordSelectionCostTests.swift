@@ -197,9 +197,49 @@ final class HaniWordSelectionCostTests: XCTestCase {
         }
     }
 
-    private func show(_ count: Int, in states: VariableStates) async throws {
-        states.resultModel.setResults((0 ..< count).map { CandidateMock(text: Self.words[$0 % Self.words.count] + "\($0)") })
+    /// longFirst: 1 番目の候補を、候補欄より長い文にする
+    private func show(_ count: Int, longFirst: Bool = false, in states: VariableStates) async throws {
+        states.resultModel.setResults((0 ..< count).map {
+            CandidateMock(text: longFirst && $0 == 0 ? String(repeating: "山の上の空気", count: 12) : Self.words[$0 % Self.words.count] + "\($0)")
+        })
         try await pause(500)
+    }
+
+    /// 指で送る代わり: 指が触れた印を付けて位置を動かし、離した印にする (本物の指の印は azooKeyUITests の test13_FingerScrollHolds)
+    private func drag(_ scroll: UIScrollView, to offset: CGPoint, list: HaniWordCandidateScroll.List, in states: VariableStates) async throws {
+        states.candidateScroll.setMoving(true, in: list)
+        scroll.contentOffset = offset
+        try await pause(100)
+        XCTAssertTrue(states.candidateScroll.isHeld, "指が触れているのに待たない")
+        states.candidateScroll.setMoving(false, in: list)
+    }
+
+    /// 1 番目の候補が候補欄より長いと、列は触らなくても 0 でない位置から出る。それを「送っている」として清書を待たせ続けないこと
+    func testLongFirstCandidateIsNotHeld() async throws {
+        guard #available(iOS 18.0, *) else {
+            throw XCTSkip("列の動きは iOS 18 から分かる")
+        }
+        try await withKeyboard { states, window in
+            for round in 0 ..< 3 {
+                try await self.show(50, in: states)
+                XCTAssertFalse(states.candidateScroll.isHeld, "短い一覧で待っている (\(round))")
+                // 打って (reset) 長い一覧が出る
+                states.candidateScroll.reset()
+                try await self.show(50, longFirst: true, in: states)
+                let scroll = try XCTUnwrap(self.scrollView(in: window), "候補欄が無い")
+                let head = scroll.contentOffset.x
+                print("HANIWORD_SELECT long round=\(round) head=\(head) held=\(states.candidateScroll.isHeld)")
+                XCTAssertGreaterThan(head, 8, "試験の前提: 長い 1 番目は 0 でない位置から出る (\(round))")
+                XCTAssertFalse(states.candidateScroll.isHeld, "触っていない長い一覧で待っている (\(round))")
+                try await self.drag(scroll, to: CGPoint(x: head + 200, y: 0), list: .row, in: states)
+                XCTAssertTrue(states.candidateScroll.isHeld, "長い一覧を送っても待たない (\(round))")
+                try await self.drag(scroll, to: CGPoint(x: head, y: 0), list: .row, in: states)
+                XCTAssertFalse(states.candidateScroll.isHeld, "元の所に戻しても待っている (\(round))")
+                // 清書で一覧が替わる (打っていないので reset は候補欄がする)
+                try await self.show(50, longFirst: true, in: states)
+                XCTAssertFalse(states.candidateScroll.isHeld, "清書の入った長い一覧で待っている (\(round))")
+            }
+        }
     }
 
     /// 候補の列を先頭から動かすと「一覧を替えずに待つ」の印が付き、先頭に戻す・新しい一覧を出す・選択を進めて先頭に戻ると外れること。
@@ -214,18 +254,14 @@ final class HaniWordSelectionCostTests: XCTestCase {
                 XCTAssertFalse(states.candidateScroll.isHeld, "出しただけの一覧で待っている (\(round))")
                 let scroll = try XCTUnwrap(self.scrollView(in: window), "候補欄が無い")
                 let head = scroll.contentOffset.x
-                scroll.contentOffset.x = head + 4
-                try await self.pause(100)
+                try await self.drag(scroll, to: CGPoint(x: head + 4, y: 0), list: .row, in: states)
                 XCTAssertFalse(states.candidateScroll.isHeld, "先頭が見えているのに待っている (\(round))")
-                scroll.contentOffset.x = head + 300
-                try await self.pause(100)
+                try await self.drag(scroll, to: CGPoint(x: head + 300, y: 0), list: .row, in: states)
                 XCTAssertTrue(states.candidateScroll.isHeld, "列を送っても待たない (\(round))")
-                scroll.contentOffset.x = head
-                try await self.pause(100)
+                try await self.drag(scroll, to: CGPoint(x: head, y: 0), list: .row, in: states)
                 XCTAssertFalse(states.candidateScroll.isHeld, "先頭に戻しても待っている (\(round))")
                 // 送ったまま、打って新しい一覧が出たとき (打ったときは InputManager.prepareConversion が reset する)
-                scroll.contentOffset.x = head + 300
-                try await self.pause(100)
+                try await self.drag(scroll, to: CGPoint(x: head + 300, y: 0), list: .row, in: states)
                 states.candidateScroll.reset()
                 try await self.show(50, in: states)
                 print("HANIWORD_SELECT held round=\(round) head=\(head) offset_after_new_list=\(scroll.contentOffset.x) held=\(states.candidateScroll.isHeld)")
@@ -254,14 +290,11 @@ final class HaniWordSelectionCostTests: XCTestCase {
             XCTAssertFalse(states.candidateScroll.isHeld, "開いただけの一覧で待っている")
             let scroll = try XCTUnwrap(self.scrollView(in: window, vertical: true), "広げた一覧が無い")
             let head = scroll.contentOffset.y
-            scroll.contentOffset.y = head + 300
-            try await self.pause(100)
+            try await self.drag(scroll, to: CGPoint(x: 0, y: head + 300), list: .expanded, in: states)
             XCTAssertTrue(states.candidateScroll.isHeld, "一覧を送っても待たない")
-            scroll.contentOffset.y = head
-            try await self.pause(100)
+            try await self.drag(scroll, to: CGPoint(x: 0, y: head), list: .expanded, in: states)
             XCTAssertFalse(states.candidateScroll.isHeld, "先頭に戻しても待っている")
-            scroll.contentOffset.y = head + 300
-            try await self.pause(100)
+            try await self.drag(scroll, to: CGPoint(x: 0, y: head + 300), list: .expanded, in: states)
             window.rootViewController = UIViewController()
             try await self.pause(300)
             print("HANIWORD_SELECT expanded head=\(head) held_after_close=\(states.candidateScroll.isHeld)")

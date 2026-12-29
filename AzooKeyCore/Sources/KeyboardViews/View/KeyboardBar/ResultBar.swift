@@ -218,6 +218,7 @@ private struct ResultCandidateList<Extension: ApplicationSpecificKeyboardViewExt
                     }
                 }
                 .onChange(of: model.updateResult) { (_, _) in
+                    variableStates.candidateScroll.reset()
                     scrollViewProxy.scrollTo(0, anchor: .trailing)
                 }
                 .onChange(of: selection) { (_, newValue) in
@@ -228,32 +229,32 @@ private struct ResultCandidateList<Extension: ApplicationSpecificKeyboardViewExt
                 }
             }
         }
-        .modifier(CandidateScrollReporter(scroll: variableStates.candidateScroll, axis: .horizontal))
+        .modifier(CandidateScrollReporter(scroll: variableStates.candidateScroll, list: .row))
     }
 }
 
-/// HaniWord: 候補の列 (横) と広げた一覧 (縦) を指で送っている・先頭から離れた所を見ていることを HaniWordCandidateScroll に書く
+/// HaniWord: 候補の列 (横) と広げた一覧 (縦) に指が触れているか・送った位置を HaniWordCandidateScroll に書く
 /// (iOS 17 では分からないので書かない)
 struct CandidateScrollReporter: ViewModifier {
     let scroll: HaniWordCandidateScroll
-    let axis: Axis
+    let list: HaniWordCandidateScroll.List
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, macOS 15.0, *) {
             content
                 .onScrollPhaseChange { _, phase in
-                    scroll.setMoving(phase == .tracking || phase == .interacting || phase == .decelerating)
+                    scroll.setMoving(phase == .tracking || phase == .interacting || phase == .decelerating, in: list)
                 }
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    switch axis {
-                    case .horizontal: geometry.contentOffset.x + geometry.contentInsets.leading > 8
-                    case .vertical: geometry.contentOffset.y + geometry.contentInsets.top > 8
+                .onScrollGeometryChange(for: Double.self) { geometry in
+                    switch list {
+                    case .row: Double(geometry.contentOffset.x + geometry.contentInsets.leading)
+                    case .expanded: Double(geometry.contentOffset.y + geometry.contentInsets.top)
                     }
-                } action: { _, isAway in
-                    scroll.setAwayFromHead(isAway)
+                } action: { _, offset in
+                    scroll.setOffset(offset, in: list)
                 }
                 .onDisappear {
-                    scroll.reset()
+                    scroll.disappear(list)
                 }
         } else {
             content

@@ -739,6 +739,60 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         app.terminate()
     }
 
+    /// 候補の列を本物の指の動きで送ると「一覧を替えずに待つ」の印が付き、先頭に戻す・新しい一覧が出ると外れること。
+    /// 触っていなければ、1 番目の候補が候補欄より長くても付かないこと。拡張ではなく、アプリの中に出した候補欄を見る
+    func test13_FingerScrollHolds() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-HaniWordTextProbe", "candidates"]
+        app.launch()
+        let label = app.staticTexts["probe-state"]
+        XCTAssertTrue(label.waitForExistence(timeout: 10))
+        func held() -> Bool { label.label.hasPrefix("held=1") }
+        func history() -> String { app.staticTexts["probe-history"].label }
+        app.buttons["probe-short"].tap()
+        Thread.sleep(forTimeInterval: 1)
+        let bar = try XCTUnwrap(label.label.components(separatedBy: "bar=").last?.split(separator: ",").compactMap { Double($0) })
+        XCTAssertEqual(bar.count, 4, label.label)
+        func drag(from x0: Double, to x1: Double, hold: TimeInterval) {
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let start = origin.withOffset(CGVector(dx: x0, dy: bar[1] + 24))
+            start.press(forDuration: 0.02, thenDragTo: origin.withOffset(CGVector(dx: x1, dy: bar[1] + 24)), withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: hold)
+        }
+        func check(_ step: String, _ expected: Bool, _ message: String) {
+            print("HANIWORD_E2E finger_scroll \(step) \(label.label) \(history())")
+            snapshot("finger_scroll_\(step)")
+            XCTAssertEqual(held(), expected, "\(step): \(message) \(label.label)")
+        }
+        let width = bar[2]
+        for (kind, button) in [("short", "probe-short"), ("long", "probe-long")] {
+            app.buttons[button].tap()
+            Thread.sleep(forTimeInterval: 1)
+            check("\(kind)_shown", false, "触っていないのに待っている")
+            drag(from: width * 0.75, to: width * 0.35, hold: 0.5)
+            Thread.sleep(forTimeInterval: 1.5)
+            check("\(kind)_scrolled", true, "指で送っても待たない")
+            drag(from: width * 0.35, to: width * 0.35 + width * 0.4, hold: 0.5)
+            Thread.sleep(forTimeInterval: 1.5)
+            if held() {
+                // 指の始まりの遊びの分だけ戻り足りないことがある
+                drag(from: width * 0.4, to: width * 0.5, hold: 0.5)
+                Thread.sleep(forTimeInterval: 1.5)
+            }
+            check("\(kind)_back", false, "先頭に戻しても待っている")
+            app.buttons["probe-refined"].tap()
+            Thread.sleep(forTimeInterval: 1)
+            check("\(kind)_refined", false, "指で送ったあとに入れ替わった一覧で待っている")
+            // 払う (滑っている間も、止まったあとも待つ)
+            drag(from: width * 0.8, to: width * 0.3, hold: 0)
+            Thread.sleep(forTimeInterval: 2.5)
+            check("\(kind)_flicked", true, "払ったあとに待たない")
+            app.buttons[button].tap()
+            Thread.sleep(forTimeInterval: 1)
+            check("\(kind)_typed", false, "打って新しい一覧が出ても待っている")
+        }
+        app.terminate()
+    }
+
     func test1_UIKitLive() {
         runInsertion(scenario: "uikit", mode: "uikit", live: true, startAtEnd: false)
     }

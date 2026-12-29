@@ -1690,7 +1690,11 @@ final class InputManager {
     }
 
     @MainActor private func setResult(stage: ConversionStage) {
-        let job = self.prepareConversion(stage: stage)
+        self.convertAndApply(self.prepareConversion(stage: stage))
+    }
+
+    /// 頼みを画面の糸で変換して入れる
+    @MainActor private func convertAndApply(_ job: ConversionJob) {
         let started = Date()
         let conversion: ConversionResult
         if job.useAI {
@@ -1712,7 +1716,8 @@ final class InputManager {
         }
         let job = self.prepareConversion(stage: .refine)
         guard job.useAI else {
-            self.setResult(stage: .refine)
+            // 頼みを作り直さない (学習を消す頼みは 1 回しか読めない)
+            self.convertAndApply(job)
             return
         }
         // 打ち間違いの調べは同じ変換器を使う。清書を入れたあとに頼み直すので (scheduleTypoCandidate)、画面の糸で待たせない
