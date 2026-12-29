@@ -1,0 +1,14 @@
+# 前の写し (077ddc1) のあとに 1 つずつ当てていた Windows 版の commit は、全部 43c3158 に入っている (2026-12-28 に確かめた)
+4f37604 (別の番号で入っている)・52e5c89・9007a45・c6dcf49・c946b27・f4daadc・2d03ffa・0a6937f・a241b35・de04c24・af1b2e6 (1856cc6 として入っている)
+    これらの composition.rs の部分は、前と同じく iPad 版の src/ffi.rs の insertion_plan・HaniWordCaseAlternate.swift・キーボードの InputManager にある
+
+# iPad 版で当てている手直し (patches/non_windows.patch。Windows 版には無い)
+auto_english.rs   known_latin_word: 英字の語が表・覚えた語にあるか (打ち間違いの候補で、英字に決まった所に 1 字足すかを決める。ffi.rs の hw_english_known_word)
+next_word.rs      map_file: unix (iOS・Linux) では mmap で読み取り専用に写像する (次の語の表は 20MB ほどあり、キーボードの拡張のメモリの上限に響く)。
+                  写像できなければ読んで持つ形に戻る。Windows でも unix でもないときは読んで持つ形のまま
+romaji_style.rs   学習の控えのファイルの錠 (FileLock) は Windows だけ。input.rs の場所を #[path] で示す
+そのほか          dll_dir など、Windows の API を呼ぶ所の分け
+
+# 写していない Windows 版の部品の代わり (src/engine/mod.rs)
+embedded・korean_lane: 中国語・韓国語の打ち分けの部品。iPad 版には無いので、表が無いとき・設定がオフのときと同じ答えを返す形だけ置いた。
+    日本語として読んだ値段 (japanese_cost) が無いので、かなの混ざりとしても読める並びを英語の句として分ける所は、Windows 版より控えめになる

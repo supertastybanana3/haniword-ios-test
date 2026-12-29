@@ -1,0 +1,9 @@
+# HaniWord: 名前のすぐ後ろに付く付属語のうち、CAP_BOUNDARY に無い物のローマ字の打ち方。頭だけ大文字の語の切れ目に使う
+# tools/anchors/make_noun_tails.py で作った。主辞書の書き出しの SHA-256 の頭 a38b93aa327b06ea。足すと、名前だけの綴りか、前からの一覧の付属語が続く並びが割れるので外した打ち方: da ja zya ne yo wa nn na shika sika nano nann
+datta
+nara
+darou
+nannte
+nante
+kurai
+hodo
