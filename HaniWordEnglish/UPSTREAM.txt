@@ -1,10 +1,10 @@
 # 出どころ: HaniWord の Windows 版のリポジトリ
-commit: f1c119d80bdccdbef1f27077edda53ac6609dd36
-subject: 終わりが s の英単語のすぐ後ろに助詞の は が続く所を、しゃ と読まずに切る (canvas + は・realms + は)
-date: 2026-12-30 01:58:18 +0900
+commit: 43cb0ee6860eeb232208f039f24fca85f50fdee4
+subject: せ を ce と綴った並びを、かなと読む側の値を上げる (終わりが s の英単語と、助詞の は の切れ目を比べる時だけ)
+date: 2026-12-30 02:44:45 +0900
 
 # upstream/engine/ <- crates/client/src/engine/ (patches/non_windows.patch を当てたもの)
-efd9509645b3afec01f2ba3b297ef3942ddcda6b  auto_english.rs
+07e90e7e8a943bacfb1ec15a13c4fd04cc51fb88  auto_english.rs
 41f6741f4b3df55ce31c003af87c117a0b681f9e  romaji_style.rs
 4debbbe3c4cb3af384a19bb0afc920955b4bb162  romaji_table.rs
 e959ec2b082f2e60c6bc4b3a67c4b8e7e3a5e44e  next_word.rs

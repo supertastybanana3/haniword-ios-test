@@ -1026,10 +1026,12 @@ fn settle_vowel_boundary_with(run: &str, tokens: Vec<Token>, known: impl Fn(&str
     const LISTED_WORD: i64 = 1200;
     const LONGER_BY_ONE: i64 = 1000;
     // s + は の切れ目では、今の英字と比べる線は 0 (しゃ の読みの値が かな の側に入っている)、かな の並びから作る線は 5 字以上・4 字でこれだけ。
-    // C_SPELLING は、せ・し などを c で打つ人が少ない分 (types_c_spelling の線の 5%) で、c の綴りを かな と読む側に足す
+    // C_SPELLING は、せ・し などを c で打つ人が少ない分 (types_c_spelling の線の 5%) で、c の綴りを かな と読む側に足す。
+    // せ を ce と打つ人はもっと少なく、足りないと 拙者 の読みが勝つ (cess + は) ので、ce だけ CE_SPELLING で決める
     const S_HA_WORD: i64 = 250;
     const S_HA_SHORT: i64 = 600;
     const C_SPELLING: i64 = 300;
+    const CE_SPELLING: i64 = 1000;
     let n = run.len();
     if anchor_level() < 1 || n < 5 || !run.bytes().all(|b| b.is_ascii_lowercase()) || known(run) || learned_kana(run) { return tokens; }
     // 続いた英字が、つなげると表の 1 語 (tick + eta) なら、1 語として比べる。替える所が無ければ元の区切りを返す
@@ -1113,9 +1115,12 @@ fn settle_vowel_boundary_with(run: &str, tokens: Vec<Token>, known: impl Fn(&str
             let Some(rest) = kana(e, starts[stop]).and_then(|l| l.around(e, e, typing && stop == tokens.len())) else { continue };
             // 前の かな は、並びの頭か、日本語の語 (2 字以上か助詞) の終わり
             let Some(left) = *left.get_or_insert_with(|| if head == k { Some(0) } else { KanaLattice::new(run, starts[head], s, false).and_then(|l| l.around(s, s, false)) }) else { break };
-            let c_spelled = if !s_ha { 0 } else { (k..stop).filter(|&m| tokens[m].kind == TokenKind::Romaji && starts[m] < e
-                && matches!(tokens[m].raw.as_str(), "ca" | "ci" | "cu" | "ce" | "co") && !types_c(&tokens[m].raw)).count() as i64 };
-            let gain = current(head, stop, s_ha) + C_SPELLING * c_spelled - left - price(&run[s..e], s_ha) - rest;
+            let c_spelled: i64 = if !s_ha { 0 } else { (k..stop).filter(|&m| tokens[m].kind == TokenKind::Romaji && starts[m] < e).map(|m| match tokens[m].raw.as_str() {
+                "ce" if !types_c("ce") => CE_SPELLING,
+                "ca" | "ci" | "cu" | "co" if !types_c(&tokens[m].raw) => C_SPELLING,
+                _ => 0,
+            }).sum() };
+            let gain = current(head, stop, s_ha) + c_spelled - left - price(&run[s..e], s_ha) - rest;
             if gain > need && best.is_none_or(|(g, ..)| gain > g) { best = Some((gain, k, e, stop)); }
         }
     }
@@ -9611,10 +9616,10 @@ mod tests {
     /// 2026-12-30: 終わりが s の英単語と は の間を、しゃ と読まない。しゃ の付く日本語・短い英単語 + 社・を などの続きはそのまま
     #[test]
     fn words_ending_in_s_keep_the_s_before_ha() {
-        let known = |w: &str| ["canvas", "canva", "cactus", "compass", "walrus", "tripod", "tripods", "gins", "moss"].contains(&w);
+        let known = |w: &str| ["canvas", "canva", "cactus", "compass", "walrus", "tripod", "tripods", "gins", "moss", "maces", "tacos", "ciras"].contains(&w);
         // s + は だけで使う回数は、ほかの引き方では出ない
         assert!(sorted_table_count(LATIN_JA, "campus+") > 0 && sorted_table_count(LATIN_JA, "campus") == 0);
-        let count = |w: &str, _: bool| match w { "canvas" => 147, "compass" => 60, "cactus" => 14, "walrus" => 10, "tripod" => 300, "gins" => 1, "moss" => 40, _ => 0 };
+        let count = |w: &str, _: bool| match w { "canvas" => 147, "compass" => 60, "cactus" => 14, "walrus" => 10, "tripod" => 300, "gins" => 1, "moss" => 40, "maces" => 40, "tacos" => 20, "ciras" => 17, _ => 0 };
         let settle = |text: &str, types_c: bool| {
             RUN_AT_END.set(false);
             let tokens: Vec<Token> = text.split('|').map(|t| match t.strip_prefix('[') {
@@ -9629,6 +9634,9 @@ mod tests {
         assert_eq!(settle("[canva]|sha|nu|ma", false), "[canvas]|ha|nu|ma");
         assert_eq!(settle("nu|ma|no|wa|l|ru|sha", false), "nu|ma|no|[walrus]|ha");
         assert_eq!(settle("co|m|pa|s|sha|nu|ru", false), "[compass]|ha|nu|ru");
+        // せ を ce と打つ人は少ないので、かな と読みにくくする。c で打つ人と、ほかの c の綴り (たこ + しゃぶ) では、そこまでしない
+        assert_eq!(settle("ma|ce|sha|nu|ru", false), "[maces]|ha|nu|ru");
+        for (same, types_c) in [("ma|ce|sha|nu|ru", true), ("nu|ma|no|ta|co|sha|bu", false), ("nu|ma|no|ci|ra|sha", false)] { assert_eq!(settle(same, types_c), same); }
         // 日本語の しゃ・っしゃ、は でない続き、英字 1 語 + 社 (短い方がよく出る) はそのまま
         for same in ["gi|n|sha|ri", "ha|s|sha|no|nu|ma", "nu|ma|no|ki|sha|ga", "[tripod]|sha|no", "[canvas]|wo|nu|ru"] { assert_eq!(settle(same, false), same); }
     }
