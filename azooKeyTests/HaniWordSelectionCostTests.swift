@@ -210,10 +210,22 @@ final class HaniWordSelectionCostTests: XCTestCase {
         // 触れた時の位置を先に渡す (アプリでは onScrollPhaseChange が同じ順で渡す)。一覧が替わって先頭へ戻った知らせは、来ない OS がある (27.2)
         states.candidateScroll.setOffset(list == .row ? scroll.contentOffset.x : scroll.contentOffset.y, in: list)
         states.candidateScroll.setMoving(true, in: list)
-        scroll.contentOffset = offset
-        try await pause(100)
+        var isThere = false
+        for attempt in 0 ..< 3 where !isThere {
+            scroll.contentOffset = offset
+            let set = scroll.contentOffset
+            try await pause(100)
+            isThere = abs(scroll.contentOffset.x - offset.x) < 1 && abs(scroll.contentOffset.y - offset.y) < 1
+            if !isThere {
+                print("HANIWORD_SELECT put_back attempt=\(attempt) target=\(offset) set=\(set) after=\(scroll.contentOffset) \(states.candidateScroll.trace)")
+            }
+        }
         XCTAssertTrue(states.candidateScroll.isHeld, "指が触れているのに待たない")
         states.candidateScroll.setMoving(false, in: list)
+        if !isThere, #available(iOS 27.0, *) {
+            // 指でなくプログラムで動かした位置を、画面の側が元へ戻す。本物の指の動きは test13_FingerScrollHolds で見る
+            throw XCTSkip("この OS では、指を使わずに列を動かせない")
+        }
     }
 
     /// 1 番目の候補が候補欄より長いと、列は触らなくても 0 でない位置から出る。それを「送っている」として清書を待たせ続けないこと
