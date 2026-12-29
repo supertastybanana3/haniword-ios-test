@@ -32,12 +32,13 @@ final class HaniWordSelectionCostTests: XCTestCase {
         try await Task.sleep(nanoseconds: milliseconds * 1_000_000)
     }
 
-    private func scrollView(in view: UIView) -> UIScrollView? {
-        if let found = view as? UIScrollView, found.contentSize.width > found.bounds.width {
+    private func scrollView(in view: UIView, vertical: Bool = false) -> UIScrollView? {
+        if let found = view as? UIScrollView,
+           vertical ? found.contentSize.height > found.bounds.height : found.contentSize.width > found.bounds.width {
             return found
         }
         for child in view.subviews {
-            if let found = scrollView(in: child) {
+            if let found = scrollView(in: child, vertical: vertical) {
                 return found
             }
         }
@@ -232,6 +233,39 @@ final class HaniWordSelectionCostTests: XCTestCase {
                 try await show(2)
                 XCTAssertFalse(states.candidateScroll.isHeld, "送れない一覧で待っている (\(round))")
             }
+        }
+    }
+
+    /// 広げた一覧を縦に送っても、横の列と同じに待つこと
+    func testScrolledExpandedListIsHeld() async throws {
+        guard #available(iOS 18.0, *) else {
+            throw XCTSkip("一覧の動きは iOS 18 から分かる")
+        }
+        try await withKeyboard { states, window in
+            states.resultModel.setResults((0 ..< 200).map { CandidateMock(text: Self.words[$0 % Self.words.count] + "\($0)") })
+            try await self.pause(500)
+            let size = window.bounds.size
+            window.rootViewController = UIHostingController(rootView: ExpandedResultView<AzooKeyKeyboardViewExtension>(isResultViewExpanded: .constant(true))
+                .themeEnvironment(AzooKeySpecificTheme.nativePad)
+                .environmentObject(states)
+                .frame(width: size.width, height: size.height)
+                .ignoresSafeArea())
+            try await self.pause(500)
+            XCTAssertFalse(states.candidateScroll.isHeld, "開いただけの一覧で待っている")
+            let scroll = try XCTUnwrap(self.scrollView(in: window, vertical: true), "広げた一覧が無い")
+            let head = scroll.contentOffset.y
+            scroll.contentOffset.y = head + 300
+            try await self.pause(100)
+            XCTAssertTrue(states.candidateScroll.isHeld, "一覧を送っても待たない")
+            scroll.contentOffset.y = head
+            try await self.pause(100)
+            XCTAssertFalse(states.candidateScroll.isHeld, "先頭に戻しても待っている")
+            scroll.contentOffset.y = head + 300
+            try await self.pause(100)
+            window.rootViewController = UIViewController()
+            try await self.pause(300)
+            print("HANIWORD_SELECT expanded head=\(head) held_after_close=\(states.candidateScroll.isHeld)")
+            XCTAssertFalse(states.candidateScroll.isHeld, "一覧を閉じても待っている")
         }
     }
 

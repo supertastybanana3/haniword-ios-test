@@ -123,6 +123,7 @@ struct ExpandedResultView<Extension: ApplicationSpecificKeyboardViewExtension>: 
                 .padding(.vertical, 3)
                 .padding(.leading, 15)
             }
+            .modifier(CandidateScrollReporter(scroll: variableStates.candidateScroll, axis: .vertical))
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
     }

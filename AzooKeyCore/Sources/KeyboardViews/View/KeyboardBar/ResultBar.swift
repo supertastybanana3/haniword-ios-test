@@ -228,13 +228,15 @@ private struct ResultCandidateList<Extension: ApplicationSpecificKeyboardViewExt
                 }
             }
         }
-        .modifier(CandidateScrollReporter(scroll: variableStates.candidateScroll))
+        .modifier(CandidateScrollReporter(scroll: variableStates.candidateScroll, axis: .horizontal))
     }
 }
 
-/// HaniWord: 候補の列を指で送っている・先頭から離れた所を見ていることを HaniWordCandidateScroll に書く (iOS 17 では分からないので書かない)
-private struct CandidateScrollReporter: ViewModifier {
+/// HaniWord: 候補の列 (横) と広げた一覧 (縦) を指で送っている・先頭から離れた所を見ていることを HaniWordCandidateScroll に書く
+/// (iOS 17 では分からないので書かない)
+struct CandidateScrollReporter: ViewModifier {
     let scroll: HaniWordCandidateScroll
+    let axis: Axis
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, macOS 15.0, *) {
@@ -243,7 +245,10 @@ private struct CandidateScrollReporter: ViewModifier {
                     scroll.setMoving(phase == .tracking || phase == .interacting || phase == .decelerating)
                 }
                 .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.contentOffset.x + geometry.contentInsets.leading > 8
+                    switch axis {
+                    case .horizontal: geometry.contentOffset.x + geometry.contentInsets.leading > 8
+                    case .vertical: geometry.contentOffset.y + geometry.contentInsets.top > 8
+                    }
                 } action: { _, isAway in
                     scroll.setAwayFromHead(isAway)
                 }
