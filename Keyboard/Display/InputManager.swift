@@ -1845,6 +1845,13 @@ final class InputManager {
         if useAI || HaniWordHomophoneList.appliesToDictionaryOnly {
             conversion.mainResults = self.insertingHomophoneVariants(conversion.mainResults, inputData: inputData)
         }
+        // HaniWord: AI の清書の一覧から消えていた、辞書だけの変換の全文 (区切りや字の書き方が違う形) を、一覧の頭の全文のすぐ後ろに 2 つまで足す
+        // (1 番は替えない。同じ読みの物だけが当たる)
+        if useAI {
+            let converter = self.kanaKanjiConverter
+            conversion.mainResults = HaniWordDraftAlternatives.inserting(conversion.mainResults, draft: self.draftResults, reading: inputData.convertTarget,
+                                                                         pathValue: { converter.pathValue($0) })
+        }
         // HaniWord: 学習の守りで格子に入れなかった学習の語 (まれな難読語など) を、一覧の 2 番目に (1 番目は変えない。Windows 版と同じ)
         conversion.mainResults = HaniWordLearningGuard.promotingDroppedLearnedCandidates(conversion.mainResults, reading: inputData.convertTarget)
         // HaniWord: 打った読みにちょうど合う絵文字を一覧の 3 番目に (iPad の純正は 2〜3 番目に絵文字を混ぜる。1 番目・2 番目は変えない)
