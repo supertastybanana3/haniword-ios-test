@@ -48,8 +48,8 @@ final class HaniWordKatakanaNounTests: XCTestCase {
         let other = c([("モノレール", "モノレール", 1285), ("専", "セン", 1298), ni])
         XCTAssertEqual(self.texts([model, other], "ものれーるせんに"), ["モノレール線に", "モノレール専に"])
         // 1 番が英字の語で書いている所
-        let latin = c([("STATION", "ステーション", 1288), ("前", "マエ", 1300)])
-        XCTAssertEqual(self.texts([latin, c([("ステーション", "ステーション", 1285), ("前", "マエ", 1300)])], "すてーしょんまえ"), ["STATION前", "ステーション前"])
+        let latin = c([("CHAMPION", "チャンピオン", 1288), ("前", "マエ", 1300)])
+        XCTAssertEqual(self.texts([latin, c([("チャンピオン", "チャンピオン", 1285), ("前", "マエ", 1300)])], "ちゃんぴおんまえ"), ["CHAMPION前", "チャンピオン前"])
         // 手がかりのカタカナが短い
         let best = c([("縞", "シマ", 1285), ("泥鰌", "ドジョウ", 1285)])
         let short = c([("シマド", "シマド", 1288), ("ジョウ", "ジョウ", 1285)])
