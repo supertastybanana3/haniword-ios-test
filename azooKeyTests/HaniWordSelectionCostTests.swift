@@ -196,6 +196,45 @@ final class HaniWordSelectionCostTests: XCTestCase {
         }
     }
 
+    /// 候補の列を先頭から動かすと「一覧を替えずに待つ」の印が付き、先頭に戻す・新しい一覧を出す・選択を進めて先頭に戻ると外れること。
+    /// 止まっているのに印が付いたままだと、手が止まったあとの清書がいつまでも入らない
+    func testScrolledListIsHeld() async throws {
+        guard #available(iOS 18.0, *) else {
+            throw XCTSkip("列の動きは iOS 18 から分かる")
+        }
+        try await withKeyboard { states, window in
+            func show(_ count: Int) async throws {
+                states.resultModel.setResults((0 ..< count).map { CandidateMock(text: Self.words[$0 % Self.words.count] + "\($0)") })
+                try await self.pause(500)
+            }
+            for round in 0 ..< 3 {
+                try await show(50)
+                XCTAssertFalse(states.candidateScroll.isHeld, "出しただけの一覧で待っている (\(round))")
+                let scroll = try XCTUnwrap(self.scrollView(in: window), "候補欄が無い")
+                let head = scroll.contentOffset.x
+                scroll.contentOffset.x = head + 4
+                try await self.pause(100)
+                XCTAssertFalse(states.candidateScroll.isHeld, "先頭が見えているのに待っている (\(round))")
+                scroll.contentOffset.x = head + 300
+                try await self.pause(100)
+                XCTAssertTrue(states.candidateScroll.isHeld, "列を送っても待たない (\(round))")
+                scroll.contentOffset.x = head
+                try await self.pause(100)
+                XCTAssertFalse(states.candidateScroll.isHeld, "先頭に戻しても待っている (\(round))")
+                // 送ったまま、打って新しい一覧が出たとき (打ったときは KeyboardActionManager の道で reset される)
+                scroll.contentOffset.x = head + 300
+                try await self.pause(100)
+                states.candidateScroll.reset()
+                try await show(50)
+                print("HANIWORD_SELECT held round=\(round) head=\(head) offset_after_new_list=\(scroll.contentOffset.x) held=\(states.candidateScroll.isHeld)")
+                XCTAssertFalse(states.candidateScroll.isHeld, "新しい一覧を先頭から出しても待っている (\(round))")
+                // 候補が少なく、送れない一覧
+                try await show(2)
+                XCTAssertFalse(states.candidateScroll.isHeld, "送れない一覧で待っている (\(round))")
+            }
+        }
+    }
+
     func testCost10() async throws { try await measure(count: 10) }
     func testCost50() async throws { try await measure(count: 50) }
     func testCost200() async throws { try await measure(count: 200) }
