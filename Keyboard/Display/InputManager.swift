@@ -1851,6 +1851,8 @@ final class InputManager {
             let converter = self.kanaKanjiConverter
             conversion.mainResults = HaniWordDraftAlternatives.inserting(conversion.mainResults, draft: self.draftResults, reading: inputData.convertTarget,
                                                                          pathValue: { converter.pathValue($0) })
+            // HaniWord: 途中までカタカナの全文があれば、その名詞の並びの終わりまでカタカナにした全文を、そのすぐ前に (辞書に無い生き物の名前など)
+            conversion.mainResults = HaniWordKatakanaNoun.inserting(conversion.mainResults, reading: inputData.convertTarget)
         }
         // HaniWord: 学習の守りで格子に入れなかった学習の語 (まれな難読語など) を、一覧の 2 番目に (1 番目は変えない。Windows 版と同じ)
         conversion.mainResults = HaniWordLearningGuard.promotingDroppedLearnedCandidates(conversion.mainResults, reading: inputData.convertTarget)
