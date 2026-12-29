@@ -753,13 +753,25 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         let bar = try XCTUnwrap(label.label.components(separatedBy: "bar=").last?.split(separator: ",").compactMap { Double($0) })
         XCTAssertEqual(bar.count, 4, label.label)
+        // 候補の列の高さは枠の上端から決め打ちにせず、出ている候補の字の場所から取る (キーボードは枠の真ん中に出る)
+        let first = app.descendants(matching: .any).matching(identifier: "keyboard-candidate-0").firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "候補が見つからない")
+        let y = first.frame.midY
+        XCTAssertTrue(y > bar[1] && y < bar[1] + bar[3], "候補の場所がおかしい \(first.frame)")
+        /// 見えている候補の左端 (列が動いたかを見る)
+        func positions() -> String {
+            (0 ..< 12).compactMap { index -> String? in
+                let item = app.descendants(matching: .any).matching(identifier: "keyboard-candidate-\(index)").firstMatch
+                return item.exists ? "\(index):\(Int(item.frame.minX))" : nil
+            }.joined(separator: ",")
+        }
         func drag(from x0: Double, to x1: Double, hold: TimeInterval) {
             let origin = app.coordinate(withNormalizedOffset: .zero)
-            let start = origin.withOffset(CGVector(dx: x0, dy: bar[1] + 24))
-            start.press(forDuration: 0.02, thenDragTo: origin.withOffset(CGVector(dx: x1, dy: bar[1] + 24)), withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: hold)
+            let start = origin.withOffset(CGVector(dx: x0, dy: y))
+            start.press(forDuration: 0.02, thenDragTo: origin.withOffset(CGVector(dx: x1, dy: y)), withVelocity: XCUIGestureVelocity(rawValue: 600), thenHoldForDuration: hold)
         }
         func check(_ step: String, _ expected: Bool, _ message: String) {
-            print("HANIWORD_E2E finger_scroll \(step) \(label.label) \(history())")
+            print("HANIWORD_E2E finger_scroll \(step) \(label.label) y=\(Int(y)) \(history()) at=\(positions())")
             snapshot("finger_scroll_\(step)")
             XCTAssertEqual(held(), expected, "\(step): \(message) \(label.label)")
         }
@@ -768,8 +780,10 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
             app.buttons[button].tap()
             Thread.sleep(forTimeInterval: 1)
             check("\(kind)_shown", false, "触っていないのに待っている")
+            let shown = positions()
             drag(from: width * 0.75, to: width * 0.35, hold: 0.5)
             Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertNotEqual(positions(), shown, "\(kind): 指でなぞっても列が動いていない (なぞる場所の誤り)")
             check("\(kind)_scrolled", true, "指で送っても待たない")
             drag(from: width * 0.35, to: width * 0.35 + width * 0.4, hold: 0.5)
             Thread.sleep(forTimeInterval: 1.5)
