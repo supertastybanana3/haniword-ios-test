@@ -174,7 +174,12 @@ extension Kana2Kanji {
                     }
 
                     let ccLatter = self.dicdataStore.getCCLatter(node.data.rcid)
+                    let latinRun = HaniWordLatinRun.Left(node.data)
                     for nextNode in lattice[index: nextIndex] {
+                        // HaniWord: 英字の続きの途中に、学習の語を入れない (学習の語は AI の答えの縛りを通り抜けるので、ここでも見る)
+                        if latinRun.isCut(before: nextNode.data) {
+                            continue
+                        }
                         let newValue = value + ccLatter.get(nextNode.data.lcid)
                         if let current = nextNode.prevs.first,
                            current.totalValue >= newValue {
@@ -286,8 +291,12 @@ extension Kana2Kanji {
                         self.computeMatchedAndTotalLength(prev: node.prevs[idx], currentWord: node.data.word, constraintBytes: constraintBytes)
                     }
                     let ccLatter = self.dicdataStore.getCCLatter(node.data.rcid)
+                    let latinRun = HaniWordLatinRun.Left(node.data)
                     // nodeの繋がる次にあり得る全てのnextnodeに対して
                     for nextnode in lattice[index: nextIndex] {
+                        if latinRun.isCut(before: nextnode.data) {
+                            continue
+                        }
                         // クラスの連続確率を計算する。
                         let ccValue: PValue = ccLatter.get(nextnode.data.lcid)
                         // nodeの持っている全てのprevnodeに対して

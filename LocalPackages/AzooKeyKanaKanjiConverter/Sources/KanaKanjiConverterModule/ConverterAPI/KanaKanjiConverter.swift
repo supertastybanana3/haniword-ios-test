@@ -1401,7 +1401,21 @@ public final class KanaKanjiConverter {
         let wordCandidates: [Candidate]
         do {
             // 最初の辞書データ
+            let surface = Array(inputData.convertTarget)
             let dicCandidates: [Candidate] = result.lattice[index: .bothIndex(inputIndex: 0, surfaceIndex: 0)]
+                .filter {
+                    // HaniWord: 英字の続き (Kindle) の頭だけを、学習の語 (ｋ) で確定する候補は出さない
+                    let next: Character? = switch $0.range.endIndex {
+                    case .surface(let end): surface.indices.contains(end) ? surface[end] : nil
+                    case .input(let end):
+                        if inputData.input.indices.contains(end), inputData.input[end].inputStyle == .direct, case let .character(character) = inputData.input[end].piece {
+                            character
+                        } else {
+                            nil
+                        }
+                    }
+                    return !HaniWordLatinRun.Left($0.data).isCut(before: next)
+                }
                 .map {
                     Candidate(
                         text: $0.data.word,

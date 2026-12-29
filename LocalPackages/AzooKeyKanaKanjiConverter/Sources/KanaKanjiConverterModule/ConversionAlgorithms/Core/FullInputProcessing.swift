@@ -113,6 +113,7 @@ extension Kana2Kanji {
     /// N-Best計算を高速に実行しつつ、遷移先ノードを更新する
     func updateNextNodes(with node: LatticeNode, nextNodes: some Sequence<LatticeNode>, nBest: Int) {
         let ccLatter = self.dicdataStore.getCCLatter(node.data.rcid)
+        let latinRun = HaniWordLatinRun.Left(node.data)
         for nextnode in nextNodes {
             if self.dicdataStore.shouldBeRemoved(data: nextnode.data) {
                 continue
@@ -123,6 +124,10 @@ extension Kana2Kanji {
             }
             // HaniWord: 小さいカタカナ (ッ・ョ など) を語のあいだに挟む継ぎはぎを作らない
             if Self.isStraySmallKatakana(left: node.data, right: nextnode.data) {
+                continue
+            }
+            // HaniWord: 英字の続き (Kindle) の途中に、学習の語 (ｋ) を入れない
+            if latinRun.isCut(before: nextnode.data) {
                 continue
             }
             // クラスの連続確率を計算する。

@@ -272,6 +272,62 @@ final class HaniWordLearningConversionTests: XCTestCase {
         XCTAssertFalse(found.contains { $0.unicodeScalars.contains { (0x1D400 ... 0x1D7FF).contains($0.value) } }, "\(found)")
     }
 
+    /// 全角の 1 字を覚えても、ほかの英単語の途中 (Kindle の ｄ・kernel の ｋ) には入らない。まとめて打っても 1 字ずつ打っても、保存の前も後も。
+    /// その字だけを打ったときと、英単語の全体を覚えたときは、今までどおり覚えた字が先に出る
+    func testLearnedLetterStaysOutOfOtherLatinWords() throws {
+        for saved in [false, true] {
+            let dir = try self.temporaryDirectory("HaniWordLatinRun")
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let converter = KanaKanjiConverter.withDefaultDictionary()
+            func list(_ keys: String, oneByOne: Bool) -> [String] {
+                converter.stopComposition()
+                var text = ComposingText(), found: [Candidate] = []
+                for key in oneByOne ? keys.map(String.init) : [keys] {
+                    text.insertAtCursorPosition(key, inputStyle: .direct)
+                    found = converter.requestCandidates(text, options: options(memory: dir)).mainResults
+                }
+                return found.map(\.text)
+            }
+            func learn(_ word: String, _ ruby: String) {
+                converter.updateLearningData(Candidate(
+                    text: word, value: -10, composingCount: .surfaceCount(ruby.count), lastMid: MIDData.一般.mid,
+                    data: [DicdataElement(word: word, ruby: ruby, cid: CIDData.固有名詞.cid, mid: MIDData.一般.mid, value: -10)]
+                ))
+                if saved { converter.stopComposition(); converter.commitUpdateLearningData() }
+            }
+            func hasFullWidth(_ text: String) -> Bool { text.unicodeScalars.contains { (0xFF21 ... 0xFF5A).contains($0.value) } }
+            _ = list("か", oneByOne: false)
+            for (word, ruby) in [("ｄ", "d"), ("ｋ", "k"), ("ｌ", "l"), ("ｘが", "xガ")] { learn(word, ruby) }
+            for keys in ["Kindleを", "kernelの", "Linuxが", "kernel", "Kindleとkernel"] {
+                for oneByOne in [false, true] {
+                    let found = list(keys, oneByOne: oneByOne)
+                    XCTAssertFalse(found.contains(where: hasFullWidth), "saved=\(saved) oneByOne=\(oneByOne) \(keys): \(found.prefix(8))")
+                }
+            }
+            for oneByOne in [false, true] {
+                XCTAssertEqual(list("k", oneByOne: oneByOne).first, "ｋ", "saved=\(saved)")
+                XCTAssertEqual(list("xが", oneByOne: oneByOne).first, "ｘが", "saved=\(saved)")
+            }
+            // 続きを打ってから消して「k」に戻しても、覚えた字は残っている
+            converter.stopComposition()
+            var text = ComposingText(), tops: [String] = []
+            for key in ["k", "e", "r"] {
+                text.insertAtCursorPosition(key, inputStyle: .direct)
+                tops.append(converter.requestCandidates(text, options: options(memory: dir)).mainResults.first?.text ?? "")
+            }
+            for _ in 0 ..< 2 {
+                text.deleteBackwardFromCursorPosition(count: 1)
+                tops.append(converter.requestCandidates(text, options: options(memory: dir)).mainResults.first?.text ?? "")
+            }
+            XCTAssertEqual(tops.last, "ｋ", "saved=\(saved) \(tops)")
+            XCTAssertFalse(tops[1 ... 3].contains(where: hasFullWidth), "saved=\(saved) \(tops)")
+            learn("Ｋｉｎｄｌｅ", "Kindle")
+            for oneByOne in [false, true] {
+                XCTAssertTrue(list("Kindleを", oneByOne: oneByOne).prefix(2).contains("Ｋｉｎｄｌｅを"), "saved=\(saved) \(list("Kindleを", oneByOne: oneByOne).prefix(4))")
+            }
+        }
+    }
+
     /// HaniWord (iPad、学習の効きすぎの根の直し): Enter で 1 番目をそのまま確定したときの refreshLearningData は新しくは覚えない。
     /// 弱め (ライブ変換が自分で確定した頭の文節) で覚えた語の点は、ふつうで覚えた語の点より低い (どちらも辞書の値＋持ち上げまで)
     func testRefreshDoesNotLearnAndWeakLiftsLess() throws {
