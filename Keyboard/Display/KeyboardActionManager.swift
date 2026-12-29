@@ -78,6 +78,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
                 self?.refreshUpsideComponent(for: variableStates)
             }
         }
+        self.inputManager.setCandidateScroll(variableStates.candidateScroll)
     }
 
     override func setTextDocumentProxy(_ proxy: AnyTextDocumentProxy) {
@@ -137,6 +138,8 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
     }
 
     override func notifyComplete(_ candidate: any ResultViewItemData, variableStates: VariableStates) {
+        // HaniWord: 押した候補は今見えている一覧の物なので、途中の AI の清書は入れない
+        self.inputManager.finishBackgroundRefine(apply: false)
         if let candidate = candidate as? Candidate {
             // HaniWord: 1 段目の左のキーで選ぶ入力の道では、選んだかたまりだけを替えて入力中の全部を確定する (頭の区切りだけの候補は、その区切りまで)
             if !self.inputManager.modeKSelect(candidate) {
@@ -574,7 +577,14 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
     /// - Parameters:
     ///   - action: 行われた動作。
     override func registerAction(_ action: ActionType, variableStates: VariableStates) {
+        self.finishBackgroundRefine(before: action)
         self.doAction(action, variableStates: variableStates)
+    }
+
+    /// HaniWord: 別の糸の AI の清書が途中なら、キーの操作の前に終わりを待って入れる (清書を画面の糸でしていたときと同じ順・同じ答え)。
+    /// 改行 (確定) のときは入れずに、見えている字を確定する
+    @MainActor private func finishBackgroundRefine(before action: ActionType?) {
+        self.inputManager.finishBackgroundRefine(apply: action != .enter)
     }
 
     private enum ActionTriggerStyle {
@@ -622,6 +632,7 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
     ///  サポートされている最適化
     /// - `setResult`を一度のみ実施する
     override func registerActions(_ actions: [ActionType], variableStates: VariableStates) {
+        self.finishBackgroundRefine(before: actions.first)
         var actions = actions[...]
         while let firstIndex = actions.firstIndex(where: { actionTriggerStyle($0) == .separator }) {
             self.runActionBlock(actionBlock: actions[..<firstIndex], variableStates: variableStates)

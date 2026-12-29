@@ -163,6 +163,8 @@ public final class VariableStates: ObservableObject {
         }
     }
     let resultSelection = ResultSelectionState()
+    /// HaniWord: 候補の列を指で送っているか。変換の側 (InputManager) が、その間に一覧を替えないように見る
+    public let candidateScroll = HaniWordCandidateScroll()
 
     // Bool値の変数はここにまとめる
     @Published public var boolStates = BoolStates()

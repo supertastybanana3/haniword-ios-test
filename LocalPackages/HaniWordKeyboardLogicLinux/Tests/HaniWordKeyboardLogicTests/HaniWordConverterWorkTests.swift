@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Tests/KeyboardViewsTests/HaniWordConverterWorkTests.swift

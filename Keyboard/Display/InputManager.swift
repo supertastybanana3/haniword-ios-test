@@ -37,7 +37,17 @@ final class InputManager {
     // TODO: isSelectedはdisplayedTextManagerが持っているべき
     var isSelected = false
     /// かな漢字変換を受け持つ変換器。
-    @MainActor private lazy var kanaKanjiConverter = KanaKanjiConverter.withDefaultDictionary()
+    /// HaniWord: AI の清書は別の糸で走る (converterWork)。変換器は同時に使えないので、終わりを待ってから渡す
+    @MainActor private var kanaKanjiConverter: KanaKanjiConverter {
+        self.converterWork.wait()
+        return self.converterStorage
+    }
+    /// 変換器の実体。kanaKanjiConverter を通して使う
+    @MainActor private lazy var converterStorage = KanaKanjiConverter.withDefaultDictionary()
+    /// HaniWord: 手が止まったあとの AI の清書を、画面と別の糸で走らせる係
+    @MainActor private let converterWork = HaniWordConverterWork()
+    /// HaniWord: 候補の列を指で送っているか (その間は一覧を替えない)。画面と同じ物を setCandidateScroll で渡す
+    @MainActor private var candidateScroll = HaniWordCandidateScroll()
     /// HaniWord: 英字の打ち分け (ローマ字で打っている途中の英単語を英字のまま入れる。判定は Windows 版と同じ Rust)
     private var autoEnglish = HaniWordAutoEnglish()
     /// HaniWord: キーボードを閉じるときの確定 (利用者の選びではないので、英字の打ち分けの学習をしない)
@@ -49,6 +59,8 @@ final class InputManager {
     /// HaniWord: ライブ変換の段取り (Windows 版と同じ。打つあいだは辞書だけ、手が止まって 200ms で AI が清書、6 字までは辞書のまま、
     /// 清書した前のほうは戻さない)。false で azooKey のもとの動き (打つたびに AI)。試験で比べるためのもの
     nonisolated(unsafe) static var stagesLiveConversion = true
+    /// HaniWord: 手が止まったあとの清書を別の糸で走らせる。false で前の形 (画面の糸)。試験で比べるためのもの
+    nonisolated(unsafe) static var refinesInBackground = true
     /// 手が止まったら清書する予約
     private var liveRefineTask: Task<Void, Never>?
     /// AI で変換した読み (同じ読みのあいだは、次候補でもう一度 AI に問い合わせない)
@@ -128,6 +140,7 @@ final class InputManager {
 
     /// HaniWord: 段取りの状態を消す (入力を始め直す・確定する)
     @MainActor private func resetLiveStaging() {
+        self.converterWork.discard()
         self.liveRefineTask?.cancel()
         self.liveRefineTask = nil
         self.aiConvertedReading = nil
@@ -222,8 +235,14 @@ final class InputManager {
 
     private static let memoryDirectoryURL = (try? FileManager.default.url(for: .libraryDirectory, in: .userDomainMask, appropriateFor: nil, create: false)) ?? sharedContainerURL
     private static let sharedContainerURL = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedStore.appGroupKey)!
-    static let zenzSmallWeightURL = Bundle.main.bundleURL.appendingPathComponent("zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
-    private static let zenzXsmallWeightURL = Bundle.main.bundleURL.appendingPathComponent("zenz-v3.2-xsmall-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
+    /// HaniWord: zenz の重みの置き場 (試験ではアプリの中のキーボードの部品を指す)
+    nonisolated(unsafe) static var zenzDirectoryURL = Bundle.main.bundleURL
+    static var zenzSmallWeightURL: URL {
+        Self.zenzDirectoryURL.appendingPathComponent("zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
+    }
+    private static var zenzXsmallWeightURL: URL {
+        Self.zenzDirectoryURL.appendingPathComponent("zenz-v3.2-xsmall-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false)
+    }
 
     /// HaniWord: キーボードを出したときに、AI の変換がオンなら zenz の重みを裏のスレッドで読み始める (Windows 版の zenz_preload と同じ考え)。
     /// 前は最初の AI の変換 (手が止まって読みが 7 字以上・次候補) で初めて読んでいたので、短い文をすぐ確定する打ち方では一度も読まれず、「AI」の印も出なかった
@@ -1508,6 +1527,19 @@ final class InputManager {
         return true
     }
 
+    @MainActor func setCandidateScroll(_ scroll: HaniWordCandidateScroll) {
+        self.candidateScroll = scroll
+    }
+
+    /// HaniWord: 別の糸の AI の清書を、キーの操作の前に片づける。apply: 終わりを待って画面に入れる (偽なら捨てて、見えている物のまま進む)
+    @MainActor func finishBackgroundRefine(apply: Bool) {
+        if apply {
+            self.converterWork.settle()
+        } else {
+            self.converterWork.discard()
+        }
+    }
+
     /// 変換リクエストを送信し、結果をDisplayed Textにも反映する関数
     @MainActor func setResult() {
         self.setResult(stage: .draft)
@@ -1646,9 +1678,75 @@ final class InputManager {
         return rcid
     }
 
+    /// HaniWord: 1 回の変換の頼み (画面の糸で決めて、変換は別の糸でもできる)
+    private struct ConversionJob: Sendable {
+        var stage: ConversionStage
+        var inputData: ComposingText
+        var options: ConvertRequestOptions
+        var zenzaiOn: Bool
+        var staged: Bool
+        var useAI: Bool
+        var leftText: String
+    }
+
     @MainActor private func setResult(stage: ConversionStage) {
+        let job = self.prepareConversion(stage: stage)
+        let started = Date()
+        let conversion: ConversionResult
+        if job.useAI {
+            conversion = self.kanaKanjiConverter.requestCandidates(job.inputData, options: job.options)
+        } else {
+            // HaniWord: 辞書だけの変換は、左の文脈が文の区切りで終わっていなければ、新しく打ち始めたかなを左の語の品詞からつなぐ
+            // (確定した 紙 のあとの にかく を 仁鶴 にしない。HaniWordLeftPos、Windows 版の left_pos と同じ決まり)
+            conversion = self.requestCandidatesFromLeftWord(job.inputData, options: job.options, leftText: job.leftText)
+        }
+        self.applyConversion(conversion, job: job, elapsed: Date().timeIntervalSince(started))
+    }
+
+    /// HaniWord: 手が止まったあとの AI の清書。変換だけを別の糸で走らせ、その間も画面 (候補の列を指で送る動き・キーの描画) を止めない。
+    /// 答えは、候補の列を送っている間は入れずに待つ。次のキーが先に来たら、その前に入れる (finishBackgroundRefine)
+    @MainActor private func refineInBackground() {
+        guard Self.refinesInBackground else {
+            self.setResult(stage: .refine)
+            return
+        }
+        let job = self.prepareConversion(stage: .refine)
+        guard job.useAI else {
+            self.setResult(stage: .refine)
+            return
+        }
+        // 打ち間違いの調べは同じ変換器を使う。清書を入れたあとに頼み直すので (scheduleTypoCandidate)、画面の糸で待たせない
+        self.typoTask?.cancel()
+        self.typoTask = nil
+        self.kanaKanjiConverter.prepareForBackgroundRequest(job.inputData, options: job.options)
+        nonisolated(unsafe) let converter = self.kanaKanjiConverter
+        let snapshot = self.composingText
+        self.converterWork.start({
+            let started = Date()
+            let conversion = converter.requestCandidatesInBackground(job.inputData, options: job.options)
+            return (conversion: conversion, elapsed: Date().timeIntervalSince(started))
+        }, heldWhile: { [weak self] in
+            self?.candidateScroll.isHeld == true
+        }, apply: { [weak self] output in
+            guard let self, self.composingText == snapshot, !self.isSelected else {
+                return
+            }
+            if self.hostClearedField(at: "refined") {
+                self.discardCompositionAfterHostClear()
+                return
+            }
+            self.applyConversion(output.conversion, job: job, elapsed: output.elapsed)
+        })
+    }
+
+    @MainActor private func prepareConversion(stage: ConversionStage) -> ConversionJob {
+        self.converterWork.discard()
         self.liveRefineTask?.cancel()
         self.liveRefineTask = nil
+        if stage == .draft {
+            // 打ったら新しい一覧を先頭から出す
+            self.candidateScroll.reset()
+        }
         let inputData = composingText.prefixToCursorPosition()
         debug("InputManager.setResult: value to be input", inputData)
         // HaniWord: 段取りがオンで AI の変換を使う設定なら、打つあいだは辞書だけ (AI は手が止まったときと次候補のとき)
@@ -1666,23 +1764,23 @@ final class InputManager {
             @KeyboardSetting(.zenzaiEffort) var effort
             HaniWordAIStatus.shared.noteWeight(effort == .low ? Self.zenzXsmallWeightURL : Self.zenzSmallWeightURL)
         }
-        let conversionStarted = Date()
         let leftText = self.getSurroundingText().leftText
         // HaniWord: 短い入力の文頭の下限 (HaniWordShortInput.headRelax) は、新しく打ち始めた所が文や句の始まりのときだけ (文の途中で文頭の値で比べない)
         self.kanaKanjiConverter.haniwordAtSentenceStart = HaniWordLeftPos.endsSentence(leftText)
-        var conversion: ConversionResult
         if useAI {
             // HaniWord: AI の清書は、英字の語のすぐ後ろから打ち始めた かな だけを 名詞・一般 (1285) の右からつなぐ (a22488d のまま)
             self.kanaKanjiConverter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: leftText))
-            conversion = self.kanaKanjiConverter.requestCandidates(inputData, options: options)
             HaniWordHostEventLog.note("aileft len=\(leftText.count) last=\(HaniWordHostEventLog.characterClass(leftText.last)) input=\(inputData.convertTarget.count)")
-        } else {
-            // HaniWord: 辞書だけの変換は、左の文脈が文の区切りで終わっていなければ、新しく打ち始めたかなを左の語の品詞からつなぐ
-            // (確定した 紙 のあとの にかく を 仁鶴 にしない。HaniWordLeftPos、Windows 版の left_pos と同じ決まり)
-            conversion = self.requestCandidatesFromLeftWord(inputData, options: options, leftText: leftText)
         }
-        if useAI || !zenzaiOn {
-            HaniWordAIStatus.shared.observe(zenzaiEnabled: zenzaiOn, status: self.kanaKanjiConverter.zenzStatus, elapsed: Date().timeIntervalSince(conversionStarted))
+        return ConversionJob(stage: stage, inputData: inputData, options: options, zenzaiOn: zenzaiOn, staged: staged, useAI: useAI, leftText: leftText)
+    }
+
+    /// 変換の答えを並べ直し、入力欄と候補欄に入れる
+    @MainActor private func applyConversion(_ converted: ConversionResult, job: ConversionJob, elapsed: TimeInterval) {
+        let (stage, inputData, options, staged, useAI) = (job.stage, job.inputData, job.options, job.staged, job.useAI)
+        var conversion = converted
+        if useAI || !job.zenzaiOn {
+            HaniWordAIStatus.shared.observe(zenzaiEnabled: job.zenzaiOn, status: self.kanaKanjiConverter.zenzStatus, elapsed: elapsed)
         }
         if useAI {
             self.aiConvertedReading = inputData.convertTarget
@@ -1791,6 +1889,8 @@ final class InputManager {
             let snapshot = self.composingText
             self.liveRefineTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(nanoseconds: HaniWordLiveStaging.refineDelayNanoseconds)
+                // 候補の列を送っている間は始めない (選んだ候補の確定を、清書の終わりまで待たせない)
+                await self?.candidateScroll.settled()
                 guard let self, !Task.isCancelled, self.composingText == snapshot, !self.isSelected else {
                     return
                 }
@@ -1799,7 +1899,7 @@ final class InputManager {
                     self.discardCompositionAfterHostClear()
                     return
                 }
-                self.setResult(stage: .refine)
+                self.refineInBackground()
             }
         }
 
@@ -2112,6 +2212,8 @@ extension InputManager {
         let snapshot = self.composingText
         self.typoTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.typoDelayNanoseconds)
+            // 候補の列を送っている間は調べない (一覧を替えない)
+            await self?.candidateScroll.settled()
             guard let self, !Task.isCancelled, self.composingText == snapshot, !self.isSelected else {
                 return
             }
@@ -2274,12 +2376,21 @@ extension InputManager {
             }
             let session = converter.createSession()
             defer {
+                // 清書が別の糸で走っていれば、終わりを待つ
+                self?.converterWork.wait()
                 converter.removeSession(session)
             }
-            let started = Date()
+            var started = Date()
             var more = true
             while more {
                 try? await Task.sleep(nanoseconds: 2_000_000)
+                // 候補の列を送っている間と、清書が別の糸で同じ変換器を使っている間は休む (休んだ時間は数えない)
+                let paused = Date()
+                await self?.candidateScroll.settled()
+                while self?.converterWork.isRunning == true, !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                }
+                started += Date().timeIntervalSince(paused)
                 guard let self, !Task.isCancelled, self.composingText == snapshot, self.autoEnglish.typed == typed, !self.isSelected,
                       Date().timeIntervalSince(started) < Self.typoTwoLimit else {
                     return

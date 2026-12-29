@@ -228,6 +228,31 @@ private struct ResultCandidateList<Extension: ApplicationSpecificKeyboardViewExt
                 }
             }
         }
+        .modifier(CandidateScrollReporter(scroll: variableStates.candidateScroll))
+    }
+}
+
+/// HaniWord: 候補の列を指で送っている・先頭から離れた所を見ていることを HaniWordCandidateScroll に書く (iOS 17 では分からないので書かない)
+private struct CandidateScrollReporter: ViewModifier {
+    let scroll: HaniWordCandidateScroll
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, macOS 15.0, *) {
+            content
+                .onScrollPhaseChange { _, phase in
+                    scroll.setMoving(phase == .tracking || phase == .interacting || phase == .decelerating)
+                }
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    geometry.contentOffset.x + geometry.contentInsets.leading > 8
+                } action: { _, isAway in
+                    scroll.setAwayFromHead(isAway)
+                }
+                .onDisappear {
+                    scroll.reset()
+                }
+        } else {
+            content
+        }
     }
 }
 

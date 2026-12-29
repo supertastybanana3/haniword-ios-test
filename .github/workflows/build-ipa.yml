@@ -795,6 +795,13 @@ jobs:
       - name: Build HaniWordEnglish (Rust, iOS simulator)
         run: HaniWordEnglish/scripts/build_xcframework.sh simulator
 
+      # AI の清書を本物の重みで走らせる試験のときだけ、zenz の重みと辞書を取る
+      - name: Fetch Git LFS objects in submodules (zenz models)
+        if: ${{ contains(inputs.e2e_only, 'HaniWordBackgroundRefineTests') }}
+        run: |
+          git lfs install --local || true
+          git submodule foreach --recursive 'git lfs install --local && git lfs pull'
+
       - name: Pick and boot an iPad simulator
         timeout-minutes: 10
         run: |
@@ -833,7 +840,7 @@ jobs:
             -parallel-testing-enabled NO \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > freeze_test.log 2>&1
           status=$?
-          grep -E "HANIWORD_FREEZE|HANIWORD_SELECT|error:|Test Case|\*\* (TEST|BUILD)" freeze_test.log | head -300
+          grep -E "HANIWORD_FREEZE|HANIWORD_SELECT|HANIWORD_REFINE|error:|Test Case|\*\* (TEST|BUILD)" freeze_test.log | head -300
           ls -la snapshots
           exit $status
 

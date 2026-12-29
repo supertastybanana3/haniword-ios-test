@@ -416,6 +416,25 @@ public final class KanaKanjiConverter {
         }
     }
 
+    /// HaniWord: requestCandidates を画面と別の糸で呼ぶ前に、画面の糸で呼ぶ。英単語の補完 (OS の部品で、画面の糸でしか使えない) を引いて覚えておく
+    public func prepareForBackgroundRequest(_ inputData: ComposingText, options: ConvertRequestOptions) {
+        guard options.requireEnglishPrediction.isEnabled || options.englishCandidateInRoman2KanaInput else {
+            return
+        }
+        _ = self.getForeignPredictionCandidate(inputData: inputData, language: "en-US")
+        if options.keyboardLanguage == .el_GR {
+            _ = self.getForeignPredictionCandidate(inputData: inputData, language: "el")
+        }
+    }
+
+    /// HaniWord: 画面と別の糸で変換する (画面の糸が終わりを待っていても止まらない)。
+    /// 変換器はスレッドセーフではないので、返るまでほかの糸から変換器を使わない
+    public func requestCandidatesInBackground(_ inputData: ComposingText, options: ConvertRequestOptions) -> ConversionResult {
+        SpellChecker.withoutMainThread {
+            self.requestCandidates(inputData, options: options)
+        }
+    }
+
     /// 動的ユーザ辞書を引数に与えたデータで上書きします。
     /// - Parameters:
     ///   - dicdata: ユーザ辞書エントリです。動的ユーザ辞書エントリは検索効率が悪いため、現実的な件数に抑えてください。

@@ -44,10 +44,26 @@ final class SpellChecker {
     private let checker = NSSpellChecker.shared
     #endif
 
+    private static let avoidsMainThreadKey = "HaniWordSpellCheckerAvoidsMainThread"
+
+    /// HaniWord: body の間、この糸では OS の補完器 (画面の糸でしか使えない) を呼ばず、覚えた答えだけを使う。
+    /// 画面の糸がこの糸の終わりを待つことがあるとき、互いに待って止まらないようにする
+    static func withoutMainThread<Result>(_ body: () throws -> Result) rethrows -> Result {
+        let dictionary = Thread.current.threadDictionary
+        dictionary[Self.avoidsMainThreadKey] = true
+        defer {
+            dictionary.removeObject(forKey: Self.avoidsMainThreadKey)
+        }
+        return try body()
+    }
+
     func completions(forPartialWordRange range: NSRange, in string: String, language: String) -> [String]? {
         let cacheKey = "\(language)\u{0}\(range.location):\(range.length)\u{0}\(string)" as NSString
         if let cached = Self.completionCache.storage.object(forKey: cacheKey) {
             return cached.completions
+        }
+        if Thread.current.threadDictionary[Self.avoidsMainThreadKey] != nil {
+            return nil
         }
         let completions: [String]?
         #if os(iOS) || os(tvOS) || os(visionOS)
