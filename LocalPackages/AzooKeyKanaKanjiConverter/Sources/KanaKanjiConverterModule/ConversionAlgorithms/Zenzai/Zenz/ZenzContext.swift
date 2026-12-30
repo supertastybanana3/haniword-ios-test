@@ -448,6 +448,11 @@ final class ZenzContext {
         HaniWordZenzInferSwitch.isEnabled ? self.zenzInfer : nil
     }
 
+    /// HaniWord: 次の計算が ZenzInfer になるか
+    var computesWithZenzInfer: Bool {
+        self.activeZenzInfer != nil
+    }
+
     /// llama.cpp の計算の場 (無ければ作る)
     private func loadedContext() -> OpaquePointer? {
         if let context {

@@ -17,10 +17,20 @@ import ZenzInferC
 public enum HaniWordZenzInferSwitch {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var enabled = false
+    nonisolated(unsafe) private static var opened = false
 
     public static var isEnabled: Bool {
         get { self.lock.withLock { self.enabled } }
         set { self.lock.withLock { self.enabled = newValue } }
+    }
+
+    /// 実際に ZenzInfer で計算しているか (使う設定で、重みを開けている)。開けなければ llama.cpp で計算しているので false
+    public static var isComputing: Bool {
+        self.lock.withLock { self.enabled && self.opened }
+    }
+
+    static func recordOpening(_ succeeded: Bool) {
+        self.lock.withLock { self.opened = succeeded }
     }
 
     /// この組み立てに ZenzInfer が入っていて、端末の CPU で動かせるか
@@ -57,6 +67,7 @@ final class HaniWordZenzInferEngine {
         var opened: OpaquePointer?
         if let error = zenz_open(path, threads, context, &opened) {
             debug("ZenzInfer: could not open:", String(cString: error))
+            HaniWordZenzInferSwitch.recordOpening(false)
             return nil
         }
         guard let opened else {
@@ -65,8 +76,10 @@ final class HaniWordZenzInferEngine {
         // 字の分け方は llama.cpp の語彙を使うので、語彙の大きさが違えば使わない
         guard zenz_vocab_size(opened) == vocabSize else {
             zenz_close(opened)
+            HaniWordZenzInferSwitch.recordOpening(false)
             return nil
         }
+        HaniWordZenzInferSwitch.recordOpening(true)
         self.engine = opened
         self.vocabSize = vocabSize
         self.contextSize = zenz_context_size(opened)

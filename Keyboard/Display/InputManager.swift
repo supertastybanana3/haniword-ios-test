@@ -1809,7 +1809,7 @@ final class InputManager {
         if useAI {
             self.aiConvertedReading = inputData.convertTarget
             // HaniWord: どちらの計算で何ミリ秒かかったか (数だけ)
-            HaniWordAIStatus.log("convert engine=\(HaniWordZenzInferSwitch.isEnabled ? "zenzinfer" : "llama") ms=\(Int(elapsed * 1000)) length=\(inputData.convertTarget.count)")
+            HaniWordAIStatus.log("convert engine=\(HaniWordZenzInferSwitch.isComputing ? "zenzinfer" : "llama") ms=\(Int(elapsed * 1000)) length=\(inputData.convertTarget.count)")
         }
         // HaniWord: 打ちかけの子音が無いときは、打った読みとちょうど同じ読みの候補を 1 番目に (AI の誤り直し・予測で読みの違う候補が
         // 1 番目に来ても、次候補 (空白) で選ぶのは打った読みの変換。誤り直しの候補は 2 番目以降に残る)

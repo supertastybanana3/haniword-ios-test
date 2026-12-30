@@ -82,7 +82,7 @@ private struct HaniWordZenzBenchView: View {
         // 重みはキーボードの部品の中にある
         guard let weight = Bundle.main.builtInPlugInsURL?.appendingPathComponent("Keyboard.appex/zenz-v3.2-small-gguf/ggml-model-Q5_K_M.gguf", isDirectory: false),
               let result = HaniWordZenzBench.run(modelURL: weight) else {
-            return ["比べられませんでした"]
+            return ["新しい計算を始められませんでした（今までの計算で動いています）"]
         }
         func row(_ name: String, _ time: (llama: Double, zenzInfer: Double)) -> String {
             String(format: "%@: 今まで %.1f ミリ秒 → 新しい %.1f ミリ秒（%.2f 倍の速さ）", name, time.llama, time.zenzInfer, time.llama / max(time.zenzInfer, 0.001))

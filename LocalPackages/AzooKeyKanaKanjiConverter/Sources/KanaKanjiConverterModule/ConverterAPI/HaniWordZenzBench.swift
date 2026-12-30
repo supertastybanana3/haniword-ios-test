@@ -30,7 +30,7 @@ public enum HaniWordZenzBench {
         ("先生は黒板に", "ずをかいてせつめいした", ["図を描いて説明した", "図を書いて説明した", "図をかいて説明した"]),
     ]
 
-    /// どのスレッドから呼んでもよい (数秒かかる。主のスレッドでは呼ばない)。どちらかで計算できなければ nil
+    /// どのスレッドから呼んでもよい (数秒かかる。主のスレッドでは呼ばない)。どちらかで計算できない・ZenzInfer が重みを開けないなら nil
     public static func run(modelURL: URL, rounds: Int = 5) -> Result? {
         guard HaniWordZenzInferSwitch.isAvailable, let context = try? ZenzContext.createContext(path: modelURL.path) else {
             return nil
@@ -62,6 +62,10 @@ public enum HaniWordZenzBench {
                 var scores: [[Float]] = [[], []]
                 for engine in round.isMultiple(of: 2) ? [0, 1] : [1, 0] {
                     HaniWordZenzInferSwitch.isEnabled = engine == 1
+                    // 重みを開けずに llama.cpp に戻っていたら、同じ物どうしの比べになるので数を出さない
+                    guard context.computesWithZenzInfer == (engine == 1) else {
+                        return nil
+                    }
                     for step in steps {
                         let tokens = step.prompt + step.output
                         let started = DispatchTime.now().uptimeNanoseconds
