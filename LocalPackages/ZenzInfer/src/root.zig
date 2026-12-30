@@ -317,6 +317,33 @@ test "abort callback cancels mid-conversion and preserves KV consistency" {
     try testing.expectEqualStrings("今日はいい天気です", try engine.convert("きょうはいいてんきです", .{}, 96));
 }
 
+test "cancelling at any layer leaves later results unchanged" {
+    const testing = std.testing;
+    const engine = try testEngine(4);
+    defer engine.destroy();
+
+    const State = struct {
+        calls: usize = 0,
+        limit: usize,
+
+        fn cb(ptr: ?*anyopaque) callconv(.c) bool {
+            const self: *@This() = @ptrCast(@alignCast(ptr.?));
+            self.calls += 1;
+            return self.calls >= self.limit;
+        }
+    };
+
+    for (1..60) |limit| {
+        var st: State = .{ .limit = limit };
+        engine.setAbortCallback(State.cb, &st);
+        if (engine.convert("きょうはいいてんきです", .{ .before = "川に架かる" }, 96)) |_| {} else |err| {
+            try testing.expectEqual(error.Cancelled, err);
+        }
+        engine.setAbortCallback(null, null);
+        try testing.expectEqualStrings("今日はいい天気です", try engine.convert("きょうはいいてんきです", .{}, 96));
+    }
+}
+
 test "convertWithScore matches score on cold, warm-after-convert, and cached hits" {
     const testing = std.testing;
     const engine = try testEngine(4);

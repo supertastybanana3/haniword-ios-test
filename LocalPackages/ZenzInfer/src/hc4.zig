@@ -735,7 +735,7 @@ pub const State = struct {
         self.pool.runSplit(out_rows, step, .{ .project = task });
     }
 
-    pub fn forward(self: *State, ids: []const Token, start: usize, first: usize, parents: ?[*]const usize) void {
+    pub fn forward(self: *State, ids: []const Token, start: usize, first: usize, parents: ?[*]const usize, interrupt: runtime.Interrupt) error{Cancelled}!void {
         const count = ids.len - start;
         for (self.rows[0..count], start..) |*row, pos| {
             self.initRow(row, ids, pos, parents);
@@ -743,6 +743,7 @@ pub const State = struct {
 
         var pending_update = false;
         for (self.weights.layers, 0..) |*layer, i| {
+            if (interrupt.requested()) return error.Cancelled;
             const kv = self.kv + i * self.rotations.len * 2 * kv_width;
             var job: StageJob = .{
                 .state = self,

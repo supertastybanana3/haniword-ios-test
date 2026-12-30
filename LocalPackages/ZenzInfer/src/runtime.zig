@@ -6,6 +6,18 @@ const Io = std.Io;
 pub const KV = if (cpu.arch == .aarch64 or cpu.has(.x86, .f16c)) f16 else f32;
 pub const max_batch: usize = 32;
 
+pub const AbortCallback = *const fn (?*anyopaque) callconv(.c) bool;
+
+/// A request to stop, polled between layers so that a long microbatch ends early.
+pub const Interrupt = struct {
+    callback: ?AbortCallback = null,
+    data: ?*anyopaque = null,
+
+    pub fn requested(self: Interrupt) bool {
+        return if (self.callback) |callback| callback(self.data) else false;
+    }
+};
+
 const Atomic = std.atomic.Value(u32);
 const Vec4f = @Vector(4, f32);
 

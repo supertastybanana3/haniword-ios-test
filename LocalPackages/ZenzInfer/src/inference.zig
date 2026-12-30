@@ -7,7 +7,7 @@ const runtime = @import("runtime.zig");
 
 const Token = model.Token;
 
-pub const AbortCallback = *const fn (?*anyopaque) callconv(.c) bool;
+pub const AbortCallback = runtime.AbortCallback;
 
 pub const Core = struct {
     model: model.Model,
@@ -16,8 +16,7 @@ pub const Core = struct {
     logits: [*]f32,
     cached: []Token,
     valid: usize = 0,
-    abort_cb: ?AbortCallback = null,
-    abort_data: ?*anyopaque = null,
+    interrupt: runtime.Interrupt = .{},
 
     pub fn init(self: *Core, allocator: std.mem.Allocator, io: Io, path: []const u8, threads: usize, limit: usize) !void {
         if (threads < 1 or threads > 64) return error.InvalidThreadCount;
@@ -55,12 +54,11 @@ pub const Core = struct {
     }
 
     pub fn setAbortCallback(self: *Core, cb: ?AbortCallback, data: ?*anyopaque) void {
-        self.abort_cb = cb;
-        self.abort_data = if (cb != null) data else null;
+        self.interrupt = .{ .callback = cb, .data = if (cb != null) data else null };
     }
 
     pub fn isAborted(self: *const Core) bool {
-        return if (self.abort_cb) |cb| cb(self.abort_data) else false;
+        return self.interrupt.requested();
     }
 
     pub fn run(self: *Core, ids: []const Token, first: usize, parents: ?[*]const usize, consumer: anytype) !void {
@@ -78,7 +76,8 @@ pub const Core = struct {
             if (self.isAborted()) return error.Cancelled;
             const end = @min(pos + runtime.max_batch, ids.len);
             switch (self.backend) {
-                inline else => |*backend| backend.forward(ids[0..end], pos, first, parents),
+                // A cancelled forward leaves only positions at or after `valid` half written.
+                inline else => |*backend| try backend.forward(ids[0..end], pos, first, parents, self.interrupt),
             }
 
             if (@TypeOf(consumer) != @TypeOf(null)) {
