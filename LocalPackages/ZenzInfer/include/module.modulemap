@@ -1,0 +1,4 @@
+module CZenzInfer {
+    header "zenzinfer.h"
+    export *
+}

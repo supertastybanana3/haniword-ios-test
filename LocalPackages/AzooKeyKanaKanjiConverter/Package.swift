@@ -160,6 +160,24 @@ let llamaCppTarget: Target = .binaryTarget(
 )
 #endif
 targets.append(llamaCppTarget)
+
+// HaniWord: zenz の計算の ZenzInfer (../ZenzInfer、MIT)。組んだライブラリはリポジトリに入れない。
+// iOS は ../ZenzInfer/build_xcframework.sh が Binaries/ZenzInferC.xcframework を作ったとき、
+// Linux は環境変数 HANIWORD_ZENZINFER=1 のとき (libzenzinfer.a の場所は -Xlinker -L で渡す) だけ入れる。無ければ llama.cpp だけで組む
+var converterDependencies: [Target.Dependency] = []
+var converterSettings = swiftSettings
+#if os(Linux)
+let usesZenzInfer = Context.environment["HANIWORD_ZENZINFER"] == "1"
+let zenzInferTarget: Target = .systemLibrary(name: "ZenzInferC")
+#else
+let usesZenzInfer = FileManager.default.fileExists(atPath: Context.packageDirectory + "/Binaries/ZenzInferC.xcframework/Info.plist")
+let zenzInferTarget: Target = .binaryTarget(name: "ZenzInferC", path: "Binaries/ZenzInferC.xcframework")
+#endif
+if usesZenzInfer {
+    targets.append(zenzInferTarget)
+    converterDependencies.append("ZenzInferC")
+    converterSettings.append(.define("HANIWORD_ZENZINFER"))
+}
 targets.append(
     .target(
         name: "KanaKanjiConverterModule",
@@ -168,8 +186,8 @@ targets.append(
             .target(name: "EfficientNGram"),
             .target(name: "llama.cpp", condition: .when(traits: ["Zenzai", "ZenzaiCPU"])),
             .product(name: "Collections", package: "swift-collections"),
-        ],
-        swiftSettings: swiftSettings
+        ] + converterDependencies,
+        swiftSettings: converterSettings
     )
 )
 

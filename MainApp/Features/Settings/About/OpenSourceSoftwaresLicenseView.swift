@@ -11,6 +11,28 @@ import KeyboardViews
 import SwiftUI
 
 struct OpenSourceSoftwaresLicenseView: View {
+    private let license_zenzinfer = """
+    Copyright (c) 2026 Yusuke Nakada
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+    """
+
     private let license_mecab = """
     MeCab is copyrighted free software by Taku Kudo <taku@chasen.org> and
     Nippon Telegraph and Telephone Corporation, and is released under
@@ -169,6 +191,12 @@ struct OpenSourceSoftwaresLicenseView: View {
                         verbatim: "CustardKit",
                         destination: "https://github.com/azooKey/CustardKit"
                     )
+                }
+                Section {
+                    Text(verbatim: "ZenzInfer").font(.title).padding()
+                    Text("本アプリケーションはAIの変換の計算にZenzInfer（一部を変更したもの）を使用しています。")
+                    FallbackLink(verbatim: "ZenzInfer", destination: "https://github.com/nuskey8/ZenzInfer")
+                    Text(license_zenzinfer)
                 }
                 Group {
                     Section {

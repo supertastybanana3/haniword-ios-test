@@ -136,6 +136,17 @@ public extension KeyboardSettingKey where Self == HaniWordUnknownRescueKatakanaS
     static var haniwordUnknownRescueKatakana: Self { .init() }
 }
 
+public struct HaniWordZenzInferSetting: BoolKeyboardSettingKey {
+    public static let title: LocalizedStringKey = "AI の変換に新しい計算を使う"
+    public static let explanation: LocalizedStringKey = "AI の変換の計算を ZenzInfer で行います。オフにすると今までの計算（llama.cpp）に戻ります。替えたあとは、次にキーボードを出したときに効きます。使えない端末では、オンでも今までの計算のままです。"
+    public static let defaultValue = true
+    public static let key: String = "haniword_zenz_infer"
+}
+
+public extension KeyboardSettingKey where Self == HaniWordZenzInferSetting {
+    static var haniwordZenzInfer: Self { .init() }
+}
+
 public struct HaniWordModeKContextSetting: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "切り替えた入力で左の字を渡す"
     public static let explanation: LocalizedStringKey = "日本語の配列の 1 段目の左のキーで切り替えた入力で、入力欄の左の字と、同じ入力の中の前のかたまりの表記を変換に渡します。オフにすると渡しません（前の形）。"

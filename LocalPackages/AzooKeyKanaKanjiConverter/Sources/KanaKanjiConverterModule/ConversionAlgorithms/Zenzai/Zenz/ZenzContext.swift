@@ -341,7 +341,11 @@ final class SharedZenzModelCache: @unchecked Sendable {
 
 final class ZenzContext {
     private let sharedModel: SharedZenzModel
-    private var context: OpaquePointer
+    /// llama.cpp の計算の場。HaniWord: ZenzInfer で計算している間は作らない (loadedContext)
+    private var context: OpaquePointer?
+    /// HaniWord: ZenzInfer の計算の場 (使うときに 1 度だけ開く。開けなければ llama.cpp で計算する)
+    private let path: String
+    private lazy var zenzInfer = HaniWordZenzInferEngine(path: self.path, threads: Self.inferenceThreadCount, context: Int(self.n_len), vocabSize: self.vocabSize)
     private var batch: llama_batch
     private var prevInputBySeq: [llama_seq_id: [llama_token]] = [:]
 
@@ -349,15 +353,17 @@ final class ZenzContext {
     private let evalSeqId: llama_seq_id = 0
     private let inputPredictionSeqId: llama_seq_id = 1
 
-    private init(sharedModel: SharedZenzModel, context: OpaquePointer) {
+    private init(sharedModel: SharedZenzModel, path: String) {
         self.sharedModel = sharedModel
-        self.context = context
+        self.path = path
         self.batch = llama_batch_init(512, 0, 1)
     }
 
     deinit {
         llama_batch_free(self.batch)
-        llama_free(context)
+        if let context {
+            llama_free(context)
+        }
     }
 
     private static var ctx_params: llama_context_params {
@@ -430,34 +436,45 @@ final class ZenzContext {
     #endif
 
     static func createContext(path: String) throws -> ZenzContext {
-        let sharedModel = try SharedZenzModelCache.shared.model(path: path)
-        var params = ctx_params
+        let result = ZenzContext(sharedModel: try SharedZenzModelCache.shared.model(path: path), path: path)
+        guard result.activeZenzInfer != nil || result.loadedContext() != nil else {
+            throw ZenzError.couldNotLoadContext
+        }
+        return result
+    }
+
+    /// HaniWord: 設定で ZenzInfer を選んでいて、この端末・この重みで使えるなら、その計算の場
+    private var activeZenzInfer: HaniWordZenzInferEngine? {
+        HaniWordZenzInferSwitch.isEnabled ? self.zenzInfer : nil
+    }
+
+    /// llama.cpp の計算の場 (無ければ作る)
+    private func loadedContext() -> OpaquePointer? {
+        if let context {
+            return context
+        }
+        var params = Self.ctx_params
         #if ZenzaiCPU
         // CPU 専用: KV / KQV 等の GPU オフロードを完全に無効化
         params.offload_kqv = false
         #endif
-        let context = llama_init_from_model(sharedModel.model, params)
-        guard let context else {
+        guard let created = llama_init_from_model(self.sharedModel.model, params) else {
             debug("Could not load context!")
-            throw ZenzError.couldNotLoadContext
+            return nil
         }
-
-        return ZenzContext(sharedModel: sharedModel, context: context)
+        self.context = created
+        self.prevInputBySeq = [:]
+        return created
     }
 
     func resetContext() throws {
-        llama_free(self.context)
-        var params = Self.ctx_params
-        #if ZenzaiCPU
-        params.offload_kqv = false
-        #endif
-        let context = llama_init_from_model(self.sharedModel.model, params)
-        guard let context else {
-            debug("Could not load context!")
+        if let context {
+            llama_free(context)
+            self.context = nil
+        }
+        guard self.activeZenzInfer != nil || self.loadedContext() != nil else {
             throw ZenzError.couldNotLoadContext
         }
-        self.context = context
-        self.prevInputBySeq = [:]
     }
 
     /// HaniWord: operation の間、cancellation に印が付いたらモデルの計算を途中でやめる (計算は「できなかった」= nil になる)
@@ -465,11 +482,21 @@ final class ZenzContext {
         guard let cancellation else {
             return operation()
         }
-        llama_set_abort_callback(self.context, { data in
+        if let zenzInfer = self.activeZenzInfer {
+            zenzInfer.setCancellation(cancellation)
+            defer {
+                zenzInfer.setCancellation(nil)
+            }
+            return withExtendedLifetime(cancellation, operation)
+        }
+        guard let context = self.loadedContext() else {
+            return operation()
+        }
+        llama_set_abort_callback(context, { data in
             data.map { Unmanaged<HaniWordConversionCancellation>.fromOpaque($0).takeUnretainedValue().isCancelled } ?? false
         }, Unmanaged.passUnretained(cancellation).toOpaque())
         defer {
-            llama_set_abort_callback(self.context, nil, nil)
+            llama_set_abort_callback(context, nil, nil)
         }
         return withExtendedLifetime(cancellation, operation)
     }
@@ -477,11 +504,20 @@ final class ZenzContext {
     /// HaniWord: 計算が途中で終わったあとの片づけ。llama.cpp は途中までの分を戻すときに、置き場の番号を文の中の位置として消す
     /// (llama_kv_slot_restorer) ので、残りの KV は当てにならない。全部捨てて、次は頭から計算する
     private func forgetAfterFailedDecode() {
-        llama_kv_cache_clear(self.context)
+        if let context {
+            llama_kv_cache_clear(context)
+        }
         self.prevInputBySeq = [:]
     }
 
     private func getLogits(tokens: [llama_token], logits_start_index: Int = 0, seqId: llama_seq_id = 0) -> UnsafeMutablePointer<Float>? {
+        // HaniWord: ZenzInfer は系列を 1 つだけ持つ (直前の計算と同じ頭の分を使い回す)。入りきらない長さは nil
+        if let zenzInfer = self.activeZenzInfer {
+            return zenzInfer.logits(tokens: tokens, first: logits_start_index)
+        }
+        guard let context = self.loadedContext() else {
+            return nil
+        }
         // HaniWord: 文脈 (n_ctx) と batch の置き場 (n_len) に入りきらない長さは計算しない。前は batch の置き場の外に書いて、プロセスごと落ちた。
         // 呼び手は「計算できなかった」として扱い、変換は辞書だけの答えになる。KV と前の入力の覚えには触らない (短くなれば続きから使える)
         guard tokens.count <= min(Int(llama_n_ctx(context)), Int(n_len)) else {
@@ -515,14 +551,14 @@ final class ZenzContext {
         // Manage KV cache: remove entries that differ from previous input
         let prefixCacheCount: Int
         do {
-            let pos_max = llama_kv_cache_seq_pos_max(self.context, seqId)
+            let pos_max = llama_kv_cache_seq_pos_max(context, seqId)
             debug("pos max:", pos_max, "prevInput count:", effectivePrevInput.count, "tokens count:", tokens.count)
             let commonTokens = effectivePrevInput.commonPrefix(with: tokens)
             // Remove KV cache from position commonTokens.count onwards to recompute divergent part
             // removed range: [llama_pos(commonTokens.count), inf)
             prefixCacheCount = min(commonTokens.count, logits_start_index)
             llama_kv_cache_seq_rm(context, seqId, llama_pos(prefixCacheCount), -1)
-            debug("new pos max:", llama_kv_cache_seq_pos_max(self.context, seqId), "commonTokens:", commonTokens.count)
+            debug("new pos max:", llama_kv_cache_seq_pos_max(context, seqId), "commonTokens:", commonTokens.count)
         }
         self.batch.n_tokens = 0
         for i in tokens.indices.dropFirst(prefixCacheCount) {
@@ -588,6 +624,12 @@ final class ZenzContext {
         guard shared >= 2, sequences.allSatisfy({ $0.count > shared }) else {
             return nil
         }
+        if let zenzInfer = self.activeZenzInfer {
+            return self.sequenceLogProbabilities(sequences, shared: shared, zenzInfer: zenzInfer)
+        }
+        guard let context = self.loadedContext() else {
+            return nil
+        }
         // 共通する頭 (最後の 1 トークンは候補と一緒に読ませる) を評価の系列に置く。直前の評価と同じ頭なら計算しない
         let head = Array(first.prefix(shared - 1))
         if (self.prevInputBySeq[evalSeqId] ?? []).commonPrefix(with: head).count < head.count,
@@ -645,6 +687,45 @@ final class ZenzContext {
                 return nil
             }
             // logits は batch に入れた順に、節 1 つに 1 行
+            let normalizers = tree.nodes.indices.map { Self.logSumExp(logits + $0 * vocabSize, count: vocabSize) }
+            for (path, tail) in zip(tree.paths, tails[scores.count...]) {
+                scores.append(zip(path, tail.dropFirst()).reduce(into: 0) { sum, step in
+                    sum += logits[step.0 * vocabSize + Int(step.1)] - normalizers[step.0]
+                })
+            }
+        }
+        return scores
+    }
+
+    /// 上の計算を ZenzInfer で (共通する頭のあとの分は、木の形で 1 度に読ませる)
+    private func sequenceLogProbabilities(_ sequences: [[llama_token]], shared: Int, zenzInfer: HaniWordZenzInferEngine) -> [Float]? {
+        let head = Array(sequences[0].prefix(shared - 1))
+        let tails = sequences.map { $0[(shared - 1)...] }
+        let capacity = Int(self.n_len) - head.count
+        guard tails.allSatisfy({ $0.count - 1 <= capacity }) else {
+            return nil
+        }
+        let vocabSize = self.vocabSize
+        var scores: [Float] = []
+        scores.reserveCapacity(tails.count)
+        while scores.count < tails.count {
+            var tree = HaniWordTokenTree()
+            for tail in tails[scores.count...] {
+                if !tree.paths.isEmpty && tree.nodes.count + tail.count - 1 > min(Self.scoringNodeLimit, capacity) {
+                    break
+                }
+                tree.append(tail, sequence: llama_seq_id(tree.paths.count))
+            }
+            // 親の番号 + 1。頭は 1 本道、木の根 (共通する頭の最後のトークン) の親は頭の最後
+            var parents = Array(0 ..< head.count) + Array(repeating: head.count, count: tree.nodes.count)
+            for path in tree.paths {
+                for (parent, child) in zip(path, path.dropFirst()) {
+                    parents[head.count + child] = head.count + parent + 1
+                }
+            }
+            guard let logits = zenzInfer.logits(tokens: head + tree.nodes.map(\.token), first: head.count, parents: parents) else {
+                return nil
+            }
             let normalizers = tree.nodes.indices.map { Self.logSumExp(logits + $0 * vocabSize, count: vocabSize) }
             for (path, tail) in zip(tree.paths, tails[scores.count...]) {
                 scores.append(zip(path, tail.dropFirst()).reduce(into: 0) { sum, step in

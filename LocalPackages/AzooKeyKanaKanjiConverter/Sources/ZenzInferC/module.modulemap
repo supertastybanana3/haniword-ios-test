@@ -1,0 +1,5 @@
+module ZenzInferC [system] {
+    header "../../../ZenzInfer/include/zenzinfer.h"
+    link "zenzinfer"
+    export *
+}

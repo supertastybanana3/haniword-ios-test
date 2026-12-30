@@ -248,6 +248,9 @@ final class InputManager {
     /// 前は最初の AI の変換 (手が止まって読みが 7 字以上・次候補) で初めて読んでいたので、短い文をすぐ確定する打ち方では一度も読まれず、「AI」の印も出なかった
     @MainActor func preloadZenzIfEnabled() {
         @KeyboardSetting(.zenzaiEnable) var zenzaiOn
+        // HaniWord: AI の計算に ZenzInfer を使うか (設定の「試し」)。読み込みの前に決める
+        @KeyboardSetting(.haniwordZenzInfer) var zenzInferOn
+        HaniWordZenzInferSwitch.isEnabled = zenzInferOn && HaniWordZenzInferSwitch.isAvailable
         HaniWordAIStatus.shared.preload(
             zenzaiEnabled: zenzaiOn,
             weight: Self.currentZenzWeightURL(),
@@ -1805,6 +1808,8 @@ final class InputManager {
         }
         if useAI {
             self.aiConvertedReading = inputData.convertTarget
+            // HaniWord: どちらの計算で何ミリ秒かかったか (数だけ)
+            HaniWordAIStatus.log("convert engine=\(HaniWordZenzInferSwitch.isEnabled ? "zenzinfer" : "llama") ms=\(Int(elapsed * 1000)) length=\(inputData.convertTarget.count)")
         }
         // HaniWord: 打ちかけの子音が無いときは、打った読みとちょうど同じ読みの候補を 1 番目に (AI の誤り直し・予測で読みの違う候補が
         // 1 番目に来ても、次候補 (空白) で選ぶのは打った読みの変換。誤り直しの候補は 2 番目以降に残る)

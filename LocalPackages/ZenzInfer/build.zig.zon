@@ -1,0 +1,12 @@
+.{
+    .name = .zenzinfer,
+    .version = "0.1.0",
+    .fingerprint = 0xcfbf474965ed88c0,
+    .minimum_zig_version = "0.17.1",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "include",
+        "src",
+    },
+}
