@@ -569,6 +569,52 @@ final class InputManager {
         }
     }
 
+    /// HaniWord: 利用者が候補を選んだ直前の確定を、入力中に戻すための控え (頭の文節だけの確定も)
+    struct CandidateCommit {
+        var committed: String
+        /// 確定する前に打っていた列の全部
+        var restore: String
+        /// 確定のあとに残った入力中の字 (全部を確定したら空)
+        var remaining: String
+        /// この確定で初めて覚えた候補 (戻すときに覚えも消す。前から覚えていた語は消さない)
+        var newlyLearned: Candidate?
+    }
+
+    private(set) var lastCandidateCommit: CandidateCommit?
+
+    func clearCandidateCommit() {
+        self.lastCandidateCommit = nil
+    }
+
+    /// HaniWord: 直前の確定を入力中に戻せるか (確定のあとに何も打たず、カーソルも動かしていない)。
+    /// 日本語の面でないときは、打った列がそのまま欄に入ってしまうので戻さない
+    @MainActor func canRestore(_ commit: CandidateCommit) -> Bool {
+        self.keyboardLanguage == .ja_JP && !self.isSelected && !self.modeKActive && !commit.committed.isEmpty && !commit.restore.isEmpty
+            && self.composingText.convertTarget == commit.remaining && self.composingText.isAtEndIndex
+            && self.getSurroundingText().center.isEmpty && self.getSurroundingText().leftText.hasSuffix(commit.committed)
+    }
+
+    /// HaniWord: 直前の確定を取り消して、確定する前の入力中に戻す (選んだつもりの無い候補なので、覚えも残さない)
+    @MainActor func restoreComposition(_ commit: CandidateCommit, requireSetResult: Bool, inputStyle: InputStyle) {
+        if let learned = commit.newlyLearned {
+            self.kanaKanjiConverter.forgetMemory(learned)
+        }
+        self.lastCandidateCommit = nil
+        self.lastFullCommit = nil
+        self.lastCommittedLeft = nil
+        self.spacedCommitUndo = nil
+        if !self.composingText.isEmpty {
+            // 頭の文節だけの確定: 残りの入力中の字を先に欄から外す
+            self.displayedTextManager.updateComposingText(composingText: ComposingText(), newLiveConversionText: nil)
+            self.stopComposition()
+            self.autoEnglish.didEdit(composingText: self.composingText)
+        }
+        self.deleteBackward(convertTargetCount: commit.committed.count)
+        // 削除キーに触れた位置を、入れ直す字の位置として数えない
+        _ = HaniWordTouchRecorder.take()
+        self.input(text: commit.restore, requireSetResult: requireSetResult, inputStyle: inputStyle)
+    }
+
     /// HaniWord: 入力の全部を確定した直前の確定 (選び直しの見分けに使う。読み・確定した候補・時刻・学習に書いたか)
     private var lastFullCommit: (reading: String, candidate: Candidate, at: Date, learned: Bool, left: String)?
 
@@ -609,6 +655,10 @@ final class InputManager {
         let learned = self.updateLearningData(candidate, strength: strength)
         // HaniWord: (A) 確定した候補の最後の語の品詞を覚える (次に打ち始めたかなを、その右からつなぐ。学習がオンのときだけ、メモリに 1 つ)
         self.lastCommittedLeft = self.altLearningType == .nothing ? nil : candidate.data.last.map { (text: candidate.text, rcid: $0.rcid) }
+        self.lastCandidateCommit = !byUser ? nil : .init(
+            committed: candidate.text, restore: restore, remaining: self.composingText.convertTarget,
+            newlyLearned: learned && !candidate.data.contains { $0.metadata.contains(.isLearned) } ? candidate : nil
+        )
         guard !self.composingText.isEmpty else {
             if byUser {
                 self.lastFullCommit = (fullReading, candidate, Date(), learned, leftBefore)
@@ -970,6 +1020,8 @@ final class InputManager {
             || text == "\n"
             || text == " " || text == "　" || text == "\t" || text == "\0"
             || self.keyboardLanguage == .none
+            // HaniWord: 英語の面で打った字は、入力中 (下線つき) にせず、そのまま入力欄に入れる (純正の英語のキーボードと同じ)
+            || self.keyboardLanguage == .en_US
     }
 
     /// テキストの進行方向に削除する
@@ -1280,7 +1332,8 @@ final class InputManager {
             return
         }
         // 言語の指定がない場合は、入力中のテキストの範囲でreplaceを実施する。
-        if keyboardLanguage == .none {
+        // HaniWord: 英語の面も、打った字が入力中にならないので同じ
+        if keyboardLanguage == .none || keyboardLanguage == .en_US {
             let leftside = displayedTextManager.documentContextBeforeInput() ?? ""
             for count in (counts.min...counts.max).reversed() where count <= leftside.count {
                 if let replace = table[String(leftside.suffix(count))] {
@@ -1298,6 +1351,11 @@ final class InputManager {
         if self.isSelected {
             return
         }
+        // HaniWord: 英語の面の字はそのまま入力欄に入っているので、大文字・小文字の切り替えは、入力欄のカーソルの左の英字に当てる
+        if self.composingText.isEmpty, self.keyboardLanguage == .en_US {
+            self.changeCommittedLatin(behavior: behavior)
+            return
+        }
         guard let char = self.composingText.convertTargetBeforeCursor.last else {
             return
         }
@@ -1310,6 +1368,19 @@ final class InputManager {
         self.deleteBackward(convertTargetCount: 1, requireSetResult: false)
         // inputの内部でsetResultが発生する
         self.input(text: changed, requireSetResult: requireSetResult, inputStyle: inputStyle)
+    }
+
+    /// HaniWord: 入力欄のカーソルの左の 1 字が英字なら、大文字・小文字を替える (英語の面。ほかの字には何もしない)
+    @MainActor private func changeCommittedLatin(behavior: ReplaceBehavior) {
+        guard let char = self.displayedTextManager.documentContextBeforeInput()?.last, char.isASCII, char.isLetter else {
+            return
+        }
+        let changed = ReplaceBehaviorManager.apply(replaceBehavior: behavior, to: char)
+        guard changed != String(char) else {
+            return
+        }
+        self.displayedTextManager.deleteBackward(count: 1)
+        self.displayedTextManager.insertText(changed)
     }
 
     /// キーボード経由でのカーソル移動

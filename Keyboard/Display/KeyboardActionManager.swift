@@ -30,6 +30,8 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
     private var tasks: [(type: LongpressActionType, task: Task<Void, any Error>)] = []
     private var textChangeContext = TextChangeContext()
     private var pendingReportDismissTask: Task<Void, Never>?
+    /// HaniWord: 候補の列の候補を押して確定した直後の控え (削除キーのつもりで真上の候補を押したときの取り消し)
+    private var tappedCommit: (commit: InputManager.CandidateCommit, at: Date)?
 
     // キーボードを閉じる際に呼び出す
     // inputManagerはキーボードを閉じる際にある種の操作を行う
@@ -140,6 +142,8 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
     override func notifyComplete(_ candidate: any ResultViewItemData, variableStates: VariableStates) {
         // HaniWord: 押した候補は今見えている一覧の物なので、途中の AI の清書は入れない
         self.inputManager.finishBackgroundRefine(.discard)
+        self.tappedCommit = nil
+        self.inputManager.clearCandidateCommit()
         if let candidate = candidate as? Candidate {
             // HaniWord: 1 段目の左のキーで選ぶ入力の道では、選んだかたまりだけを替えて入力中の全部を確定する (頭の区切りだけの候補は、その区切りまで)
             if !self.inputManager.modeKSelect(candidate) {
@@ -150,6 +154,10 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             if let undo = self.inputManager.takeCommitUndo() {
                 variableStates.textChangedCount = self.inputManager.getTextChangedCount()
                 variableStates.undoAction = .init(action: Self.commitUndoAction(undo), textChangedCount: variableStates.textChangedCount)
+            }
+            // HaniWord: 指で押した確定だけを控える (確定のあとにカーソルを動かす候補は除く)
+            if HaniWordCandidateTap.isPressing, candidate.actions.isEmpty, let commit = self.inputManager.lastCandidateCommit {
+                self.tappedCommit = (commit, Date())
             }
         } else if let candidate = candidate as? ReplacementCandidate {
             self.inputManager.replaceLastCharacters(table: [candidate.target: candidate.replace], inputStyle: .direct)
@@ -184,6 +192,20 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         }
         // エンターキーの状態の更新
         variableStates.setEnterKeyState(self.inputManager.getEnterKeyState())
+    }
+
+    /// HaniWord: 削除キーのつもりで真上の候補を押した直後の削除キーなら、1 字消すかわりに、その確定を取り消して入力中に戻す
+    @MainActor private func restoreMistappedCommit(requireSetResult: Bool, inputStyle: InputStyle) -> Bool {
+        guard let tapped = self.tappedCommit else {
+            return false
+        }
+        self.tappedCommit = nil
+        guard HaniWordMistapUndo.shouldUndo(tap: HaniWordCandidateTap.last, deleteKey: HaniWordCandidateTap.deleteKey, committedAt: tapped.at, now: Date()),
+              self.inputManager.canRestore(tapped.commit) else {
+            return false
+        }
+        self.inputManager.restoreComposition(tapped.commit, requireSetResult: requireSetResult, inputStyle: inputStyle)
+        return true
     }
 
     override func notifyForgetCandidate(_ candidate: any ResultViewItemData, variableStates: VariableStates) {
@@ -326,6 +348,9 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
         case let .delete(count):
             self.textEditingActionDidBegin(variableStates: variableStates)
             self.shiftStateOff(variableStates: variableStates)
+            if count == 1, self.restoreMistappedCommit(requireSetResult: requireSetResult, inputStyle: variableStates.inputStyle) {
+                break
+            }
             self.inputManager.deleteBackward(convertTargetCount: count, requireSetResult: requireSetResult)
         case .smoothDelete:
             KeyboardFeedback<AzooKeyKeyboardViewExtension>.smoothDelete()

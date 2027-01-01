@@ -25,6 +25,14 @@ public struct HaniWordHitAreas: Sendable, Equatable {
     ]
     static let keyColumns = 2.0
 
+    /// iPad の純正の並びの削除キー (1 段目の右端) の左端の列と幅
+    static let deleteKey = (start: 22.5, width: 2.5)
+
+    /// 格子の場所にあるのが、1 段目の右端の削除キーか
+    public static func isDeleteKey(column: Double, row: Double, width: Double) -> Bool {
+        self.isSame(row, 0) && self.isSame(column, self.deleteKey.start) && self.isSame(width, self.deleteKey.width)
+    }
+
     private let edges: [[Edges]]
 
     /// bias はキーごとの平均のずれ (キーの幅・高さの単位)。字のキーが 1 つでも欠けていれば、まだ打鍵が足りないとみて nil

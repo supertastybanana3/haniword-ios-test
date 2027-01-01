@@ -230,6 +230,10 @@ private struct ResultCandidateList<Extension: ApplicationSpecificKeyboardViewExt
             }
         }
         .modifier(CandidateScrollReporter(scroll: variableStates.candidateScroll, list: .row))
+        // HaniWord: 候補を押した位置 (削除キーのつもりで真上の候補を押したときの取り消しの見分け)
+        .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { value in
+            HaniWordCandidateTap.note(location: value.location)
+        })
     }
 }
 
@@ -372,7 +376,9 @@ private struct ResultCandidateRow<Extension: ApplicationSpecificKeyboardViewExte
     private func pressed() {
         KeyboardFeedback<Extension>.click()
         self.action.prepareReportSuggestion(candidate: data.candidate, index: data.id, variableStates: variableStates)
-        self.action.notifyComplete(data.candidate, variableStates: variableStates)
+        HaniWordCandidateTap.pressing {
+            self.action.notifyComplete(data.candidate, variableStates: variableStates)
+        }
     }
 }
 

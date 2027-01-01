@@ -59,6 +59,13 @@ public struct UnifiedKeysView<Extension: ApplicationSpecificKeyboardViewExtensio
                     gridBounds.size.height -= HaniWordHitAreas.barMargin
                 }
                 expandedFrame = HaniWordHitAreas.moved(expandedFrame, by: edges, keySize: keyFrame.size)
+            } else if HaniWordHitAreas.isDeleteKey(column: Double(position.x), row: Double(position.y), width: Double(position.width)) {
+                // 削除キーの真上は、候補の列の下の余白もいつも削除キーにする (候補の字のある所は候補のまま)
+                let bottom = expandedFrame.maxY
+                expandedFrame.origin.y = keyFrame.minY - HaniWordHitAreas.barMargin
+                expandedFrame.size.height = bottom - expandedFrame.minY
+                gridBounds = gridBounds.insetBy(dx: 0, dy: -HaniWordHitAreas.barMargin)
+                gridBounds.size.height -= HaniWordHitAreas.barMargin
             }
         }
         let hitFrame = expandedFrame.intersection(gridBounds)

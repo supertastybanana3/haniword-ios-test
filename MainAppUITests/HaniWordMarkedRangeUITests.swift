@@ -650,6 +650,58 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         app.terminate()
     }
 
+    /// 削除キーの真上の候補を押して確定した直後に削除キーを押すと、1 字消えるのでなく、確定する前の入力中に戻る。
+    /// 左の候補を押したあとの削除キーは、ふつうに 1 字消す
+    func test14_DeleteAfterCandidateAboveIt() {
+        let scenario = "delete_above"
+        var app = launch(mode: "uikit", cursor: 0, live: true, document: "")
+        var found = ensureHaniWordKeyboard(app, scenario: scenario)
+        if found == nil {
+            app.terminate()
+            addKeyboardInSettings(scenario: scenario)
+            app = launch(mode: "uikit", cursor: 0, live: true, document: "")
+            found = ensureHaniWordKeyboard(app, scenario: scenario)
+        }
+        guard let keys = found, let delete = keys["{del}"], let q = keys["q"], let a = keys["a"] else {
+            snapshot("\(scenario)_nokeyboard")
+            XCTFail("\(scenario): HaniWord のキーボードに切り替えられない")
+            return
+        }
+        for (label, x, restores) in [("above", delete.x, true), ("left", q.x, false)] {
+            typeWord(app, .haniword(keys), "haru")
+            let typed = stableState(app)
+            log(scenario, "\(label)_typed", typed)
+            snapshot("\(scenario)_\(label)_typed")
+            XCTAssertNotNil(typed.marked, "\(label): 入力中にならない \(typed.raw)")
+            // 候補の列の真ん中 (キーボードの上端と 1 段目の上端の間)
+            let barY = (typed.keyboard.minY + q.y - (a.y - q.y) / 2) / 2
+            tap(app, CGPoint(x: x, y: barY))
+            let committed = state(app)
+            log(scenario, "\(label)_committed", committed)
+            tap(app, delete)
+            let after = stableState(app)
+            log(scenario, "\(label)_deleted", after)
+            snapshot("\(scenario)_\(label)_deleted")
+            XCTAssertNil(committed.marked, "\(label): 候補を押しても確定しない \(committed.raw)")
+            XCTAssertFalse(committed.text.isEmpty, "\(label): 候補を押しても確定しない \(committed.raw)")
+            if restores {
+                XCTAssertEqual(after.markedText, typed.markedText, "\(label): 確定する前の入力中に戻らない \(after.raw)")
+                XCTAssertEqual(after.text, typed.text, "\(label): 確定した字が残った \(after.raw)")
+                // 続きの削除キーは、ふつうに消す
+                tap(app, delete)
+                let next = stableState(app)
+                log(scenario, "\(label)_next", next)
+                XCTAssertNotEqual(next.text, after.text, "\(label): 続きの削除キーが効かない \(next.raw)")
+            } else {
+                XCTAssertNil(after.marked, "\(label): 左の候補なのに入力中に戻った \(after.raw)")
+                XCTAssertEqual(after.text, String(committed.text.dropLast()), "\(label): 1 字消えていない \(after.raw)")
+            }
+            app.buttons["probe-send"].tap()
+            _ = stableState(app)
+        }
+        app.terminate()
+    }
+
     /// 画面の絵の、点の単位の四角の中の画素
     private func pixels(_ shot: XCUIScreenshot, _ rect: CGRect, appWidth: CGFloat) -> [UInt8] {
         guard let image = shot.image.cgImage else {

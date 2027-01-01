@@ -28,6 +28,14 @@ final class HaniWordHitAreasTests: XCTestCase {
         throw XCTSkip("字のキーでない")
     }
 
+    /// 候補の列の下の余白をいつも使うのは、1 段目の右端の削除キーだけ
+    func testDeleteKeyPosition() {
+        XCTAssertTrue(HaniWordHitAreas.isDeleteKey(column: 22.5, row: 0, width: 2.5))
+        XCTAssertFalse(HaniWordHitAreas.isDeleteKey(column: 20.5, row: 0, width: 2))
+        XCTAssertFalse(HaniWordHitAreas.isDeleteKey(column: 22.5, row: 1, width: 2.5))
+        XCTAssertFalse(HaniWordHitAreas.isDeleteKey(column: 22.5, row: 0, width: 2))
+    }
+
     /// くせが無ければ動かさない。打鍵の足りないキーが 1 つでもあれば使わない
     func testNoBiasAndMissingKey() throws {
         let areas = try XCTUnwrap(HaniWordHitAreas(bias: self.bias { _ in .zero }))

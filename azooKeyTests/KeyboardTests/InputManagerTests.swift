@@ -1,4 +1,5 @@
 import AzooKeyUtils
+import CustardKit
 import KanaKanjiConverterModuleWithDefaultDictionary
 import UIKit
 import XCTest
@@ -105,6 +106,98 @@ final class InputManagerTests: XCTestCase {
             XCTAssertEqual(proxy.documentContextBeforeInput, before)
             XCTAssertEqual(proxy.documentContextAfterInput, after)
             XCTAssertEqual(proxy.textEditCount, edits)
+        }
+    }
+
+    /// HaniWord: 英語の面で打った字は入力中 (下線つき) にならず、そのまま入力欄に入る。大文字・小文字の切り替えは入力欄の左の 1 字に当たる
+    func testEnglishFaceInsertsDirectly() {
+        withLiveConversion {
+            let manager = InputManager()
+            let proxy = TextDocumentProxy()
+            manager.setTextDocumentProxy(.mainProxy(proxy))
+            manager.setKeyboardLanguage(.en_US)
+            for letter in ["p", "e", "n"] {
+                manager.input(text: letter, inputStyle: .direct)
+                XCTAssertTrue(manager.composingText.isEmpty)
+                XCTAssertTrue(manager.displayedTextManager.composingText.isEmpty)
+            }
+            XCTAssertEqual(proxy.documentContextBeforeInput, "pen")
+            manager.changeCharacter(behavior: .default, inputStyle: .direct)
+            XCTAssertEqual(proxy.documentContextBeforeInput, "peN")
+            manager.deleteBackward(convertTargetCount: 1)
+            XCTAssertEqual(proxy.documentContextBeforeInput, "pe")
+            // 英字でない字には何もしない
+            manager.input(text: "3", inputStyle: .direct)
+            manager.changeCharacter(behavior: .default, inputStyle: .direct)
+            XCTAssertEqual(proxy.documentContextBeforeInput, "pe3")
+        }
+    }
+
+    /// HaniWord: 日本語の入力中に英語の面へ移って打つと、前の字が確定してから英字が入る
+    func testEnglishFaceCommitsJapaneseFirst() {
+        withLiveConversion {
+            let (manager, proxy) = makeComposition(prefix: "今日は")
+            manager.setKeyboardLanguage(.en_US)
+            manager.input(text: "a", inputStyle: .direct)
+            XCTAssertTrue(manager.composingText.isEmpty)
+            XCTAssertEqual(proxy.documentContextBeforeInput, "今日は桜の花a")
+        }
+    }
+
+    /// HaniWord: 候補を選んだ確定を、確定する前の入力中に戻す (全部の確定)
+    func testRestoreFullCommit() throws {
+        try withLiveConversion {
+            let (manager, proxy) = makeComposition(prefix: "今日は")
+            let candidate = try XCTUnwrap(manager.liveConversionManager.lastUsedCandidate)
+            manager.complete(candidate: candidate)
+            XCTAssertEqual(proxy.documentContextBeforeInput, "今日は桜の花")
+            let commit = try XCTUnwrap(manager.lastCandidateCommit)
+            XCTAssertTrue(manager.canRestore(commit))
+            manager.restoreComposition(commit, requireSetResult: false, inputStyle: .direct)
+            XCTAssertEqual(manager.composingText.convertTarget, "さくらのはな")
+            XCTAssertEqual(proxy.documentContextBeforeInput, "今日は")
+            XCTAssertNil(manager.lastCandidateCommit)
+        }
+    }
+
+    /// HaniWord: 頭の文節だけの確定も、残りの入力中の字と合わせて戻す
+    func testRestorePartialCommit() throws {
+        try withLiveConversion {
+            let (manager, proxy) = makeComposition(prefix: "今日は")
+            manager.complete(candidate: Candidate(
+                text: "桜",
+                value: -9,
+                composingCount: .inputCount(3),
+                lastMid: MIDData.一般.mid,
+                data: [.init(word: "桜", ruby: "サクラ", cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: -9)]
+            ))
+            XCTAssertEqual(manager.composingText.convertTarget, "のはな")
+            let commit = try XCTUnwrap(manager.lastCandidateCommit)
+            XCTAssertTrue(manager.canRestore(commit))
+            manager.restoreComposition(commit, requireSetResult: false, inputStyle: .direct)
+            XCTAssertEqual(manager.composingText.convertTarget, "さくらのはな")
+            XCTAssertEqual(proxy.documentContextBeforeInput, "今日は")
+            XCTAssertEqual(proxy.documentContextAfterInput, "")
+        }
+    }
+
+    /// HaniWord: 確定のあとに打った・カーソルを動かした・英語の面に移ったあとは戻さない
+    func testRestoreOnlyWithoutChanges() throws {
+        try withLiveConversion {
+            func committed() throws -> (InputManager, TextDocumentProxy, InputManager.CandidateCommit) {
+                let (manager, proxy) = makeComposition(prefix: "今日は")
+                manager.complete(candidate: try XCTUnwrap(manager.liveConversionManager.lastUsedCandidate))
+                return (manager, proxy, try XCTUnwrap(manager.lastCandidateCommit))
+            }
+            let typed = try committed()
+            typed.0.input(text: "いぬ", requireSetResult: false, inputStyle: .direct)
+            XCTAssertFalse(typed.0.canRestore(typed.2))
+            let moved = try committed()
+            moved.1.adjustTextPosition(byCharacterOffset: -1)
+            XCTAssertFalse(moved.0.canRestore(moved.2))
+            let english = try committed()
+            english.0.setKeyboardLanguage(.en_US)
+            XCTAssertFalse(english.0.canRestore(english.2))
         }
     }
 

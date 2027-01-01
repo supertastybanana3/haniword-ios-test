@@ -937,8 +937,12 @@ public struct UnifiedGenericKeyView<Extension: ApplicationSpecificKeyboardViewEx
         ))
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
-        } action: { [touchBox] frame in
+        } action: { [touchBox, model, variableStates] frame in
             touchBox.frame = frame
+            // HaniWord: 削除キーの場所 (真上の候補を押し間違えたときの取り消しの見分け)
+            if model.pressActions(variableStates: variableStates) == [.delete(1)] {
+                HaniWordCandidateTap.noteDeleteKey(frame: frame)
+            }
         }
         .opacity(variableStates.boolStates.isNativePadTrackpadActive ? 0.5 : 1)
         .overlay {
