@@ -121,6 +121,55 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertEqual(touched.first?.typed, "sakura", "\(touched.map { "\($0.typed) \($0.spatial)" })")
     }
 
+    /// 自信が強い直しだけを 1 番目に: 打ったとおりでは読めない字が残り、1 字を隣のキーに替えると読める形。読める打ち方・入れ替え・1 字足す形は 2 番目のまま
+    func testConfidentCorrectionLeads() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let options = Self.options()
+        func convert(_ keys: String) -> Candidate? {
+            let composing = HaniWordTypo.composing(keys)
+            let results = converter.requestCandidates(composing, options: options).mainResults
+            return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
+        }
+        let model = HaniWordSpatialModel.standard(landscape: false)
+        // (打った列, 押し外した打鍵の位置, 隣のキー, 1 番目に出す直しの読み (nil は出さない))
+        let cases: [(String, Int, Character, String?)] = [
+            ("takpyakiwotaberu", 3, "o", "タコヤキヲタベル"), ("kyouhagakkpuniiku", 10, "o", "キョウハガッコウニイク"),
+            // 直した文の、1 音あたりの変換の点が線に届かない
+            ("kpsumosunohana", 1, "o", nil),
+            ("kiopu", 2, "p", nil), ("kenkoi", 5, "u", nil), ("niafu", 1, "u", nil),
+            ("kosumosunohana", 1, "p", nil), ("takoyakiwotaberu", 3, "p", nil),
+        ]
+        for (typed, index, neighbor, expected) in cases {
+            let alternatives = HaniWordTypo.alternatives(typed: typed, touches: self.touches(typed, index: index, toward: neighbor, amount: 0.45), model: model)
+            let choice = HaniWordTypo.choose(original: typed, alternatives: alternatives, convert: convert)
+            print("HANIWORD_LEAD \(typed) gain=\(choice?.gain ?? 0) value=\(choice.map { Double($0.candidate.value) } ?? 0) morae=\(choice.map { HaniWordTypo.moraCount($0.alternative.typed) } ?? 0) \(choice?.confident ?? false)")
+            XCTAssertEqual(choice.flatMap { $0.confident ? HaniWordCandidates.reading(of: $0.candidate) : nil }, expected, typed)
+            // 時間切れで比べ残しがあれば、自信が強いとはしない
+            if expected != nil, alternatives.count > HaniWordTypo.minimumEvaluations {
+                let late = HaniWordTypo.choose(original: typed, alternatives: alternatives, deadline: .distantPast, convert: convert)
+                XCTAssertNotEqual(late?.confident, true, typed)
+            }
+        }
+    }
+
+    func testMoraCount() {
+        for (typed, count) in [("kosumosu", 4), ("kippu", 3), ("kyouto", 3), ("shashinn", 3), ("sinbun", 4), ("konnna", 3), ("xtsu", 1), ("tsuki", 2), ("gwa", 1), ("ke-ki", 3), ("kpre", 1), ("", 0)] {
+            XCTAssertEqual(HaniWordTypo.moraCount(typed), count, typed)
+        }
+    }
+
+    /// 1 番目に直し、2 番目に打ったとおりの字、3 番目に次によい直し。同じ字は 1 回だけ
+    func testMergeFirst() {
+        func item(_ text: String) -> Candidate {
+            Candidate(text: text, value: 0, composingCount: .inputCount(1), lastMid: 0, data: [])
+        }
+        let list = ["続きの長い候補", "打ったとおり", "ほか", "直し"].map(item)
+        let merged = HaniWordTypo.mergeFirst(list, typo: item("直し"), typed: item("打ったとおり"), runnerUp: item("別の直し"))
+        XCTAssertEqual(merged?.map(\.text), ["直し", "打ったとおり", "別の直し", "続きの長い候補", "ほか"])
+        XCTAssertEqual(HaniWordTypo.mergeFirst(list, typo: item("直し"), typed: nil, runnerUp: nil)?.map(\.text), ["直し", "続きの長い候補", "打ったとおり", "ほか"])
+        XCTAssertNil(HaniWordTypo.mergeFirst(list, typo: item("続きの長い候補"), typed: nil, runnerUp: nil))
+    }
+
     func testTypoCandidatesWithConverter() {
         let converter = KanaKanjiConverter.withDefaultDictionary()
         let options = Self.options()

@@ -114,6 +114,12 @@ final class LiveConversionManager {
         return candidate.text
     }
 
+    /// HaniWord: 自信の強い打ち間違いの直しを入力欄に見せる (確定でこの字になる)。次に打てば、打った列の変換からやり直す (覚えの側は替えない)
+    func showCorrection(_ candidate: Candidate) -> String {
+        self.lastUsedCandidate = candidate
+        return candidate.text
+    }
+
     /// ライブ変換に出す候補 (HaniWord: 読みがちょうど同じ最初の候補。無ければ読みのかなのまま)
     static func liveCandidate(from candidates: [Candidate], convertTarget: String) -> Candidate? {
         if Self.prefersExactReading {

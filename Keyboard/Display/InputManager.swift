@@ -103,6 +103,12 @@ final class InputManager {
     private var touchAdaptationUnsaved = 0
     /// 候補欄で「直」の印を付ける候補 (打ち間違いの候補)
     nonisolated(unsafe) static var typoMarkedCandidates: [Candidate] = []
+    /// そのうち、自信が強いので候補の 1 番目に出している物
+    nonisolated(unsafe) static var typoLeadingCandidate: Candidate?
+    /// 1 番目に出した直しで確定した打った列 (確定を取り消して入力中に戻したら、その列では 1 番目にしない)
+    private var committedLeadingTyped: String?
+    /// 直しを 1 番目に出したが、打ったとおりの字などを選ばれた打った列 (この IME の間は、もう 1 番目にしない。メモリだけ)
+    private var keptTyped: Set<String> = []
     /// 候補欄で「読」の印と「もしかして: 正しい読み」の注記を付ける候補 (読み間違いの本来の形)。読み (カタカナ) と、表記 → 注記
     nonisolated(unsafe) static var misreadingNotes: (ruby: String, notes: [String: String]) = ("", [:])
     /// HaniWord: 1 段目の左のキーで選ぶ入力の道 (中身は HaniWordAltInput。中身の無い組み立てでは作る物が無い)
@@ -951,6 +957,13 @@ final class InputManager {
             self.spacedCommitUndo = nil
             if self.composingText.isEmpty && text == spaced.restore {
                 HaniWordAutoEnglish.declinePhrases(spaced.runs)
+            }
+        }
+        // HaniWord: 1 番目に出した打ち間違いの直しの確定を取り消して、打った列を入れ直したなら、その列では直しを 2 番目に戻す
+        if let typed = self.committedLeadingTyped {
+            self.committedLeadingTyped = nil
+            if text == typed, text.count > 1 {
+                self.keepTyped(typed)
             }
         }
         // HaniWord: 知らせの無いままアプリが欄を空にしていたら (送信)、前の入力を捨ててから新しく打ち始める (前の字を下線ごと戻さない)
@@ -2045,7 +2058,7 @@ final class InputManager {
             if inputData.convertTarget == "えもじ", #available(iOS 26, *) {
                 self.triggerFoundationModelEmojiSuggestion(for: inputData)
             }
-            if liveConversionEnabled, let firstClause = self.liveConversionManager.candidateForCompleteFirstClause() {
+            if liveConversionEnabled, Self.typoLeadingCandidate == nil, let firstClause = self.liveConversionManager.candidateForCompleteFirstClause() {
                 debug("InputManager.setResult: Complete first clause", firstClause)
                 self.complete(candidate: firstClause, byUser: false)
             }
@@ -2180,6 +2193,7 @@ extension Candidate: @retroactive ResultViewItemData {
     public var label: ResultViewItemLabelStyle { .text(self.text) }
     /// HaniWord: 隣のキーの打ち間違いの候補 (候補欄に「直」の印)
     public var typoMark: Bool { InputManager.typoMarkedCandidates.contains(self) }
+    public var typoLeads: Bool { InputManager.typoLeadingCandidate == self }
     /// HaniWord: 読み間違いの本来の形の候補の注記 (「もしかして: 正しい読み」。候補欄に「読」の印、長押しの一覧に全文)
     public var misreadingNote: String? {
         let stored = InputManager.misreadingNotes
@@ -2293,6 +2307,19 @@ extension InputManager {
                 keys = Array(typo.choice.alternative.typed)
             }
             usedDouble = typo.choice.alternative.kind == .double
+        } else if let typo = self.typoChoice, let second = typo.choice.runnerUp, candidate == second.candidate, self.autoEnglish.typed == typo.typed {
+            usedTypo = true
+            self.autoEnglish.overrideTyped(second.alternative.typed)
+            if second.alternative.kind == .substitution {
+                keys = Array(second.alternative.typed)
+            }
+        }
+        // 1 番目に出した直し: 使われたら、確定の取り消しに備えて打った列を控える。ほかの候補で全部を確定したら、その列ではもう 1 番目にしない
+        if let leading = Self.typoLeadingCandidate, let typo = self.typoChoice, byUser, consumesAll {
+            self.committedLeadingTyped = candidate == leading ? typo.typed : nil
+            if !usedTypo {
+                self.keepTyped(typo.typed)
+            }
         }
         guard byUser, consumesAll, !usedDouble, self.autoEnglish.valid, Self.touchAdaptationEnabled, keys.count == self.typoTouches.count else {
             self.pendingAdaptation = []
@@ -2320,6 +2347,7 @@ extension InputManager {
         self.typoCheckLimited = false
         self.shownResults = []
         Self.typoMarkedCandidates = []
+        Self.typoLeadingCandidate = nil
     }
 
     /// 変換し直したあとに呼ぶ。打った列が替わっていれば、手が止まってから調べる
@@ -2332,6 +2360,7 @@ extension InputManager {
             self.typoTwoTask = nil
             self.typoChoice = nil
             Self.typoMarkedCandidates = []
+            Self.typoLeadingCandidate = nil
         } else if let typo = self.typoChoice {
             self.mergeTypo(typo.candidate, update: false)
             return
@@ -2380,7 +2409,7 @@ extension InputManager {
         // 手が止まったときに打ちかけの所を外して調べた列は、次候補のときに外さずに調べ直す
         if self.typoCheckedTyped == typed, !(atSpace && self.typoCheckLimited) {
             if let typo = self.typoChoice {
-                self.mergeTypo(typo.candidate, update: true)
+                self.mergeTypo(typo.candidate, update: true, live: !atSpace)
             }
             return
         }
@@ -2467,19 +2496,22 @@ extension InputManager {
         _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false))
         debug("HaniWord typo: \(alternatives.count) alternatives in \(Int(Date().timeIntervalSince(started) * 1000)) ms, chose \(choice != nil)")
         if let choice {
-            self.showTypo(choice, typed: typed)
+            self.showTypo(choice, typed: typed, live: !atSpace)
         }
         // 読めない字が残っていれば、打ち間違いが 2 つある形も続けて比べる (手が止まったときだけ。次候補では待たせない)
-        if !atSpace {
+        // 1 か所の直しの自信が強ければ、それで決まり (2 つの形の方がよく見えた列でも、正しいのは 1 か所の方だった)
+        if !atSpace, choice?.confident != true {
             self.searchTwoTypos(typed: typed, touches: touches, model: model, knownLatin: knownLatin, one: choice)
         }
     }
 
-    @MainActor private func showTypo(_ choice: HaniWordTypoChoice, typed: String) {
+    @MainActor private func showTypo(_ choice: HaniWordTypoChoice, typed: String, live: Bool = true) {
         var candidate = choice.candidate
         candidate.composingCount = .inputCount(self.composingText.input.count)
+        var choice = choice
+        choice.runnerUp?.candidate.composingCount = candidate.composingCount
         self.typoChoice = (typed: typed, choice: choice, candidate: candidate)
-        self.mergeTypo(candidate, update: true)
+        self.mergeTypo(candidate, update: true, live: live)
     }
 
     /// 打ち間違いが 2 つある形を調べ終えるまでの時間。過ぎたらやめる (遅れて一覧を替えない)
@@ -2561,8 +2593,23 @@ extension InputManager {
         }
     }
 
-    @MainActor func mergeTypo(_ candidate: Candidate, update: Bool) {
+    /// 打ったとおりの字を選ばれた列を控える (多くなったら古い物ごと忘れる)
+    private func keepTyped(_ typed: String) {
+        if self.keptTyped.count >= 32 {
+            self.keptTyped = []
+        }
+        self.keptTyped.insert(typed)
+    }
+
+    /// 打ち間違いの直しを一覧に混ぜる。自信が強ければ 1 番目 (打ったとおりの字は 2 番目)、そうでなければ 2 番目。
+    /// live: 1 番目に出すとき、ライブ変換の入力欄の字も合わせるか (空白のときは、すぐ候補を選ぶので合わせない)
+    @MainActor func mergeTypo(_ candidate: Candidate, update: Bool, live: Bool = true) {
         self.typoPlainResults = self.shownResults
+        if let typo = self.typoChoice, typo.candidate == candidate, typo.choice.confident, !self.keptTyped.contains(typo.typed) {
+            self.leadWithTypo(typo.choice, candidate: candidate, update: update, live: live)
+            return
+        }
+        Self.typoLeadingCandidate = nil
         guard let mergedTypo = HaniWordTypo.merge(self.shownResults, typo: candidate) else {
             return
         }
@@ -2570,6 +2617,26 @@ extension InputManager {
         let merged = HaniWordKaomoji.movingToEnd(self.placingCaseAlternate(mergedTypo, keepSecond: mergedTypo.count > 1 && mergedTypo[1] == candidate))
         Self.typoMarkedCandidates = [candidate]
         self.shownResults = merged
+        if update, let updateResult {
+            updateResult { model in
+                model.setResults(merged)
+            }
+        }
+    }
+
+    @MainActor private func leadWithTypo(_ choice: HaniWordTypoChoice, candidate: Candidate, update: Bool, live: Bool) {
+        let typed = HaniWordCandidates.firstExactReading(self.shownResults, reading: self.composingText.convertTarget)
+        guard let merged = HaniWordTypo.mergeFirst(self.shownResults, typo: candidate, typed: typed, runnerUp: choice.runnerUp?.candidate) else {
+            return
+        }
+        Self.typoMarkedCandidates = [candidate] + (choice.runnerUp.map { [$0.candidate] } ?? [])
+        Self.typoLeadingCandidate = candidate
+        self.shownResults = merged
+        // 入力欄の字と候補の 1 番目を食い違わせない
+        if live, self.liveConversionEnabled {
+            let text = self.liveConversionManager.showCorrection(candidate)
+            self.displayedTextManager.updateComposingText(composingText: self.composingText, newLiveConversionText: text)
+        }
         if update, let updateResult {
             updateResult { model in
                 model.setResults(merged)

@@ -228,6 +228,10 @@ public struct HaniWordTypoChoice: Sendable {
     public var gain: Double
     /// 変換の点の差 (替えた列 − 元の列)
     public var conversionGain: Double
+    /// 自信が強いか (isConfident)。強ければ候補の 1 番目に、打ったとおりの字を 2 番目に置く
+    public var confident = false
+    /// 次によい替え方 (混ぜる線を越えた、字の違う物)
+    public var runnerUp: (alternative: HaniWordTypoAlternative, candidate: Candidate)?
 }
 
 public enum HaniWordTypo {
@@ -711,8 +715,12 @@ public enum HaniWordTypo {
         var insertionsComplete = true
         // 読めない所を置き換え・入れ替えで直した替え方の変換の点 (readableMargin のとき、1 番の替え方が 2 番目よりその差以上よいときだけ使う)
         var readableValues: [Double] = []
+        // 自信の強さを見るための、比べた替え方の全部 (時間切れで比べ残しがあれば complete が false)
+        var compared: [(alternative: HaniWordTypoAlternative, candidate: Candidate, gain: Double, passes: Bool)] = []
+        var complete = true
         for (order, alternative) in alternatives.enumerated() {
             if let deadline, order >= Self.minimumEvaluations, Date() > deadline {
+                complete = false
                 if alternatives[order...].contains(where: { $0.kind == .insertion }) {
                     insertionsComplete = false
                 }
@@ -733,6 +741,7 @@ public enum HaniWordTypo {
             }
             let conversionGain = Double(candidate.value) - Double(base.value)
             let gain = conversionGain + alternative.spatial + alternative.timing
+            compared.append((alternative, candidate, gain, alternative.kind != .insertion && gain >= (alternative.readableGain > 0 ? readableLine : Self.threshold)))
             if alternative.kind == .insertion {
                 insertionValues.append(Double(candidate.value))
                 if insertionBest.map({ gain > $0.gain }) ?? true {
@@ -770,7 +779,70 @@ public enum HaniWordTypo {
                 best = candidate
             }
         }
+        if let chosen = best {
+            let others = compared.filter { $0.candidate.text != chosen.candidate.text }.sorted { $0.gain > $1.gain }
+            best?.confident = complete && Self.isConfident(chosen, lead: others.first.map { chosen.gain - $0.gain } ?? .infinity)
+            best?.runnerUp = others.first { $0.passes }.map { ($0.alternative, $0.candidate) }
+        }
         return best
+    }
+
+    /// 自信が強い直しの線: gain・2 番目との差・1 音あたりの変換の点。3 つとも越えたときだけ 1 番目に出す
+    /// (ふつうに打った 12,431 行で 1 番目が替わった行は 0、隣のキーを押した 1,000 行の 2 割が 1 番目で直る)
+    static let confidentGain = 12.0
+    static let confidentLead = 3.0
+    static let confidentValuePerMora = -3.5
+
+    /// 打ったとおりでは読めない字が残る列で、1 字を隣のキーに替えると読めるようになり、ほかの替え方より十分よいか。
+    /// 打ったとおりで読める列は、どんなに点がよくても 1 番目を替えない
+    static func isConfident(_ choice: HaniWordTypoChoice, lead: Double) -> Bool {
+        choice.alternative.kind == .substitution && choice.alternative.readableGain > 0
+            && choice.gain >= Self.confidentGain && lead >= Self.confidentLead
+            && Double(choice.candidate.value) / Double(max(1, Self.moraCount(choice.alternative.typed))) >= Self.confidentValuePerMora
+    }
+
+    /// 打った列をローマ字として左から読んだ音の数 (促音・最後の n は 1 音。読めずに残った字は数えない)
+    static func moraCount(_ typed: String) -> Int {
+        let c = Array(typed)
+        func vowel(_ i: Int) -> Bool { i < c.count && "aiueo".contains(c[i]) }
+        func starts(_ i: Int, _ text: String) -> Bool { i + text.count <= c.count && String(c[i ..< i + text.count]) == text }
+        /// i から始まる 1 音の字数 (読めなければ 0)
+        func length(_ i: Int) -> Int {
+            if starts(i, "xtsu") { return 4 }
+            if starts(i, "xtu") || starts(i, "ltu") { return 3 }
+            if c[i] == "x" || c[i] == "l" {
+                if i + 2 < c.count, c[i + 1] == "y", "auo".contains(c[i + 2]) { return 3 }
+                return vowel(i + 1) ? 2 : 0
+            }
+            if let next = i + 1 < c.count ? c[i + 1] : nil, vowel(i + 2) {
+                if next == "y", "kgsztdnhbpmrcj".contains(c[i]) { return 3 }
+                if next == "h", "sctdw".contains(c[i]) { return 3 }
+                if next == "s", c[i] == "t" { return 3 }
+                if next == "w", "td".contains(c[i]) || ("kg".contains(c[i]) && c[i + 2] == "a") { return 3 }
+            }
+            if "jfvq".contains(c[i]), vowel(i + 1) { return 2 }
+            if starts(i, "nn") { return 2 }
+            if vowel(i) { return 1 }
+            return "kgsztdnhbpmyrwc".contains(c[i]) && vowel(i + 1) ? 2 : 0
+        }
+        var (i, count) = (0, 0)
+        while i < c.count {
+            guard c[i].isASCII, c[i].isLowercase else {
+                (i, count) = (i + 1, count + 1)
+                continue
+            }
+            let read = length(i)
+            if read > 0 {
+                (i, count) = (i + read, count + 1)
+            } else if c[i] == "n" && !vowel(i + 1) && !(i + 1 < c.count && c[i + 1] == "y") {
+                (i, count) = (i + 1, count + 1)
+            } else if i + 1 < c.count, c[i + 1] == c[i], !vowel(i) {
+                (i, count) = (i + 1, count + 1)
+            } else {
+                i += 1
+            }
+        }
+        return count
     }
 
     /// 読めずに残った所が 2 か所ある列で、所ごとに 1 字足して読めるようにする替え方を組み合わせ (全部の組。多くて 5 × 5)、確かな物だけ選ぶ。
@@ -860,6 +932,20 @@ public enum HaniWordTypo {
         }
         result.insert(typo, at: min(at, result.count))
         return result
+    }
+
+    /// 自信の強い直しを混ぜる: 1 番目に直し、2 番目に打ったとおりの字 (typed。無ければ今の 1 番目)、3 番目に次によい直し。
+    /// 直しがもう 1 番目なら混ぜない (nil)
+    public static func mergeFirst(_ candidates: [Candidate], typo: Candidate, typed: Candidate?, runnerUp: Candidate?) -> [Candidate]? {
+        guard let first = candidates.first, first.text != typo.text else {
+            return nil
+        }
+        let second = typed ?? first
+        var head = [typo, second]
+        if let runnerUp, !head.contains(where: { $0.text == runnerUp.text }) {
+            head.append(runnerUp)
+        }
+        return head + candidates.filter { candidate in !head.contains { $0.text == candidate.text } }
     }
 }
 

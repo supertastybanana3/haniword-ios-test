@@ -19,6 +19,8 @@ public protocol ResultViewItemData {
     var inputable: Bool {get}
     /// HaniWord: 隣のキーの打ち間違いを直した候補か (候補欄に「直」の印を付ける)
     var typoMark: Bool { get }
+    /// HaniWord: その直しの自信が強く、候補の 1 番目に出しているか (空白で順に進むときも飛ばさない)
+    var typoLeads: Bool { get }
     /// HaniWord: 読み間違いの本来の形の候補の注記 (「もしかして: 正しい読み」。候補欄に「読」の印、長押しの一覧に全文)
     var misreadingNote: String? { get }
     #if DEBUG
@@ -28,6 +30,7 @@ public protocol ResultViewItemData {
 
 public extension ResultViewItemData {
     var typoMark: Bool { false }
+    var typoLeads: Bool { false }
     var misreadingNote: String? { nil }
 
     var textualRepresentation: String? {
@@ -139,9 +142,9 @@ public struct ResultModel {
         }
     }
 
-    /// HaniWord: 順に進むときに飛ばす候補 (打ち間違いを直した候補・読み間違いの本来の形の候補)
+    /// HaniWord: 順に進むときに飛ばす候補 (打ち間違いを直した候補・読み間違いの本来の形の候補。1 番目に出した自信の強い直しは飛ばさない)
     static func skipsInSequence(_ candidate: any ResultViewItemData) -> Bool {
-        candidate.typoMark || candidate.misreadingNote != nil
+        (candidate.typoMark && !candidate.typoLeads) || candidate.misreadingNote != nil
     }
 
     /// selection から value 個 (正なら後ろ、負なら前) 進んだ位置。飛ばす候補は数えない。進めなければ今の位置 (無ければ頭)
