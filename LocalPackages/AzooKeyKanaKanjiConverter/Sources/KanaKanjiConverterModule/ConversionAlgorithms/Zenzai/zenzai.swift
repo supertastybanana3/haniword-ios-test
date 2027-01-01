@@ -194,6 +194,11 @@ extension Kana2Kanji {
         guard let head = original.first, zip(nodes, original.dropFirst()).contains(where: { $0.data.word != $1.data.word }) else {
             return candidate
         }
+        return self.connecting(nodes, after: head)
+    }
+
+    /// HaniWord: 語の並びを head のあとにつなぎ直した道と候補 (値は語の値とつながりの値から数え直す)
+    private func connecting(_ nodes: [RegisteredNode], after head: RegisteredNode) -> (RegisteredNode, Candidate) {
         let node = nodes.reduce(head) { previous, node in
             RegisteredNode(
                 data: node.data,
@@ -306,7 +311,57 @@ extension Kana2Kanji {
         // HaniWord: AI の答え (insertedCandidates の先頭) を、途中で作った候補・辞書だけの変換と比べ直し、選んだ候補を先頭に入れる (HaniWordZenzFusion)。
         // 次の打鍵に引き継ぐ制約 (ZenzaiCache) は AI の答えのまま (Windows 版と同じ)
         var unconstrainedCandidates: [(RegisteredNode, Candidate)] = []
+        func prepareUnconstrainedCandidates() {
+            guard unconstrainedCandidates.isEmpty else {
+                return
+            }
+            // 前の打鍵の制約を引き継いだ変換では、辞書だけの変換をしていない
+            let cached = latticeIsComplete ? lattice : !reusesPreviousLattice ? nil : zenzaiCache?.getPreprocessedLattice(
+                for: latticeInputData, kanaKanji: self, dicdataStoreState: dicdataStoreState)
+            cached?.resetNodeStates()
+            let free = self.kana2lattice_all(latticeInputData, N_best: 2, needTypoCorrection: false, preprocessedLattice: cached, dicdataStoreState: dicdataStoreState)
+            unconstrainedCandidates = Array(zip(free.result.prevs, free.result.getCandidateData().map(self.processClauseCandidate)))
+        }
         func reselectBest() {
+            reselectByFusion()
+            restoreSahenNouns()
+        }
+        // する の前の語を、AI が する の付かない同音の名詞に替えていたら、辞書だけの変換の語に戻した候補を先頭に入れる (HaniWordSahenNoun)
+        func restoreSahenNouns() {
+            guard cancellation?.isCancelled != true, HaniWordSahenNoun.isEnabled, prefixCandidate == nil, zenzInputCursorPosition == nil,
+                  let best = insertedCandidates.first,
+                  zip(best.1.data, best.1.data.dropFirst()).contains(where: {
+                      HaniWordSahenNoun.nounCIDs.contains($0.rcid) && HaniWordSahenNoun.mayBeSuru($1.word)
+                  }) else {
+                return
+            }
+            prepareUnconstrainedCandidates()
+            guard let dictionary = unconstrainedCandidates.max(by: { $0.1.value < $1.1.value }), dictionary.1.text != best.1.text else {
+                return
+            }
+            func path(_ node: RegisteredNode) -> [RegisteredNode] {
+                Array(sequence(first: node, next: \.prev)).reversed()
+            }
+            let original = path(best.0)
+            guard let head = original.first, let nodes = HaniWordSahenNoun.restoring(
+                from: Array(path(dictionary.0).dropFirst()),
+                in: Array(original.dropFirst()),
+                element: \.data,
+                hasSahenEntry: { noun in
+                    var composing = ComposingText()
+                    composing.insertAtCursorPosition(noun.ruby.toHiragana(), inputStyle: .direct)
+                    return self.dicdataStore.lookupDicdata(composingText: composing, needTypoCorrection: false, state: dicdataStoreState).contains {
+                        $0.data.lcid == HaniWordSahenNoun.sahenCID && $0.data.ruby == noun.ruby && $0.data.word == noun.word
+                    }
+                }
+            ) else {
+                return
+            }
+            let restored = self.connecting(nodes, after: head)
+            debug("restored", restored.1.text, "from", best.1.text)
+            insertedCandidates.insert(restored, at: 0)
+        }
+        func reselectByFusion() {
             guard cancellation?.isCancelled != true, HaniWordZenzFusion.isEnabled, let pathValue, prefixCandidate == nil, zenzInputCursorPosition == nil,
                   let best = insertedCandidates.first, HaniWordZenzFusion.canReselect(best.1) else {
                 return
@@ -315,14 +370,7 @@ extension Kana2Kanji {
             guard best.1.data.map(\.ruby).joined() == reading else {
                 return
             }
-            if unconstrainedCandidates.isEmpty {
-                // 前の打鍵の制約を引き継いだ変換では、辞書だけの変換をしていない
-                let cached = latticeIsComplete ? lattice : !reusesPreviousLattice ? nil : zenzaiCache?.getPreprocessedLattice(
-                    for: latticeInputData, kanaKanji: self, dicdataStoreState: dicdataStoreState)
-                cached?.resetNodeStates()
-                let free = self.kana2lattice_all(latticeInputData, N_best: 2, needTypoCorrection: false, preprocessedLattice: cached, dicdataStoreState: dicdataStoreState)
-                unconstrainedCandidates = Array(zip(free.result.prevs, free.result.getCandidateData().map(self.processClauseCandidate)))
-            }
+            prepareUnconstrainedCandidates()
             if !HaniWordZenzFusion.reselectsWhenDictionaryAgrees,
                unconstrainedCandidates.max(by: { $0.1.value < $1.1.value })?.1.text == best.1.text {
                 return
