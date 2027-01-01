@@ -56,6 +56,15 @@ final class HaniWordSahenNounTests: XCTestCase {
         XCTAssertNil(self.restored([self.word("公演", "コウエン", 1285), self.suru], from: dictionary, sahen: ["公演"]))
     }
 
+    /// 辞書に サ変接続 の登録が無いだけで、する がふつうに付く語 (退所する・再戦する) は、AI の選びのまま
+    func testNounUsuallyFollowedBySuruStays() {
+        XCTAssertNil(self.restored([self.word("再戦", "サイセン", 1285), self.suru], from: [self.word("再選", "サイセン", 1283), self.suru]))
+        XCTAssertNil(self.restored([self.word("退所", "タイショ", 1285), self.shi], from: [self.word("対処", "タイショ", 1283), self.shi]))
+        XCTAssertFalse(HaniWordSuruNouns.words.contains("公園"))
+        XCTAssertFalse(HaniWordSuruNouns.words.contains("大将"))
+        XCTAssertTrue(HaniWordSuruNouns.words.allSatisfy { $0.count >= 2 })
+    }
+
     /// 辞書の 1 番が サ変接続 + する と読んでいない所、後ろが する でない所は替えない
     func testOtherReadingsStay() {
         let ko = self.word("公園", "コウエン", 1285)

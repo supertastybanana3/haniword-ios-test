@@ -10,6 +10,7 @@
 //  - AI の答えも、同じ読みの所で語が切れていて、すぐ後ろの字が辞書と同じ する の形 (AI の字で引き直した道では、後ろが すると・したら のような別の語のことがある)
 //  - AI の語が 2 字以上の、漢字だけかカタカナだけの名詞 (数・副詞になる名詞・接尾は除く) で、同じ読み・同じ字の サ変接続の登録が辞書に無い
 //  - AI の語が、利用者の覚えた語・単語登録の語ではない
+//  - AI の語が、「する」がふつうに付く語 (退所・再戦 など、辞書に サ変接続 の登録が無いだけの語。HaniWordSuruNouns) ではない
 //
 
 import Foundation
@@ -56,7 +57,7 @@ enum HaniWordSahenNoun {
                nounCIDs.contains(data.lcid), nounCIDs.contains(data.rcid),
                data.word.count >= 2, Self.isKanji(data.word) || Self.isKatakana(data.word),
                data.metadata.isDisjoint(with: [.isLearned, .isFromUserDictionary, .isUserRegistered]),
-               !hasSahenEntry(data) {
+               !HaniWordSuruNouns.words.contains(data.word), !hasSahenEntry(data) {
                 result[i] = noun
                 changed = true
             }
