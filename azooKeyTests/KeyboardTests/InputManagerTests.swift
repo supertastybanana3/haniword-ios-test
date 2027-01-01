@@ -184,7 +184,7 @@ final class InputManagerTests: XCTestCase {
     /// HaniWord: 確定のあとに打った・カーソルを動かした・英語の面に移ったあとは戻さない
     func testRestoreOnlyWithoutChanges() throws {
         try withLiveConversion {
-            func committed() throws -> (InputManager, TextDocumentProxy, InputManager.CandidateCommit) {
+            @MainActor func committed() throws -> (InputManager, TextDocumentProxy, InputManager.CandidateCommit) {
                 let (manager, proxy) = makeComposition(prefix: "今日は")
                 manager.complete(candidate: try XCTUnwrap(manager.liveConversionManager.lastUsedCandidate))
                 return (manager, proxy, try XCTUnwrap(manager.lastCandidateCommit))
