@@ -17,6 +17,7 @@ struct HaniWordLanguageTrialView: View {
         Example(keys: "women mingtian qu beijing", result: "我们明天去北京"),
         Example(keys: "wo zai xuexi zhongwen", result: "我在学习中文"),
         Example(keys: "senshuu beijing ni itta", result: "先週北京に行った"),
+        Example(keys: "wo'men kan shu", result: "我们看书"),
     ]
     private static let korean: [Example] = [
         Example(keys: "dkssudgktpdy", result: "안녕하세요"),
@@ -42,7 +43,7 @@ struct HaniWordLanguageTrialView: View {
             } footer: {
                 Text("キーボードを HaniWord の日本語ローマ字入力にして打ってください。この画面を閉じると、中国語・韓国語は見分けなくなります。書いた字は保存せず、変換の学習もしません。")
             }
-            self.section("中国語 (ピンイン。声調は打ちません)", Self.chinese)
+            self.section("中国語 (ピンイン。声調は打ちません)", Self.chinese, note: "日本語のローマ字としても読める綴りは、かなになります。中国語にするには、最初の音節のあとに記号の ' を打ってください。")
             self.section("韓国語 (2ボル式の配列。濃音はシフトキー)", Self.korean)
         }
         .navigationTitle("中韓メモ帳")
@@ -63,7 +64,7 @@ struct HaniWordLanguageTrialView: View {
         }
     }
 
-    private func section(_ title: LocalizedStringKey, _ examples: [Example]) -> some View {
+    private func section(_ title: LocalizedStringKey, _ examples: [Example], note: LocalizedStringKey? = nil) -> some View {
         Section {
             ForEach(examples) { example in
                 VStack(alignment: .leading, spacing: 2) {
@@ -77,7 +78,12 @@ struct HaniWordLanguageTrialView: View {
         } header: {
             Text(title)
         } footer: {
-            Text("例の空白は見やすくするための物です。続けて打ってください。")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("例の空白は見やすくするための物です。続けて打ってください。")
+                if let note {
+                    Text(note)
+                }
+            }
         }
     }
 }

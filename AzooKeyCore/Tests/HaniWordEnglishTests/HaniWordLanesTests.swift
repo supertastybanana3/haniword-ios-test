@@ -40,11 +40,12 @@ final class HaniWordLanesTests: XCTestCase {
     }
 
     @discardableResult
-    private static func type(_ keys: String, _ state: inout State) -> [String] {
+    private static func type(_ keys: String, _ state: inout State, symbolStyle: InputStyle = .roman2kana) -> [String] {
         keys.map { c in
             let key = String(c)
-            state.english.willInput(key, inputStyle: .roman2kana, composingText: state.composing, textBefore: state.composing.isEmpty ? "" : nil)
-            state.composing.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: .roman2kana)
+            let style: InputStyle = c.isLetter ? .roman2kana : symbolStyle
+            state.english.willInput(key, inputStyle: style, composingText: state.composing, textBefore: state.composing.isEmpty ? "" : nil)
+            state.composing.insertAtCursorPosition(HaniWordAutoEnglish.keySymbolForm(key), inputStyle: style)
             state.english.didInput(composingText: &state.composing)
             return state.composing.convertTarget
         }
@@ -84,6 +85,20 @@ final class HaniWordLanesTests: XCTestCase {
         Self.type("tomodachinidkssudtoitta", &korean)
         _ = korean.english.finish(composingText: &korean.composing)
         XCTAssertEqual(korean.composing.convertTarget, "ともだちに안녕といった")
+    }
+
+    /// 日本語のローマ字としても読める綴りは、最初の音節のあとに ' を打つと中国語になる (' は記号の面から、そのまま入る)
+    func testApostropheMarksChineseThatReadsAsRomaji() throws {
+        var plain = Self.lanes()
+        Self.type("womenkanshu", &plain)
+        XCTAssertFalse(self.candidates(plain).contains { $0.text == "我们看书" })
+        var state = Self.lanes()
+        Self.type("wo'menkanshu", &state, symbolStyle: .direct)
+        XCTAssertEqual(try XCTUnwrap(self.candidates(state).first).text, "我们看书")
+        var mixed = Self.lanes()
+        Self.type("kazokunini'haotokaku", &mixed, symbolStyle: .direct)
+        _ = mixed.english.finish(composingText: &mixed.composing)
+        XCTAssertEqual(mixed.composing.convertTarget, "かぞくに你好とかく")
     }
 
     /// 範囲は無く候補だけがある列では、入力中の字を替えない
