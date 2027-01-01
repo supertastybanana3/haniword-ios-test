@@ -192,6 +192,14 @@ HaniWord のプログラム (MIT License) とは別に、次の材料ごとの�
   ヘボン式・訓令式・ん の n と nn・長音を書かない形のローマ字にしました (tools/names/build_names_romaji.py。加工)。
   許諾は下の「Mozc の公開辞書のファイルの許諾」(Files: src/data/dictionary*) と同じです。
 
+■ 語＋する の回数の表 (2026-11-04、2027-01-02 に一部を使用。server-swift/Sources/azookey-server/suru_nouns.swift)
+- AI の変換の結果で、「する」の付かない名詞＋する (公園する) を同じ読みのサ変の名詞 (後援) に戻すとき、戻さない語の一覧です。
+  語だけで、文そのものは入っていません。
+- 語は、azooKey の辞書 (Apache License 2.0) で、同じ読みにサ変接続の名詞とサ変でない名詞の両方がある読みの、サ変でない名詞の登録がある語から選びました。
+- 一覧にあるのは、Wikipedia 日本語版 (上の同音語の表と同じダンプ。CC BY-SA 3.0 および GFDL) の記事の本文で、その語が 1 語の名詞として
+  する の活用のすぐ前に 10 回以上来た語です (語の切り方に SudachiDict (Apache License 2.0) を使用。編集・加工)。
+- 一覧は、CC BY-SA 3.0 の 4(b) により、CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.ja) で配布します。
+
 ■ 連濁の形の読みの語の表 (2026-11-04。rendaku_readings.tsv)
 - AI の変換で、連濁の形の読みの語 (車 ぐるま) が助詞のすぐ後ろに単独で来た所 (あとは車は) を、助詞と合わせた読みの 1 語 (あと歯車は) に
   替えるための表です。読みと表記だけで、文そのものは入っていません。

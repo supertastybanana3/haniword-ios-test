@@ -26,11 +26,12 @@ HaniWord の英字の打ち分けが読む表の出典 (HaniWord の Windows 版
   表は、CC BY-SA 3.0 の 4(b) (同じ許諾要素の後の版) により CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。
 - 判定の Rust に組み込んだ latin_ja_counts.txt (日本語の文の中に英字のまま出てくる語の回数): 上の 2 つの表と同じ日本語版ウィキペディアの本文で、すぐ左か右が かな・漢字 の
   英字の語を数えた回数。回数だけで本文は含みません。表は CC BY-SA 4.0。
-- 判定の Rust に組み込んだ japanese_reading_values.txt・japanese_rare_readings.txt (読みごとの辞書の値)・particle_anchors.txt・noun_tails.txt (助詞などのローマ字の打ち方): azooKey の辞書 (Apache License 2.0) の読み・品詞・値から作成。
+- 判定の Rust に組み込んだ japanese_reading_values.txt・japanese_rare_readings.txt・japanese_tsu_readings.txt (っ を含む読み)・japanese_th_dh_readings.txt (てぃ・でぃ・てゅ・でゅ を含む読み) (読みごとの辞書の値)・particle_anchors.txt・noun_tails.txt (助詞などのローマ字の打ち方): azooKey の辞書 (Apache License 2.0) の読み・品詞・値から作成。
   表記は入っていません。
 - 判定の Rust に組み込んだ readable_english.txt (かなとして読めるが、そのかなが日本語の語にならない英単語と、日本語の文に英字のまま出る値): 語は上の英単語の表 (SCOWL など) から。
   上の latin_ja_counts.txt と同じ日本語版ウィキペディアの本文での回数と、azooKey の辞書 (Apache License 2.0) の読みで選んだもの。値だけで本文は含みません。表は CC BY-SA 4.0。
 - 判定の Rust に組み込んだ capital_initials.txt (母音の英字か n 1 字＋語 (O型・A面・N響) の打つ綴り): 上の initial_words.txt と同じ元・同じ作り方。表は CC BY-SA 4.0。
+- 判定の Rust に組み込んだ letter_words.txt (英字 1 字＋語のうち、英字と語の打ち始めの子音が同じ物 (Bボタン・Sサイズ) の読みと書き方): 上の initial_words.txt と同じ元から選んだもの。表は CC BY-SA 4.0。
 - 判定の Rust に組み込んだ ja_latin_words.txt (英単語の表に無いが、日本語の文の中に英字のままよく書かれる語 272 語と、その記事の数): 日本語版ウィキペディアの本文 (2026-11-01 のダンプ、CC BY-SA 4.0) と FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2、ODC-By 1.0) の日本語の一部の文書で、かな・漢字にすぐつながる英字の語を数えて選んだもの。除く語に Wikidata (CC0 1.0) の項目の種類も使った。文は含みません。表は CC BY-SA 4.0。
 - kana_ngrams.bin (かなが 3 字まで並ぶ割合の表。つなげて打った列を英語の句として分ける前に、日本語として読むより安いかを確かめる。文も語も入っていない):
   FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2、ODC-By 1.0。Common Crawl の利用規約にも従う) の日本語の一部の文書から抜いた句を読みのかなに直し、

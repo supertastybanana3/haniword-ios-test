@@ -293,10 +293,34 @@ pub(super) fn file(name: &str) -> Option<&'static [u8]> {
     super::auto_english::words_dir().and_then(|dir| super::next_word::map_file(&dir.join(name)))
 }
 
+/// かなの並びの割合の表だけ (いっしょに引く英単語の表は読まない)。試験では、置き場に無ければリポジトリの表
+fn kana_ngrams() -> Option<&'static Kana> {
+    static TABLE: OnceLock<Option<Kana>> = OnceLock::new();
+    TABLE.get_or_init(|| {
+        let found = file("kana_ngrams.bin").and_then(Kana::parse);
+        #[cfg(test)]
+        let found = found.or_else(|| Kana::parse(include_bytes!("../../../AzooKeyCore/Sources/HaniWordEnglish/Tables/kana_ngrams.bin")));
+        found
+    }).as_ref()
+}
+
+/// kana の at 番目の っ について、っ と後ろ 2 字がこの順に続く値 − その 2 字が句の頭から続く値 (1/100 単位)。大きいほど、日本語の っ の続き方として珍しい
+pub(super) fn small_tsu_cost(kana: &[char], at: usize) -> Option<i64> {
+    let table = kana_ngrams()?;
+    let cost = |before: [u8; 2], next: u8| (table.cost(before, next) * 100.0) as i64;
+    let number = |back: usize, i: usize| match i.checked_sub(back) { Some(k) => kana_number(kana[k]), None if i + 1 == back => START, None => NOTHING };
+    let joined: i64 = (at..kana.len().min(at + 3)).map(|i| cost([number(2, i), number(1, i)], number(0, i))).sum();
+    let apart: i64 = kana.get(at + 1).map_or(0, |&c| cost([NOTHING, START], kana_number(c)))
+        + kana.get(at + 2).map_or(0, |&c| cost([START, kana_number(kana[at + 1])], kana_number(c)));
+    Some(joined - apart)
+}
+
 /// かなの並びの割合の表 (無い・形が合わないときは、何も見分けない)。いっしょに引く英単語の表も、ここで先に読む (打鍵の途中で読まない)
 fn kana_table() -> Option<&'static Kana> {
     #[cfg(test)]
     if KANA_FOR_TESTS.get() { return Some(flat_kana()); }
+    #[cfg(test)]
+    if REPOSITORY_KANA_FOR_TESTS.get() { return repository_kana(); }
     KANA_TABLE.get_or_init(|| {
         super::auto_english::loanword_sources();
         file("kana_ngrams.bin").and_then(Kana::parse)
@@ -312,23 +336,22 @@ fn korean_words() -> &'static KoreanWords {
 /// 表を裏で読み始める (かなを打ち始めたとき)。かなの表は、空白なしの英語の句を分ける設定でも使う。中国語・韓国語の表は、どちらかがオンのときだけ
 pub fn prepare() {
     static JAPANESE: std::sync::Once = std::sync::Once::new();
-    static LANES: std::sync::Once = std::sync::Once::new();
+    static KOREAN: std::sync::Once = std::sync::Once::new();
+    static CHINESE: std::sync::Once = std::sync::Once::new();
     let start = |once: &std::sync::Once, load: fn()| once.call_once(|| {
         let _ = std::thread::Builder::new().name("haniword-embedded".into()).spawn(load);
     });
     let lanes = super::korean_lane::enabled();
     if lanes || super::auto_english::phrase_spaces_enabled() { start(&JAPANESE, || { kana_table(); }); }
-    if lanes {
-        start(&LANES, || {
-            if lane_enabled(Lane::Chinese) { pinyin::table(); kanji_initials::table(); }
-            korean_words();
-        });
-    }
+    // オンの言語は打っている間に増えることがある (設定アプリの「中韓メモ帳」)。裏の糸からは見えないので、ここで見る
+    if lane_enabled(Lane::Chinese) { start(&CHINESE, || { pinyin::table(); kanji_initials::table(); }); }
+    if lanes { start(&KOREAN, || { korean_words(); }); }
 }
 
 #[cfg(test)]
 thread_local! {
     static KANA_FOR_TESTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static REPOSITORY_KANA_FOR_TESTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static KOREAN_FOR_TESTS: std::cell::Cell<Option<&'static KoreanWords>> = const { std::cell::Cell::new(None) };
 }
 
@@ -391,11 +414,22 @@ pub fn kana_cost(typed: &str) -> Option<f64> {
     cheapest(kana_table()?, typed, &|_| English::No, &|_| false)
 }
 
+#[cfg(test)]
+fn repository_kana() -> Option<&'static Kana> {
+    static REAL: OnceLock<Option<Kana>> = OnceLock::new();
+    REAL.get_or_init(|| Kana::parse(include_bytes!("../../../AzooKeyCore/Sources/HaniWordEnglish/Tables/kana_ngrams.bin"))).as_ref()
+}
+
+/// 見分けに、リポジトリの表を使う
+#[cfg(test)]
+pub(crate) fn set_repository_kana_for_tests(on: bool) {
+    REPOSITORY_KANA_FOR_TESTS.set(on);
+}
+
 /// kana_cost を、リポジトリの表で
 #[cfg(test)]
 pub(crate) fn kana_cost_for_tests(typed: &str) -> Option<f64> {
-    static REAL: OnceLock<Option<Kana>> = OnceLock::new();
-    cheapest(REAL.get_or_init(|| Kana::parse(include_bytes!("../../../AzooKeyCore/Sources/HaniWordEnglish/Tables/kana_ngrams.bin"))).as_ref()?, typed, &|_| English::No, &|_| false)
+    cheapest(repository_kana()?, typed, &|_| English::No, &|_| false)
 }
 
 fn cheapest(kana: &Kana, typed: &str, english: &dyn Fn(&str) -> English, name: &dyn Fn(&str) -> bool) -> Option<f64> {

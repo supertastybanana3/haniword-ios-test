@@ -14,6 +14,7 @@ engine_files=(auto_english.rs romaji_style.rs romaji_table.rs next_word.rs next_
   diacritics.rs diacritics_freq.rs full_width.rs after_latin.txt japanese_heads.txt
   romaji_style/input.rs latin_ja_counts.txt particle_anchors.txt japanese_reading_values.txt
   japanese_rare_readings.txt readable_english.txt capital_initials.txt noun_tails.txt ja_latin_words.txt
+  japanese_tsu_readings.txt japanese_th_dh_readings.txt letter_words.txt pause_split.rs
   embedded.rs hangul.rs kanji_initials.rs lane_offer.rs pinyin.rs zh_pairs.rs zh_heads.txt)
 # 表 (Windows 版の配布物の IME 本体の隣に置くもののうち、打ち分けが読むもの。scripts/release/package.py と同じ範囲)
 table_files=(english_words_scowl.txt english_terms.txt english_case.txt english_romaji_priority.txt english_boundary_words.txt

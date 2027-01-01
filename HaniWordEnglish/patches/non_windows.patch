@@ -42,15 +42,24 @@ diff -ruN a/upstream/engine/diacritics.rs b/upstream/engine/diacritics.rs
 diff -ruN a/upstream/engine/embedded.rs b/upstream/engine/embedded.rs
 --- a/upstream/engine/embedded.rs
 +++ b/upstream/engine/embedded.rs
-@@ -395,7 +395,7 @@
+@@ -299,7 +299,7 @@
+     TABLE.get_or_init(|| {
+         let found = file("kana_ngrams.bin").and_then(Kana::parse);
+         #[cfg(test)]
+-        let found = found.or_else(|| Kana::parse(include_bytes!("../../../../kana_ngrams.bin")));
++        let found = found.or_else(|| Kana::parse(include_bytes!("../../../AzooKeyCore/Sources/HaniWordEnglish/Tables/kana_ngrams.bin")));
+         found
+     }).as_ref()
+ }
+@@ -417,7 +417,7 @@
  #[cfg(test)]
- pub(crate) fn kana_cost_for_tests(typed: &str) -> Option<f64> {
+ fn repository_kana() -> Option<&'static Kana> {
      static REAL: OnceLock<Option<Kana>> = OnceLock::new();
--    cheapest(REAL.get_or_init(|| Kana::parse(include_bytes!("../../../../kana_ngrams.bin"))).as_ref()?, typed, &|_| English::No, &|_| false)
-+    cheapest(REAL.get_or_init(|| Kana::parse(include_bytes!("../../../AzooKeyCore/Sources/HaniWordEnglish/Tables/kana_ngrams.bin"))).as_ref()?, typed, &|_| English::No, &|_| false)
+-    REAL.get_or_init(|| Kana::parse(include_bytes!("../../../../kana_ngrams.bin"))).as_ref()
++    REAL.get_or_init(|| Kana::parse(include_bytes!("../../../AzooKeyCore/Sources/HaniWordEnglish/Tables/kana_ngrams.bin"))).as_ref()
  }
  
- fn cheapest(kana: &Kana, typed: &str, english: &dyn Fn(&str) -> English, name: &dyn Fn(&str) -> bool) -> Option<f64> {
+ /// 見分けに、リポジトリの表を使う
 diff -ruN a/upstream/engine/kanji_initials.rs b/upstream/engine/kanji_initials.rs
 --- a/upstream/engine/kanji_initials.rs
 +++ b/upstream/engine/kanji_initials.rs

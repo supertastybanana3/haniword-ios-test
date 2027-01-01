@@ -1,10 +1,10 @@
 # 出どころ: HaniWord の Windows 版のリポジトリ
-commit: 21fdb25dde411e66a6e7f7e6457e4bcd52a8fa33
-subject: Merge branch 'b/koopen' into b/r19 (1 打前の画面で見えていた韓国語は、打ち終えるまで見せたままにする)
-date: 2026-12-30 07:02:19 +0900
+commit: 52cda0ef5735d595b40e213eaa6ad3eccbc4bd2d
+subject: 打ち間違いの直しを 1 番目に出す場合を README.txt に書く・letter_words.txt の出典を配布物の一覧に足す
+date: 2027-01-02 05:02:41 +0900
 
 # upstream/engine/ <- crates/client/src/engine/ (patches/non_windows.patch を当てたもの)
-07e90e7e8a943bacfb1ec15a13c4fd04cc51fb88  auto_english.rs
+d754a820a64f46b738c6e5b5d72962551d30aaf0  auto_english.rs
 41f6741f4b3df55ce31c003af87c117a0b681f9e  romaji_style.rs
 4debbbe3c4cb3af384a19bb0afc920955b4bb162  romaji_table.rs
 e959ec2b082f2e60c6bc4b3a67c4b8e7e3a5e44e  next_word.rs
@@ -24,7 +24,11 @@ bdb374d493e3fc72d1824f4764e4ed70886e9498  japanese_reading_values.txt
 abe9a340de844e4085d0c5f9d6fc7ff906f8e236  capital_initials.txt
 ea2ede932247f5f0f4b4865730d3d4c08041944e  noun_tails.txt
 070f5f4f17bdd523e9917807a676fde1e098e7fb  ja_latin_words.txt
-a703800cac2b43c1888f1d37134fea1139f2b3e8  embedded.rs
+0b33ab6a8fa30b991251caea7134a466189eeffd  japanese_tsu_readings.txt
+629391cbc0175421d4611e901116db573d1224e4  japanese_th_dh_readings.txt
+d2c26795000e22bba089f5595b8b88de3b5475ac  letter_words.txt
+5af64a95dd3776161bff4c2a7de1bae1daa27396  pause_split.rs
+cb8fef12c920954ccc5e69ad2b2e6c540d0ee5de  embedded.rs
 1d9f375b885fb9eefb8da868d3ab28f3ac57e7cc  hangul.rs
 1469bbec9a4c3d2dabd6caf9a57cf325d13ba855  kanji_initials.rs
 ccf6e190de93d250d6c16dd4ce705d1727d128a3  lane_offer.rs
@@ -59,7 +63,7 @@ ce002c51f63603cfaae71c9fcdab22bccd70ce28  kanji_initials.tsv
 fb7ecb40972dfeb1237a1e6e5a5061e97400f14c  kanji_initials_zh.tsv
 f8caf3efe3aa956cacba6ad5a6ace0c494d8b6b7  english_before_zh_ko.txt
 
-f153696d4826f17d523e1902c4884aee21259fd0  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)
+8afd09bed4938a65f817eb31a167ae13cfa98532  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)
 
 # shim/shared/src/next_word_language_files.rs <- crates/shared/src/lib.rs の NEXT_WORD_LANGUAGE_FILES
 
