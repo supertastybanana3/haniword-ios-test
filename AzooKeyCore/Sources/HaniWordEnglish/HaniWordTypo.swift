@@ -864,7 +864,7 @@ public enum HaniWordTypo {
 }
 
 /// 利用者の打鍵に合わせる: 後で消されなかった確定の打鍵の触れた位置から、キーごとの平均のずれを出す。縦と横は別。
-/// 直近 800 打鍵を持ち、キーに 50 打鍵たまったらそのキーの平均、たまるまでは全部のキーの平均 (200 打鍵から)。
+/// キーごとに直近 60 打鍵を持ち (キーごとにまとめて並べ、打った順は残さない。順が残ると打った文が読み取れるため)、キーに 50 打鍵たまったらそのキーの平均、たまるまでは全部のキーの平均 (200 打鍵から)。
 /// 記録は端末の中 (キーボードの拡張の置き場) にだけ置く
 public struct HaniWordTouchAdaptation: Codable, Sendable, Equatable {
     public struct Sample: Codable, Sendable, Equatable {
@@ -873,7 +873,7 @@ public struct HaniWordTouchAdaptation: Codable, Sendable, Equatable {
         public var dy: Double
     }
 
-    public static let window = 800
+    public static let perKeyWindow = 60
     public static let perKeyMinimum = 50
     public static let overallMinimum = 200
 
@@ -917,16 +917,26 @@ public struct HaniWordTouchAdaptation: Codable, Sendable, Equatable {
         }
         let sample = Sample(key: String(lower), dx: touch.dx, dy: touch.dy)
         if landscape {
-            self.landscape.append(sample)
-            if self.landscape.count > Self.window {
-                self.landscape.removeFirst(self.landscape.count - Self.window)
-            }
+            Self.insert(sample, into: &self.landscape)
         } else {
-            self.portrait.append(sample)
-            if self.portrait.count > Self.window {
-                self.portrait.removeFirst(self.portrait.count - Self.window)
-            }
+            Self.insert(sample, into: &self.portrait)
         }
+    }
+
+    /// 同じキーのまとまりの終わりに足し、そのキーが perKeyWindow 個を超えたら古い物を 1 つ落とす
+    private static func insert(_ sample: Sample, into samples: inout [Sample]) {
+        let first = samples.firstIndex { $0.key >= sample.key } ?? samples.count
+        let end = samples[first...].firstIndex { $0.key != sample.key } ?? samples.count
+        samples.insert(sample, at: end)
+        if end - first + 1 > Self.perKeyWindow {
+            samples.remove(at: first)
+        }
+    }
+
+    /// キーごとにまとめて並べ、キーごとに新しい perKeyWindow 個だけ残す (ほかのキーとの前後は残らない)
+    static func grouped(_ samples: [Sample]) -> [Sample] {
+        let byKey = Dictionary(grouping: samples, by: \.key)
+        return byKey.keys.sorted().flatMap { (byKey[$0] ?? []).suffix(Self.perKeyWindow) }
     }
 
     /// キーごとの平均のずれ (空間のモデルの bias)
@@ -958,9 +968,12 @@ public struct HaniWordTouchAdaptation: Codable, Sendable, Equatable {
 
     public static func load(from url: URL) -> HaniWordTouchAdaptation {
         guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(HaniWordTouchAdaptation.self, from: data) else {
+              var decoded = try? JSONDecoder().decode(HaniWordTouchAdaptation.self, from: data) else {
             return HaniWordTouchAdaptation()
         }
+        // 前の版が打った順に書いた記録も、読んだ所でまとめ直す
+        decoded.portrait = Self.grouped(decoded.portrait)
+        decoded.landscape = Self.grouped(decoded.landscape)
         return decoded
     }
 

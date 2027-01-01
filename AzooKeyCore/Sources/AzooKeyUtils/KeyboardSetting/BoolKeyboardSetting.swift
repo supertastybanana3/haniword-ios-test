@@ -79,7 +79,7 @@ public extension KeyboardSettingKey where Self == HaniWordNeighborKeyCandidates 
 
 public struct HaniWordTouchAdaptationSetting: BoolKeyboardSettingKey {
     public static let title: LocalizedStringKey = "押した位置のくせを覚える"
-    public static let explanation: LocalizedStringKey = "近いキーの候補のために、確定した打鍵の押した位置（キーの中心からのずれ）を直近 800 打鍵だけ端末の中に覚えます。オフにすると覚えた位置を消します。"
+    public static let explanation: LocalizedStringKey = "近いキーの候補のために、確定した打鍵の押した位置（キーの中心からのずれ）を、キーごとに直近 60 打鍵だけ端末の中に覚えます（打った順は残しません）。オフにすると覚えた位置を消します。"
     public static let defaultValue = true
     public static let key: String = "haniword_touch_adaptation"
 }

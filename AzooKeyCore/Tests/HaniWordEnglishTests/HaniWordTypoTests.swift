@@ -580,24 +580,37 @@ final class HaniWordTypoTests: XCTestCase {
         // 縦と横は別
         XCTAssertNil(adaptation.bias(landscape: true)["p"])
         // 全体で 200 打鍵たまったら、打鍵の少ないキーは全体の平均
-        for _ in 0 ..< 150 {
-            adaptation.add(key: "a", touch: HaniWordTouchPoint(dx: 0.05, dy: 0.1), landscape: false)
+        for _ in 0 ..< 50 {
+            for key in "aio" {
+                adaptation.add(key: key, touch: HaniWordTouchPoint(dx: 0.05, dy: 0.1), landscape: false)
+            }
         }
         let q = try XCTUnwrap(adaptation.bias(landscape: false)["q"])
         XCTAssertEqual(q.dy, 0.1, accuracy: 1e-9)
-        // 直近 800 打鍵だけ持つ。キーの外れた位置・字のキーでないものは足さない
+        // キーごとに直近 60 打鍵だけ持つ。キーの外れた位置・字のキーでないものは足さない
         for _ in 0 ..< 900 {
             adaptation.add(key: "e", touch: HaniWordTouchPoint(dx: 0, dy: 0.2), landscape: false)
         }
         adaptation.add(key: "e", touch: HaniWordTouchPoint(dx: 1.0, dy: 0), landscape: false)
         adaptation.add(key: "1", touch: .zero, landscape: false)
-        XCTAssertEqual(adaptation.portrait.count, HaniWordTouchAdaptation.window)
-        // p の打鍵は窓の外へ出たので、p は全体の平均 (e の 0)
-        XCTAssertEqual(adaptation.bias(landscape: false)["p"]?.dx ?? 1, 0, accuracy: 1e-9)
+        XCTAssertEqual(adaptation.portrait.count, 200 + HaniWordTouchAdaptation.perKeyWindow)
+        // ほかのキーをいくら打っても、p の平均は残る
+        XCTAssertEqual(adaptation.bias(landscape: false)["p"]?.dx ?? 1, -0.25, accuracy: 1e-9)
+        // 混ぜて打っても、キーごとにまとまって並び、打った順は残らない
+        var mixed = HaniWordTouchAdaptation()
+        for key in "sakanasakana" {
+            mixed.add(key: key, touch: .zero, landscape: true)
+        }
+        XCTAssertEqual(mixed.landscape.map(\.key).joined(), "aaaaaakknnss")
         // 置き場に書いて読み直せる
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("haniword_touch_\(UUID().uuidString)", isDirectory: true).appendingPathComponent("touch_adaptation.json")
         adaptation.save(to: url)
         XCTAssertEqual(HaniWordTouchAdaptation.load(from: url), adaptation)
+        // 前の版が打った順に書いた記録は、読んだ所でまとめ直す
+        var old = HaniWordTouchAdaptation()
+        old.portrait = "sakana".map { HaniWordTouchAdaptation.Sample(key: String($0), dx: 0, dy: 0) }
+        old.save(to: url)
+        XCTAssertEqual(HaniWordTouchAdaptation.load(from: url).portrait.map(\.key).joined(), "aaakns")
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 }
