@@ -565,6 +565,12 @@ pub unsafe extern "C" fn hw_english_only_at_boundary(reading: *const c_char, typ
     guarded(false, || english_only_at_boundary(reading, typed))
 }
 
+/// ん を nn と打つ人か (覚えた打ち方から)。n 1 つで終えた Enter を、見えているとおり n のまま確定するかに使う (Windows 版の enter_reading)
+#[no_mangle]
+pub extern "C" fn hw_english_types_nn() -> bool {
+    guarded(false, || auto_english::spelling().nn)
+}
+
 /// 打った列をローマ字として読んだかな (英字になった所の「かな」「カタカナ」の候補。Windows 版の無変換・F6・F7 の代わり)。
 /// ローマ字として最後まで読めないとき (英字が残る) は None
 pub fn kana_form(typed: &str) -> Option<String> {

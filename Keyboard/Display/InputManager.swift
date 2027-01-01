@@ -1548,7 +1548,7 @@ final class InputManager {
             return nil
         }
         let before = self.composingText
-        let englishOnly = self.autoEnglish.finishForSpace(composingText: &self.composingText)
+        let englishOnly = self.autoEnglish.finishForSpace(composingText: &self.composingText, closesTrailingN: !self.modeKActive)
         if self.composingText != before {
             self.setResult()
         }
@@ -1608,13 +1608,13 @@ final class InputManager {
         self.autoEnglish.setLanes(korean: on, chinese: on && self.lanesChinese, composingText: composingText)
     }
 
-    /// HaniWord: 次候補 (Space) で打ち終えるとき、打ち終えたときの区切りで英字を入れ直す (きょうはとだy → きょうはtoday)。
-    /// 入れ直したら変換し直して true
-    @MainActor func finishAutoEnglish() -> Bool {
+    /// HaniWord: 次候補 (Space)・確定 (Enter) で打ち終えるとき、打ち終えたときの区切りで英字を入れ直し (きょうはとだy → きょうはtoday)、
+    /// 末尾の打ちかけの n を ん にする (さいばn → さいばん)。替えたら変換し直して true
+    @MainActor func finishAutoEnglish(enter: Bool = false) -> Bool {
         guard !self.isSelected, self.keyboardLanguage == .ja_JP, HaniWordAutoEnglish.isEnabled else {
             return false
         }
-        guard self.autoEnglish.finish(composingText: &self.composingText) else {
+        guard self.autoEnglish.finish(composingText: &self.composingText, enter: enter, closesTrailingN: !self.modeKActive) else {
             return false
         }
         self.setResult()
@@ -2433,11 +2433,17 @@ extension InputManager {
         // 英字の語を含む入力では、替えた列もキーボードと同じく英字の打ち分けに通した入力にして比べる (英字に決まった所は英字の要素のまま。
         // 前はローマ字かなの入力にしていたので英字の語の所が崩れ、どの替え方も「英字が残る」で落ちていた)。英字の語が無い入力は今までどおり
         var composedInputs: [String: ComposingText] = [:]
-        let composer: ((String) -> ComposingText)? = self.autoEnglish.englishActive ? { keys in
+        // 次候補で ん にした末尾の n は、替えた列でも ん として比べる (読めずに残った字と数えない)
+        let englishActive = self.autoEnglish.englishActive
+        let closesTrailingN = atSpace && typed.hasSuffix("n") && !self.modeKActive
+        let composer: ((String) -> ComposingText)? = englishActive || closesTrailingN ? { keys in
             if let hit = composedInputs[keys] {
                 return hit
             }
-            let composed = HaniWordAutoEnglish.composingThroughPlan(keys, englishActive: true) ?? HaniWordTypo.composing(keys)
+            var composed = (englishActive ? HaniWordAutoEnglish.composingThroughPlan(keys, englishActive: true) : nil) ?? HaniWordTypo.composing(keys)
+            if closesTrailingN {
+                HaniWordAutoEnglish.closeTrailingN(of: &composed)
+            }
             composedInputs[keys] = composed
             return composed
         } : nil
@@ -2498,8 +2504,14 @@ extension InputManager {
             options.typoCorrectionMode = .disabled
             options.requireJapanesePrediction = .disabled
             options.requireEnglishPrediction = .disabled
-            let composer: ((String) -> ComposingText)? = englishActive ? { keys in
-                HaniWordAutoEnglish.composingThroughPlan(keys, englishActive: true) ?? HaniWordTypo.composing(keys)
+            // 次候補で ん にした末尾の n は、替えた列でも ん として比べる (applyTypoCandidate と同じ)
+            let closesTrailingN = typed.hasSuffix("n") && !typed.hasSuffix("nn") && snapshot.convertTarget.hasSuffix("ん")
+            let composer: ((String) -> ComposingText)? = englishActive || closesTrailingN ? { keys in
+                var composed = (englishActive ? HaniWordAutoEnglish.composingThroughPlan(keys, englishActive: true) : nil) ?? HaniWordTypo.composing(keys)
+                if closesTrailingN {
+                    HaniWordAutoEnglish.closeTrailingN(of: &composed)
+                }
+                return composed
             } : nil
             guard var search = HaniWordTypoTwoSearch(original: typed, touches: touches, model: model, protected: knownLatin, composer: composer) else {
                 return

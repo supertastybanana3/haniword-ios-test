@@ -28,6 +28,8 @@ ssize_t hw_english_backspace(const char *typed, bool english_active);
 void hw_english_did_commit(const char *typed, const char *committed, const char *reading, bool english_active, bool explicit_latin, bool learn, bool spaced);
 // 空白 (次候補) を押したとき、確定して半角の空白を入れるか (英字だけを打っている。typed が NULL なら打った列が使えない)
 bool hw_english_only_at_boundary(const char *reading, const char *typed);
+// ん を nn と打つ人か (覚えた打ち方から。n 1 つで終えた Enter を n のまま確定するか)
+bool hw_english_types_nn(void);
 // 打った列をローマ字として読んだかな (英字になった所のかな・カタカナの候補)。読めなければ NULL。hw_english_free で放す
 char *hw_english_kana_form(const char *typed);
 // 英字の語が、英単語の表・社名と製品名の表・文脈の表・覚えた英字の語のどれかにあるか

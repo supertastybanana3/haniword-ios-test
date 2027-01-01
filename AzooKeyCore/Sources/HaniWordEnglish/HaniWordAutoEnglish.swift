@@ -420,8 +420,38 @@ public struct HaniWordAutoEnglish: Sendable {
         self.expected = composingText
     }
 
-    /// 次候補 (Space) で打ち終えるときに呼ぶ。打ち終えたときの区切りで入れ直したら true
-    public mutating func finish(composingText: inout ComposingText) -> Bool {
+    /// 次候補 (Space)・確定 (Enter) で打ち終えるときに呼ぶ。打ち終えたときの区切りで入れ直したか、末尾の打ちかけの n を ん にしたら true。
+    /// n は Windows 版と同じく、空白ではいつも ん、Enter では ん を n 1 つで打つ人だけ ん (nn と打つ人は見えているとおり n のまま)
+    public mutating func finish(composingText: inout ComposingText, enter: Bool = false, closesTrailingN: Bool = true) -> Bool {
+        let replanned = self.finishByPlan(composingText: &composingText)
+        // 英字だけの入力 (確定して空白を入れる) の n は英字のまま。中国語・韓国語として見ている入力も替えない
+        guard closesTrailingN, self.lanes == nil, !(enter && hw_english_types_nn()), !self.englishOnlyAtBoundary(composingText: composingText) else {
+            return replanned
+        }
+        let inStep = composingText == self.expected
+        guard Self.closeTrailingN(of: &composingText) else {
+            return replanned
+        }
+        if inStep {
+            self.expected = composingText
+        }
+        return true
+    }
+
+    /// 末尾の打ちかけの n (さいばn) を ん にする (さいばん)。替えたら true。英字のすぐ後ろの n と、英字に決まった語 (pen) の n は替えない。
+    /// 要素の数は替えない (打った列と入力中の字の対応を保つ)
+    @discardableResult
+    public static func closeTrailingN(of composingText: inout ComposingText) -> Bool {
+        guard composingText.isAtEndIndex, Self.pendingRomanTail(of: composingText) == "n",
+              !(composingText.convertTarget.dropLast().last.map { $0.isASCII && $0.isLetter } ?? false) else {
+            return false
+        }
+        composingText.deleteBackwardFromCursorPosition(count: 1)
+        composingText.insertAtCursorPosition("ん", inputStyle: .direct)
+        return true
+    }
+
+    private mutating func finishByPlan(composingText: inout ComposingText) -> Bool {
         guard self.valid, composingText == self.expected, !composingText.isEmpty, composingText.isAtEndIndex else {
             return false
         }
@@ -442,8 +472,8 @@ public struct HaniWordAutoEnglish: Sendable {
     /// 次候補キーの道 (finish → englishOnlyAtBoundary) と同じく、打ち終えたときの区切りで入れ直し (べってr → better・きょうはとだy → きょうはtoday)、
     /// 英字だけになったら true。true なら呼び出し側は英字のまま確定して didComplete に spaced: true を渡し、半角の空白を入れる
     /// (英語の文の続きと数える。Windows 版の Space と同じ)。false なら呼び出し側はふつうに確定して空白を入れる
-    public mutating func finishForSpace(composingText: inout ComposingText) -> Bool {
-        _ = self.finish(composingText: &composingText)
+    public mutating func finishForSpace(composingText: inout ComposingText, closesTrailingN: Bool = true) -> Bool {
+        _ = self.finish(composingText: &composingText, closesTrailingN: closesTrailingN)
         return self.englishOnlyAtBoundary(composingText: composingText)
     }
 

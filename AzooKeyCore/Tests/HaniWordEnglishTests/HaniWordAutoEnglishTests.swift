@@ -379,6 +379,45 @@ final class HaniWordAutoEnglishTests: XCTestCase {
         XCTAssertEqual(HaniWordAutoEnglish.pendingRomanTail(of: ComposingText()), "")
     }
 
+    /// n 1 つで終えた入力は、打ち終えると ん (Windows 版と同じ)。要素の数は打った列と同じまま
+    func testTrailingNClosesOnFinish() {
+        for (keys, reading) in [("sinbun", "しんぶん"), ("mikan", "みかん"), ("n", "ん"), ("remon", "れもん"), ("excelnobun", "Excelのぶん")] {
+            let before = self.typed(keys)
+            XCTAssertEqual(before.convertTarget.last, "n", keys)
+            let after = self.typed(keys, finish: true)
+            XCTAssertEqual(after.convertTarget, reading)
+            XCTAssertEqual(after.input.count, keys.count, keys)
+            XCTAssertTrue(after.isAtEndIndex, keys)
+        }
+        // ん まで打った入力・打ちかけの無い入力・ほかの打ちかけはそのまま
+        for keys in ["sinbunn", "sinbunnmo", "sinbuns"] {
+            var english = HaniWordAutoEnglish()
+            var composing = ComposingText()
+            self.type(keys, english: &english, composing: &composing)
+            let before = composing
+            XCTAssertFalse(HaniWordAutoEnglish.closeTrailingN(of: &composing), keys)
+            XCTAssertEqual(composing, before, keys)
+        }
+        // 英単語の終わりの n は英字のまま
+        for keys in ["python", "amazon", "kyouhapython"] {
+            XCTAssertEqual(self.typed(keys, finish: true).convertTarget.last, "n", keys)
+        }
+        // 途中にカーソルがあるときは替えない
+        var composing = self.typed("sinbun")
+        _ = composing.moveCursorFromCursorPosition(count: -1)
+        XCTAssertFalse(HaniWordAutoEnglish.closeTrailingN(of: &composing))
+        // 1 段目の左のキーで選ぶ入力などでは n のまま
+        var english = HaniWordAutoEnglish()
+        composing = ComposingText()
+        self.type("sinbun", english: &english, composing: &composing)
+        _ = english.finish(composingText: &composing, closesTrailingN: false)
+        XCTAssertEqual(composing.convertTarget, "しんぶn")
+        // 続けて打った字は、入力中の字と打った列の対応を保ったまま入る
+        XCTAssertTrue(english.finish(composingText: &composing))
+        english.willInput("w", inputStyle: .roman2kana, composingText: composing, textBefore: nil)
+        XCTAssertTrue(english.valid)
+    }
+
     func testCursorMoveStopsDetection() {
         var english = HaniWordAutoEnglish()
         var composing = ComposingText()
