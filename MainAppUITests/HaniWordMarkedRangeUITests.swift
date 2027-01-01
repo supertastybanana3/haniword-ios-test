@@ -675,7 +675,9 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
             XCTAssertNotNil(typed.marked, "\(label): 入力中にならない \(typed.raw)")
             // 候補の字の高さ。列は 1 段目のすぐ上にあり、その上にはツールバーがある
             let first = app.descendants(matching: .any).matching(identifier: "keyboard-candidate-0").firstMatch
-            let barY = first.exists ? first.frame.midY : q.y - (a.y - q.y) / 2 - 21
+            // 枠がキーボードの中の位置で返る機械では使わず、キーの並びから決める
+            let computed = q.y - (a.y - q.y) / 2 - 21
+            let barY = first.exists && (first.frame.midY - computed).magnitude < 30 ? first.frame.midY : computed
             log(scenario, "\(label)_bar y=\(barY)", typed)
             tap(app, CGPoint(x: x, y: barY))
             let committed = state(app)
