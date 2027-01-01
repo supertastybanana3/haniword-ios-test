@@ -43,7 +43,7 @@ public enum HaniWordMistapUndo {
             return false
         }
         let elapsed: TimeInterval = now.timeIntervalSince(committedAt)
-        let gap: TimeInterval = abs(tap.at.timeIntervalSince(committedAt))
+        let gap: TimeInterval = tap.at.timeIntervalSince(committedAt).magnitude
         return elapsed >= 0 && elapsed <= Self.window && gap <= Self.tapTolerance
     }
 }
