@@ -197,14 +197,21 @@ extension Kana2Kanji {
         return self.connecting(nodes, after: head)
     }
 
-    /// HaniWord: 語の並びを head のあとにつなぎ直した道と候補 (値は語の値とつながりの値から数え直す)
-    private func connecting(_ nodes: [RegisteredNode], after head: RegisteredNode) -> (RegisteredNode, Candidate) {
-        let node = nodes.reduce(head) { previous, node in
-            RegisteredNode(
-                data: node.data,
-                registered: previous,
-                totalValue: previous.totalValue + self.dicdataStore.getCCValue(previous.data.rcid, node.data.lcid) + node.data.value(),
-                range: node.range
+    /// HaniWord: 語の並びを head のあとにつなぎ直した道と候補。値は語の値とつながりの値から数え直す。
+    /// 格子の道と同じく、途中の語の値には次の語とのつながりの値まで入れる (updateNextNodes)。予測候補はその分を引いてから続きの語を足すので、
+    /// 入れないと、つなぎ直した道から作った予測候補 (再選スルーし) だけが高くなり、変換の 1 番 (再選する) を越える
+    func connecting(_ nodes: [RegisteredNode], after head: RegisteredNode) -> (RegisteredNode, Candidate) {
+        var node = head
+        for (i, next) in nodes.enumerated() {
+            let connection = i == 0 ? self.dicdataStore.getCCValue(head.data.rcid, next.data.lcid) : 0
+            let following = i + 1 < nodes.count
+                ? self.dicdataStore.getCCValue(next.data.rcid, nodes[i + 1].data.lcid)
+                : -HaniWordLearningLift.danglingLift(of: next.data)
+            node = RegisteredNode(
+                data: next.data,
+                registered: node,
+                totalValue: node.totalValue + connection + next.data.value() + following,
+                range: next.range
             )
         }
         return (node, self.processClauseCandidate(node.getCandidateData()))
