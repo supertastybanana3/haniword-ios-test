@@ -1,7 +1,7 @@
 # 出どころ: HaniWord の Windows 版のリポジトリ
-commit: 43cb0ee6860eeb232208f039f24fca85f50fdee4
-subject: せ を ce と綴った並びを、かなと読む側の値を上げる (終わりが s の英単語と、助詞の は の切れ目を比べる時だけ)
-date: 2026-12-30 02:44:45 +0900
+commit: 21fdb25dde411e66a6e7f7e6457e4bcd52a8fa33
+subject: Merge branch 'b/koopen' into b/r19 (1 打前の画面で見えていた韓国語は、打ち終えるまで見せたままにする)
+date: 2026-12-30 07:02:19 +0900
 
 # upstream/engine/ <- crates/client/src/engine/ (patches/non_windows.patch を当てたもの)
 07e90e7e8a943bacfb1ec15a13c4fd04cc51fb88  auto_english.rs
@@ -24,6 +24,14 @@ bdb374d493e3fc72d1824f4764e4ed70886e9498  japanese_reading_values.txt
 abe9a340de844e4085d0c5f9d6fc7ff906f8e236  capital_initials.txt
 ea2ede932247f5f0f4b4865730d3d4c08041944e  noun_tails.txt
 070f5f4f17bdd523e9917807a676fde1e098e7fb  ja_latin_words.txt
+a703800cac2b43c1888f1d37134fea1139f2b3e8  embedded.rs
+1d9f375b885fb9eefb8da868d3ab28f3ac57e7cc  hangul.rs
+1469bbec9a4c3d2dabd6caf9a57cf325d13ba855  kanji_initials.rs
+ccf6e190de93d250d6c16dd4ce705d1727d128a3  lane_offer.rs
+4b65bcf747a61731d7f2e27e01335cfcf652e1f2  pinyin.rs
+9e2fe5469013890baf5da1dcdfc9690f0ada2fb7  zh_pairs.rs
+cfa194550da37daa683fb46b2cab312ba5a639e0  zh_heads.txt
+09e576724790558d7d59d41823c834ca82a917e2  embedded_shown.rs (切り出し)
 
 # AzooKeyCore/Sources/HaniWordEnglish/Tables/ <- リポジトリ直下 (手を加えない)
 2c3ebc7493cfdd90234c24f2c0b6f471445f823d  english_words_scowl.txt
@@ -42,6 +50,14 @@ c1ac90c66bf14566a37af2c71d039754d3d9e08d  initial_words.txt
 c2bdd02c6ff7581f5498e5195e37f7576f4dea42  kana_ngrams.bin
 562ec7df17753481162f2b993e2dbd47cea77b2f  ENGLISH_CONTEXT_COPYRIGHT.txt
 e49dc1664903f5ece9819a88ea920d65337d37ae  SCOWL_COPYRIGHT.txt
+409a4399c7d437d4aab3c096bfb798d934dd3189  zh_essay.tsv
+4e18fca54d88ccd3bffc7f20ddd6a414aed467b4  zh_cedict.tsv
+54807d19fb4f5069b9f43ed7e5d7edc418103226  zh_counts.tsv
+a25aedd0bafa0161b31ea5c17577ef162724759c  zh_pairs.bin
+a54d02d8b2a9fb9ba817a46fe180b9a7a1e297a0  ko_words.tsv
+ce002c51f63603cfaae71c9fcdab22bccd70ce28  kanji_initials.tsv
+fb7ecb40972dfeb1237a1e6e5a5061e97400f14c  kanji_initials_zh.tsv
+f8caf3efe3aa956cacba6ad5a6ace0c494d8b6b7  english_before_zh_ko.txt
 
 f153696d4826f17d523e1902c4884aee21259fd0  EXTRA_DICTIONARIES_LICENSE.txt (<- extra_dictionaries/LICENSE.txt)
 
@@ -55,11 +71,14 @@ f153696d4826f17d523e1902c4884aee21259fd0  EXTRA_DICTIONARIES_LICENSE.txt (<- ext
 auto_english.rs   known_latin_word: 英字の語が表・覚えた語にあるか (打ち間違いの候補で、英字に決まった所に 1 字足すかを決める。ffi.rs の hw_english_known_word)
 next_word.rs      map_file: unix (iOS・Linux) では mmap で読み取り専用に写像する (次の語の表は 20MB ほどあり、キーボードの拡張のメモリの上限に響く)。
                   写像できなければ読んで持つ形に戻る。Windows でも unix でもないときは読んで持つ形のまま
+pinyin.rs         元の表 3 つは写像で読み、合わせる間の行を位置と回数だけで持つ (読む間のメモリの山を減らす。できる表は同じ)
+kanji_initials.rs・embedded.rs・pinyin.rs  試験が読む表の場所を、iPad 版の Tables にする
 romaji_style.rs   学習の控えのファイルの錠 (FileLock) は Windows だけ。input.rs の場所を #[path] で示す
 そのほか          dll_dir など、Windows の API を呼ぶ所の分け
 
 # 写していない Windows 版の部品の代わり (src/engine/mod.rs)
-embedded・korean_lane: 中国語・韓国語の打ち分けの部品。iPad 版には無いので、設定がオフのときと同じ答えを返す形だけ置いた。
-    日本語として読んだ値段 (embedded.rs の japanese_cost) だけは、通る所を src/engine/japanese_cost.rs に写し、同じ表 (kana_ngrams.bin) を引く。
-    embedded.rs の値段・打ち方・分け方の残し方が替わったら、ここも合わせる
-    Windows 版はカタカナ語の元の英単語の表 (english_words.tsv) の語も英単語とみるが、iPad 版にはその表を入れていない (違いが出るのは、つなげて打った英語の句 24,020 のうち 17)
+korean_lane: 中国語・韓国語を使うかの設定。アプリの中の「中韓メモ帳」の画面が出ている間だけオンにする (src/lanes.rs の hw_lanes_set)。
+    オフのときは、見分け (embedded・embedded_shown) は何も返さない
+lanes.rs: Windows 版の composition.rs の apply_auto_english のうち、中国語・韓国語の範囲を引き継ぐ所と、変換の一覧に足す候補の所
+英単語の表 (english_words.tsv): Windows 版はカタカナ語の元の英単語の表の語も英単語とみるが、iPad 版にはその表を入れていない
+    (違いが出るのは、つなげて打った英語の句 24,020 のうち 17)

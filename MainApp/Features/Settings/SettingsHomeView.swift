@@ -59,6 +59,14 @@ struct SettingsHomeView: View {
                 }
                 .searchKeys("ライブ変換", "自動変換", "自動確定")
 
+                // HaniWord: 中国語・韓国語の入力を試すメモ帳
+                Section("中国語・韓国語") {
+                    NavigationLink("中韓メモ帳") {
+                        HaniWordLanguageTrialView()
+                    }
+                }
+                .searchKeys("中国語", "韓国語", "ピンイン", "ハングル", "メモ帳")
+
                 Section("近いキーの打ち間違い") {
                     BoolSettingView(.haniwordNeighborKeyCandidates)
                     BoolSettingView(.haniwordTouchAdaptation)

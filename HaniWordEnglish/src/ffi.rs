@@ -28,14 +28,14 @@ thread_local! {
     static CHAR_BEFORE: Cell<Option<char>> = const { Cell::new(None) };
 }
 
-unsafe fn text_arg<'a>(p: *const c_char) -> Option<&'a str> {
+pub(crate) unsafe fn text_arg<'a>(p: *const c_char) -> Option<&'a str> {
     if p.is_null() {
         return None;
     }
     CStr::from_ptr(p).to_str().ok()
 }
 
-fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {
+pub(crate) fn guarded<T>(fallback: T, f: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or(fallback)
 }
 
@@ -67,7 +67,7 @@ pub unsafe extern "C" fn hw_english_init(resource_dir: *const c_char, data_dir: 
             let _ = auto_english::english_name_case("einstein");
             let _ = auto_english::initial_word_case("j", "ri-gu");
             // かなの並びの割合の表と、かなの打ち方の表 (つなげて打った英語の句を分けるときに引く)
-            let _ = crate::engine::japanese_cost::japanese_cost("kaku");
+            let _ = crate::engine::embedded::japanese_cost("kaku");
         });
         if ok.is_ok() {
             READY.store(true, Ordering::Release);
@@ -93,7 +93,13 @@ pub unsafe extern "C" fn hw_english_begin(text_before: *const c_char, reached_st
     guarded((), || {
         CHAR_BEFORE.set(before.as_deref().and_then(|t| t.chars().last()));
         auto_english::set_text_before(before.as_deref().map(|t| (t, reached_start)));
+        crate::lanes::reset();
     });
+}
+
+/// 入力を始めたときのキャレットの直前の字
+pub(crate) fn char_before() -> Option<char> {
+    CHAR_BEFORE.get()
 }
 
 /// 入れ直す 1 切れ
@@ -119,10 +125,17 @@ pub struct Plan {
 /// Windows 版の apply_auto_english (composition.rs) の組み立て方の部分。ipc に入れる代わりに切れを並べて返す。
 /// 英字の語も無く、前の打鍵でも英字が無かったら None (入れ直さない)
 pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_before: Option<char>) -> Option<Plan> {
-    use auto_english::{canonical_case, has_english, runs, segment_finishing_with_spaces};
+    use auto_english::segment_finishing_with_spaces;
     // 打ち終えたときは、空白なしで打った英語の句の語の切れ目 (打った列のバイトの位置) に半角の空白を入れる。
     // 打っている途中も、製品名の表の綴り (aftereffects) は表記 (After Effects) にして見せる
     let (tokens, spaces) = if finishing { segment_finishing_with_spaces(typed) } else { auto_english::segment_with_products(typed) };
+    plan_from_tokens(typed, tokens, spaces, english_active, char_before, &[])
+}
+
+/// 区切った列からの組み立て方。ranges: 打った列の中の位置と、そこから始まる英字の語の代わりに入れる字 (韓国語・中国語の範囲。lanes.rs)
+pub(crate) fn plan_from_tokens(typed: &str, tokens: Vec<auto_english::Token>, spaces: Vec<usize>, english_active: bool, char_before: Option<char>,
+    ranges: &[(usize, String)]) -> Option<Plan> {
+    use auto_english::{canonical_case, has_english, runs};
     let english = has_english(&tokens);
     if !english && !english_active {
         return None;
@@ -143,6 +156,10 @@ pub fn insertion_plan(typed: &str, finishing: bool, english_active: bool, char_b
     for (k, (text, kind)) in all_runs.iter().cloned().enumerate() {
         let start = offset;
         offset += text.len();
+        if let Some((_, shown)) = ranges.iter().find(|(at, _)| *at == start) {
+            pieces.push(Piece::Direct(shown.clone()));
+            continue;
+        }
         match kind {
             TokenKind::English => {
                 // 決まった表記に直す (github → GitHub)。普通の英単語と同じ綴りの名前 (windows・zoom) は、和文にすき間なくつながっているときだけ

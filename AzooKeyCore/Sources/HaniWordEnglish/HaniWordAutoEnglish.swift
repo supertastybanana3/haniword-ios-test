@@ -55,6 +55,39 @@ public struct HaniWordAutoEnglish: Sendable {
     /// 最後に入れ直したときの、大文字小文字のもう一方の形 (Windows 版の Composition::case_alternates。入れ直すたびに作り直す)
     private var lastCaseAlternates: [CaseAlternate] = []
 
+    /// 韓国語・中国語を使っているか (アプリの中の試し書きの画面でだけオン)
+    public private(set) var lanesOn = false
+    private var laneLanguages = (korean: false, chinese: false)
+    /// いまの入力の、韓国語・中国語の範囲と候補
+    private var lastLanes: HaniWordLanes?
+
+    /// いまの入力の、韓国語・中国語の範囲と候補 (打った列と入力中の文字列の対応が崩れたら無し)
+    public var lanes: HaniWordLanes? {
+        self.valid ? self.lastLanes : nil
+    }
+
+    /// 韓国語・中国語を使うかを替える。入力の途中では替えない
+    public mutating func setLanes(korean: Bool, chinese: Bool, composingText: ComposingText) {
+        let on = korean || chinese
+        guard composingText.isEmpty, on != self.lanesOn else {
+            return
+        }
+        self.lanesOn = on
+        self.laneLanguages = (korean, chinese)
+        self.lastLanes = nil
+        hw_lanes_set(korean, chinese)
+    }
+
+    /// 打った列の組み立て方。韓国語・中国語を使っていて、その範囲か候補があればそちらを使う
+    private mutating func typedPlan(finishing: Bool = false, active: Bool, otherwise: (UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?) -> Plan? {
+        self.lastLanes = nil
+        if self.lanesOn, let found = HaniWordLanes.plan(self.typed, finishing: finishing, englishActive: active) {
+            self.lastLanes = found.lanes
+            return found.plan
+        }
+        return Self.decode(self.typed.withCString { otherwise($0) })
+    }
+
     /// 今の入力中の文字列の、英字の語の大文字小文字のもう一方の形 (打った列と入力中の文字列の対応が崩れたら空)
     public var caseAlternates: [CaseAlternate] {
         self.valid ? self.lastCaseAlternates : []
@@ -230,6 +263,7 @@ public struct HaniWordAutoEnglish: Sendable {
             self.valid = true
             self.englishActive = false
             self.lastCaseAlternates = []
+            self.lastLanes = nil
             self.charBefore = textBefore?.last
             withOptionalCString(textBefore) { hw_english_begin($0, textBefore?.isEmpty ?? false) }
             hw_script_reset()
@@ -262,6 +296,7 @@ public struct HaniWordAutoEnglish: Sendable {
             self.valid = true
             self.englishActive = false
             self.lastCaseAlternates = []
+            self.lastLanes = nil
             self.charBefore = textBefore?.last
             withOptionalCString(textBefore) { hw_english_begin($0, textBefore?.isEmpty ?? false) }
             hw_script_reset()
@@ -323,6 +358,7 @@ public struct HaniWordAutoEnglish: Sendable {
             // "0": 何も入れない ({ } の閉じ)
             break
         }
+        self.lastLanes = nil
         self.expected = composingText
         return true
     }
@@ -334,7 +370,7 @@ public struct HaniWordAutoEnglish: Sendable {
             return
         }
         let active = self.englishActive
-        guard let plan = self.typed.withCString({ Self.decode(hw_english_plan($0, false, active)) }) else {
+        guard let plan = self.typedPlan(active: active, otherwise: { hw_english_plan($0, false, active) }) else {
             // 入れ直さない (英字の語が無い) ときは、もう一方の形も無い
             self.lastCaseAlternates = []
             return
@@ -353,17 +389,20 @@ public struct HaniWordAutoEnglish: Sendable {
             return false
         }
         let active = self.englishActive
-        let keep = self.typed.withCString { hw_english_backspace($0, active) }
+        let laneKeep = self.lanesOn ? self.typed.withCString { hw_lanes_backspace($0) } : -2
+        let keep = laneKeep == -2 ? self.typed.withCString { hw_english_backspace($0, active) } : laneKeep
         guard keep >= 0, let kept = String(self.typed.utf8.prefix(keep)) else {
             self.valid = false
             return false
         }
         self.typed = kept
+        // 消す前の列の候補を残さない
+        self.lastLanes = nil
         guard active else {
             // 英字が無ければ、変換器がかなを 1 字消すのに任せる (打った文字の列は Rust が合わせた)
             return false
         }
-        if let plan = self.typed.withCString({ Self.decode(hw_english_plan($0, false, true)) }) {
+        if let plan = self.typedPlan(active: true, otherwise: { hw_english_plan($0, false, true) }) {
             self.apply(plan, to: &composingText)
         } else {
             var rebuilt = ComposingText()
@@ -388,13 +427,15 @@ public struct HaniWordAutoEnglish: Sendable {
         }
         let pendingLatin = composingText.convertTarget.last.map { $0.isASCII && $0.isLetter } ?? false
         let active = self.englishActive
-        guard let plan = self.typed.withCString({ Self.decode(hw_english_finish_plan($0, active, pendingLatin)) }) else {
-            return false
+        let lanesBefore = self.lastLanes
+        guard let plan = self.typedPlan(finishing: true, active: active, otherwise: { hw_english_finish_plan($0, active, pendingLatin) }) else {
+            // 入れ直さなくても、中国語・韓国語の候補が替わったら変換し直す
+            return self.lastLanes != lanesBefore
         }
         let before = composingText
         self.apply(plan, to: &composingText)
         self.expected = composingText
-        return composingText != before
+        return composingText != before || self.lastLanes != lanesBefore
     }
 
     /// 入力中にふつうの空白キー (次候補キーを使わない設定。iPad の版の既定) を押したとき、確定の前に呼ぶ。
@@ -428,6 +469,7 @@ public struct HaniWordAutoEnglish: Sendable {
             self.valid = false
             self.englishActive = false
             self.lastCaseAlternates = []
+            self.lastLanes = nil
             self.expected = remaining
         } else {
             // 頭の文節だけを確定した。残りの要素から、打った文字の列を作り直す
@@ -453,6 +495,10 @@ public struct HaniWordAutoEnglish: Sendable {
     /// 空白 (次候補) を押したとき、変換に回さず確定して半角の空白を入れるか (英字だけを打っている。Windows 版の english_only_at_boundary)
     public func englishOnlyAtBoundary(composingText: ComposingText) -> Bool {
         guard !composingText.isEmpty, composingText.isAtEndIndex else {
+            return false
+        }
+        // 韓国語・中国語が 1 番の候補なら、空白は候補を選ぶ
+        if let lanes = self.lanes, lanes.place == 0, !lanes.items.isEmpty {
             return false
         }
         let typed: String? = self.valid ? self.typed : nil
@@ -513,6 +559,11 @@ public struct HaniWordAutoEnglish: Sendable {
                 self.valid = false
                 return
             }
+            if self.lanesOn && c.isLetter && !c.isASCII {
+                // ハングル・漢字になった所が残った: 打ったキーには戻せない
+                self.valid = false
+                return
+            }
             if element.inputStyle == .direct && c.isASCII && c.isLetter {
                 english = true
             }
@@ -520,6 +571,20 @@ public struct HaniWordAutoEnglish: Sendable {
         }
         self.typed = typed
         self.englishActive = english
+        self.lastLanes = nil
+        if self.lanesOn {
+            // 残った列を、初めから打った物として見る (入力中の文字列は次の打鍵で入れ直す)
+            hw_lanes_set(self.laneLanguages.korean, self.laneLanguages.chinese)
+            self.lastLanes = HaniWordLanes.plan(typed, finishing: false, englishActive: english)?.lanes
+        }
+    }
+
+    /// 韓国語・中国語の候補を一覧に入れる
+    public func insertLaneCandidates(_ candidates: inout [Candidate], composingText: ComposingText) {
+        guard let lanes = self.lanes, composingText == self.expected else {
+            return
+        }
+        lanes.insert(into: &candidates, typed: self.typed, composingText: composingText)
     }
 
     private mutating func apply(_ plan: Plan, to composingText: inout ComposingText) {

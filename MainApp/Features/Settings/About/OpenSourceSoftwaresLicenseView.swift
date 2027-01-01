@@ -198,6 +198,15 @@ struct OpenSourceSoftwaresLicenseView: View {
                     FallbackLink(verbatim: "ZenzInfer", destination: "https://github.com/nuskey8/ZenzInfer")
                     Text(license_zenzinfer)
                 }
+                Section {
+                    Text(verbatim: "CC-CEDICT・rime-essay・Unihan・OpenCC・FineWeb-2").font(.title).padding()
+                    Text("中韓メモ帳の中国語・韓国語の語の表は、CC-CEDICT、rime-essay、Unihan、OpenCC、FineWeb-2から作成したものです。表ごとの出典と許諾は、ソースコードのDATA_SOURCES.txtに書いてあります。")
+                    FallbackLink(verbatim: "CC-CEDICT (CC BY-SA 4.0)", destination: "https://www.mdbg.net/chinese/dictionary?page=cc-cedict")
+                    FallbackLink(verbatim: "rime-essay (LGPL-3.0)", destination: "https://github.com/rime/rime-essay")
+                    FallbackLink(verbatim: "Unihan (Unicode License V3)", destination: "https://www.unicode.org/license.txt")
+                    FallbackLink(verbatim: "OpenCC (Apache License 2.0)", destination: "https://github.com/BYVoid/OpenCC")
+                    FallbackLink(verbatim: "FineWeb-2 (ODC-By 1.0)", destination: "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2")
+                }
                 Group {
                     Section {
                         Text(verbatim: "Swift Algorithms").font(.title).padding()

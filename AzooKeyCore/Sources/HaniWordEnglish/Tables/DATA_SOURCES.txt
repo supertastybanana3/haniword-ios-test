@@ -43,3 +43,15 @@ HaniWord の英字の打ち分けが読む表の出典 (HaniWord の Windows 版
 - next_words/next_en.hwn (英語の句を語ごとに分けるときに引く、次の語の表): Windows 版の配布物の next_words/next_en.hwn と同じファイル (SHA-256 は next_words/SHA256SUMS.txt)。
   FineWeb (sample-10BT、ODC-By 1.0。Common Crawl の利用規約にも従う) と Tatoeba (CC BY 2.0 FR、一部 CC0) の英語の文の、隣り合う 2 語の数から作った表で、
   候補にする語は english_words_scowl.txt・english_words_context.txt・english_terms.txt の語。表には語の組と点数だけが入り、文章そのものは入っていない。このファイルは CC BY-SA 4.0。
+- 中国語・韓国語を試すメモ帳 (アプリの設定の「中韓メモ帳」) が使う表。HaniWord の Windows 版と同じファイルで、許諾が別なので混ぜずに置き、読み込むときにメモリの中で合わせる:
+  - zh_essay.tsv (拼音で引く中国語の語・回数・読み): rime-essay (https://github.com/rime/rime-essay の e0519d0) の語と回数を OpenCC 1.4.2 (Apache License 2.0、OPENCC_LICENSE.txt) で簡体字に直し、
+    Unihan 17.0.0 (Unicode License V3、UNICODE_LICENSE.txt) の読みを付けたもの。LGPL-3.0 (RIME_ESSAY_LICENSE.txt・GPL-3.0.txt)。
+  - zh_cedict.tsv (拼音で引く中国語の語・読み): CC-CEDICT (https://www.mdbg.net/chinese/dictionary?page=cc-cedict) の簡体字の語と拼音から作成。CC BY-SA 4.0。
+  - zh_counts.tsv (zh_essay.tsv に回数の無い語の回数): 語は CC-CEDICT (CC BY-SA 4.0)、回数は FineWeb-2 (ODC-By 1.0。Common Crawl の利用規約にも従う) の一部の文書から。
+    文を語に切るのに zh_essay.tsv (LGPL-3.0) と zh_cedict.tsv を使った。CC BY-SA 4.0。
+  - zh_pairs.bin (隣どうしの中国語の語の点。文も語も入っていない): 回数は FineWeb-2 (ODC-By 1.0) から。文を語に切るのに zh_essay.tsv (LGPL-3.0) と zh_cedict.tsv (CC BY-SA 4.0) を使った。
+  - ko_words.tsv (よく使う韓国語の語と回数): FineWeb-2 (ODC-By 1.0) の韓国語の一部の文書から。
+  - kanji_initials.tsv (日本の漢字の語を拼音の頭の字で引く表): 語・読み・値は azooKey の辞書 (Apache License 2.0)、頭の字は OpenCC 1.4.2 (Apache License 2.0) と Unihan 17.0.0 (Unicode License V3)。
+  - kanji_initials_zh.tsv (上の語のうち、中国語の読みでは頭の字の並びが変わる語): CC-CEDICT (CC BY-SA 4.0)、Unihan 17.0.0、azooKey の辞書、OpenCC 1.4.2 から。CC BY-SA 4.0。
+  - english_before_zh_ko.txt (中国語・韓国語より英字を先にする語): 語の選びは wordfreq 3.1.1 (CC BY-SA 4.0)、回数は FineWeb-2 (ODC-By 1.0)、外す語を決めるのに上の表を使った。
+  - 判定の Rust に組み込んだ zh_heads.txt (句の頭に来やすい中国語の 1 字の語): FineWeb-2 (ODC-By 1.0) の一部の文書から数えて選んだもの。

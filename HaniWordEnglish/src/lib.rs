@@ -8,4 +8,5 @@ pub mod debug_log;
 pub mod engine;
 pub mod ffi;
 pub mod guard;
+pub mod lanes;
 pub mod platform;

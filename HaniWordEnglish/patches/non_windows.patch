@@ -1,7 +1,7 @@
 diff -ruN a/upstream/engine/auto_english.rs b/upstream/engine/auto_english.rs
 --- a/upstream/engine/auto_english.rs
 +++ b/upstream/engine/auto_english.rs
-@@ -65,6 +65,13 @@
+@@ -67,6 +67,13 @@
  }
  
  /// この DLL (azookey.dll) が置かれているフォルダ。DllModule のロックを使わず、DLL 自身のアドレスから求める
@@ -15,7 +15,7 @@ diff -ruN a/upstream/engine/auto_english.rs b/upstream/engine/auto_english.rs
  pub(crate) fn dll_dir() -> Option<std::path::PathBuf> {
      use windows::{
          core::PCWSTR,
-@@ -803,6 +810,12 @@
+@@ -1224,6 +1231,12 @@
      tokens.iter().all(|t| t.kind == TokenKind::Romaji) && !flags.iter().any(|f| *f)
  }
  
@@ -39,6 +39,30 @@ diff -ruN a/upstream/engine/diacritics.rs b/upstream/engine/diacritics.rs
  pub fn note_key(vkey: usize, lparam: isize) {
      use windows::Win32::UI::WindowsAndMessaging::{GetMessageExtraInfo, GetMessageTime};
      let (time, extra) = unsafe { (GetMessageTime(), GetMessageExtraInfo().0 as usize) };
+diff -ruN a/upstream/engine/embedded.rs b/upstream/engine/embedded.rs
+--- a/upstream/engine/embedded.rs
++++ b/upstream/engine/embedded.rs
+@@ -395,7 +395,7 @@
+ #[cfg(test)]
+ pub(crate) fn kana_cost_for_tests(typed: &str) -> Option<f64> {
+     static REAL: OnceLock<Option<Kana>> = OnceLock::new();
+-    cheapest(REAL.get_or_init(|| Kana::parse(include_bytes!("../../../../kana_ngrams.bin"))).as_ref()?, typed, &|_| English::No, &|_| false)
++    cheapest(REAL.get_or_init(|| Kana::parse(include_bytes!("../../../AzooKeyCore/Sources/HaniWordEnglish/Tables/kana_ngrams.bin"))).as_ref()?, typed, &|_| English::No, &|_| false)
+ }
+ 
+ fn cheapest(kana: &Kana, typed: &str, english: &dyn Fn(&str) -> English, name: &dyn Fn(&str) -> bool) -> Option<f64> {
+diff -ruN a/upstream/engine/kanji_initials.rs b/upstream/engine/kanji_initials.rs
+--- a/upstream/engine/kanji_initials.rs
++++ b/upstream/engine/kanji_initials.rs
+@@ -184,7 +184,7 @@
+     /// 拼音の頭の字にならない i・u・v で始まる行は、配る表に無い (英語の i'm・i'd は、2 字でも日本の漢字の語にならない)
+     #[test]
+     fn no_row_begins_with_a_letter_that_begins_no_syllable() {
+-        for table in [include_str!("../../../../kanji_initials.tsv"), include_str!("../../../../kanji_initials_zh.tsv")] {
++        for table in [include_str!("../../../AzooKeyCore/Sources/HaniWordEnglish/Tables/kanji_initials.tsv"), include_str!("../../../AzooKeyCore/Sources/HaniWordEnglish/Tables/kanji_initials_zh.tsv")] {
+             assert!(table.lines().count() > 100 && !table.lines().any(|line| line.starts_with(['i', 'u', 'v'])));
+         }
+     }
 diff -ruN a/upstream/engine/next_word.rs b/upstream/engine/next_word.rs
 --- a/upstream/engine/next_word.rs
 +++ b/upstream/engine/next_word.rs
@@ -83,6 +107,134 @@ diff -ruN a/upstream/engine/next_word.rs b/upstream/engine/next_word.rs
  pub(crate) fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
      use windows::{
          core::HSTRING,
+diff -ruN a/upstream/engine/pinyin.rs b/upstream/engine/pinyin.rs
+--- a/upstream/engine/pinyin.rs
++++ b/upstream/engine/pinyin.rs
+@@ -82,38 +82,44 @@
+     /// zh_essay.tsv・zh_counts.tsv・zh_cedict.tsv の中身を合わせて作る (決まりは tools/zh_pinyin/zh_tables.md)。CC-CEDICT にある語は、読みを
+     /// CC-CEDICT、回数を essay と counts の大きい方から取る。無い語は essay の行のまま。# の行・形の合わない行は飛ばす
+     pub fn merged(essay: &str, counts: &str, cedict: &str) -> Table {
++        // iPad 版の手直し (UPSTREAM.txt): 読み込む間のメモリの山を減らすため、行は元の表の位置と回数だけで持つ (できる表は同じ)
++        let sources = [essay, counts, cedict];
+         // CC-CEDICT の語に番号を付ける (同じ語の行は同じ番号)
+         let mut words: Vec<Known> = vec![];
+-        let mut ids: HashMap<&str, usize> = HashMap::with_capacity(cedict.len() / 24);
+-        let mut cedict: Vec<(Row, usize)> = cedict.lines().filter_map(parse_row).map(|row| {
+-            let id = *ids.entry(row.word).or_insert(words.len());
+-            if id == words.len() {
++        let mut ids: HashMap<&str, u32> = HashMap::with_capacity(cedict.len() / 24);
++        for row in cedict.lines().filter_map(parse_row) {
++            let next = words.len() as u32;
++            if *ids.entry(row.word).or_insert(next) == next {
+                 words.push(Known::default());
+             }
+-            (row, id)
+-        }).collect();
+-        let mut rows: Vec<Row> = Vec::with_capacity(essay.len() / 24);
+-        for (text, added) in [(essay, false), (counts, true)] {
+-            for row in text.lines().filter_map(parse_row) {
++        }
++        let mut rows: Vec<Placed> = Vec::with_capacity(essay.len() / 24 + cedict.len() / 24);
++        for source in [0, 1] {
++            for (at, row) in placed_rows(sources[source]) {
+                 match ids.get(row.word) {
+-                    Some(&id) => words[id].add(&row, added),
+-                    None => rows.push(row),
++                    Some(&id) => words[id as usize].add(&row, source == 1),
++                    None => rows.push(Placed { count: row.count, at, source: source as u8 }),
+                 }
+             }
+         }
+-        for (row, id) in cedict.iter().filter(|(row, _)| one_letter(row.word)) {
+-            words[*id].weights += words[*id].weight(row.spelling);
+-        }
+-        for (row, id) in &mut cedict {
+-            row.count = words[*id].count(row.spelling);
+-            row.old = (words[*id].old < words[*id].top).then_some(words[*id].old);
++        for (_, row) in placed_rows(cedict).filter(|(_, row)| one_letter(row.word)) {
++            let id = ids[row.word] as usize;
++            words[id].weights += words[id].weight(row.spelling);
+         }
+-        rows.extend(cedict.into_iter().map(|(row, _)| row));
++        rows.extend(placed_rows(cedict).map(|(at, row)| Placed { count: words[ids[row.word] as usize].count(row.spelling), at, source: 2 }));
+         // 頭の字の並びの順。同じ並びの中は回数の多い順、同じ回数は表の順
+-        rows.sort_by(|a, b| a.key.cmp(b.key).then(b.count.cmp(&a.count)));
++        let key = |row: &Placed| key_at(sources[row.source as usize], row.at);
++        rows.sort_unstable_by(|a, b| key(a).cmp(key(b)).then(b.count.cmp(&a.count)).then((a.source, a.at).cmp(&(b.source, b.at))));
+         let mut table = Table { text: String::with_capacity(essay.len()), rows: Vec::with_capacity(rows.len()), ..Table::default() };
+-        for row in &rows {
+-            table.push(row);
++        for placed in &rows {
++            let rest = &sources[placed.source as usize][placed.at as usize..];
++            let Some(mut row) = parse_row(rest.lines().next().unwrap_or_default()) else { continue };
++            row.count = placed.count;
++            if placed.source == 2 {
++                let known = &words[ids[row.word] as usize];
++                row.old = (known.old < known.top).then_some(known.old);
++            }
++            table.push(&row);
+         }
+         table.text.shrink_to_fit();
+         table.rows.shrink_to_fit();
+@@ -254,6 +260,22 @@
+     old: Option<u64>,
+ }
+ 
++/// 並べ替える間の 1 行: 元の表 (0 = essay、1 = counts、2 = CC-CEDICT) の中の位置と、回数
++struct Placed {
++    count: u64,
++    at: u32,
++    source: u8,
++}
++
++/// 読める行と、その位置
++fn placed_rows(text: &str) -> impl Iterator<Item = (u32, Row<'_>)> {
++    text.split_inclusive('\n').scan(0u32, |next, line| {
++        let at = *next;
++        *next += line.len() as u32;
++        Some((at, line))
++    }).filter_map(|(at, line)| parse_row(line.lines().next().unwrap_or_default()).map(|row| (at, row)))
++}
++
+ /// 行を読む。回数が無ければ 0。# の行と欄の足りない行は None
+ fn parse_row(line: &str) -> Option<Row<'_>> {
+     let mut fields = line.split('\t');
+@@ -1442,8 +1464,9 @@
+         let dir = std::env::var("AZK_WORDS_DIR").ok().map(std::path::PathBuf::from);
+         #[cfg(not(test))]
+         let dir = super::auto_english::dll_dir();
+-        let read = |name: &str| dir.as_ref().and_then(|dir| std::fs::read_to_string(dir.join(name)).ok()).unwrap_or_default();
+-        let mut table = Table::merged(&read("zh_essay.tsv"), &read("zh_counts.tsv"), &read("zh_cedict.tsv"));
++        // iPad 版の手直し (UPSTREAM.txt): 読み込む間のメモリの山を減らすため、元の表は写像で読む
++        let read = |name: &str| dir.as_ref().and_then(|dir| super::next_word::map_file(&dir.join(name))).and_then(|bytes| std::str::from_utf8(bytes).ok()).unwrap_or_default();
++        let mut table = Table::merged(read("zh_essay.tsv"), read("zh_counts.tsv"), read("zh_cedict.tsv"));
+         // 文を選ぶ隣どうしの語の表。無い・形が合わないときは、語の回数だけで並べる
+         table.pairs = dir.as_ref().and_then(|dir| super::next_word::map_file(&dir.join("zh_pairs.bin"))).and_then(super::zh_pairs::Pairs::parse);
+         table
+@@ -1605,9 +1628,9 @@
+ 
+     /// 配る 3 つの表を合わせた物。隣どうしの語の表も
+     fn shipped_table() -> Table {
+-        let mut table = Table::merged(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../zh_essay.tsv")), include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../zh_counts.tsv")),
+-                                      include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../zh_cedict.tsv")));
+-        table.pairs = super::super::zh_pairs::Pairs::parse(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../zh_pairs.bin")));
++        let mut table = Table::merged(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../AzooKeyCore/Sources/HaniWordEnglish/Tables/zh_essay.tsv")), include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../AzooKeyCore/Sources/HaniWordEnglish/Tables/zh_counts.tsv")),
++                                      include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../AzooKeyCore/Sources/HaniWordEnglish/Tables/zh_cedict.tsv")));
++        table.pairs = super::super::zh_pairs::Pairs::parse(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../AzooKeyCore/Sources/HaniWordEnglish/Tables/zh_pairs.bin")));
+         table
+     }
+ 
+@@ -1638,8 +1661,8 @@
+         for (typed, first) in [("saoma", "扫码"), ("pengyouquan", "朋友圈"), ("xinnengyuan", "新能源"), ("pyq", "朋友圈")] {
+             assert_eq!(words(&lookup(&shipped, typed, 9)).first(), Some(&first), "{typed}");
+         }
+-        let counts = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../zh_counts.tsv"));
+-        let essay: HashMap<&str, u64> = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../zh_essay.tsv")).lines().filter_map(parse_row).map(|row| (row.word, row.count)).collect();
++        let counts = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../AzooKeyCore/Sources/HaniWordEnglish/Tables/zh_counts.tsv"));
++        let essay: HashMap<&str, u64> = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../AzooKeyCore/Sources/HaniWordEnglish/Tables/zh_essay.tsv")).lines().filter_map(parse_row).map(|row| (row.word, row.count)).collect();
+         let rows: Vec<Row> = counts.lines().filter_map(parse_row).collect();
+         assert!(rows.len() > 8000);
+         assert!(rows.iter().all(|row| row.spelling.is_empty() && row.count > 0 && essay.get(row.word).is_none_or(|&count| count <= 1)));
 diff -ruN a/upstream/engine/romaji_style.rs b/upstream/engine/romaji_style.rs
 --- a/upstream/engine/romaji_style.rs
 +++ b/upstream/engine/romaji_style.rs

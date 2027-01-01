@@ -1,0 +1,4 @@
+# HaniWord: 句の頭に来やすい中国語の 1 字の語 (日本語の中で打った中国語の、始まりの見分けに使う)。作り方は tools/zh_pinyin/pairs/make_heads.py
+# 許諾は材料ごとに違う。回数の元: FineWeb-2 (https://huggingface.co/datasets/HuggingFaceFW/fineweb-2 の cmn_Hani)、ODC-By 1.0 (https://opendatacommons.org/licenses/by/1-0/)。Common Crawl の利用規約 (https://commoncrawl.org/terms-of-use) も適用される
+# 文を語に切るのに使った表: zh_essay.tsv (rime-essay から、LGPL-3.0)・zh_cedict.tsv (CC-CEDICT から、CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/)
+在是有不为也就对还要将这以我一而从并你他让但新用小可更把又再其当由那她没它该却三真如您先二像只正则自无使总请第应王老美爱张本因便原据各金曾超李国此每市图约四进谁按即共别经连且若非两马陈五早刘林双云白刚黄黑省周女杨易仅既占

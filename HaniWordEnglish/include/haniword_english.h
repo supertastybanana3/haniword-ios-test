@@ -50,6 +50,13 @@ void hw_english_set_private_field(bool on);
 void hw_english_forget_context(void);
 void hw_english_free(char *p);
 
+// 日本語に混ぜて打った韓国語・中国語 (アプリの中の試し書きの画面でだけオン)。オンにすると裏で表を読み始める
+void hw_lanes_set(bool korean, bool chinese);
+// hw_english_plan の代わりの組み立て方。行の後ろに "L"+範囲があるか+タブ+候補を入れる場所、"Z"+使うバイト数+タブ+候補。NULL なら hw_english_* を呼ぶ。hw_english_free で放す
+char *hw_lanes_plan(const char *typed, bool finishing, bool english_active);
+// BackSpace のあとに打った文字の列のうち残すバイト数。-2 なら hw_english_backspace を呼ぶ
+ssize_t hw_lanes_backspace(const char *typed);
+
 #ifdef __cplusplus
 }
 #endif

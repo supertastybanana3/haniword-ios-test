@@ -22,30 +22,29 @@ pub mod scripts;
 /// Windows 版の direct_field (覚えない欄の見分け) の差し替え
 pub mod direct_field;
 
-/// Windows 版の embedded のうち、日本語として読んだ値段の所だけを写したもの
-pub mod japanese_cost;
+/// 日本語の中の中国語・韓国語を見分ける部品と、打っている間に見せる範囲
+#[path = "../../upstream/engine/embedded.rs"]
+pub mod embedded;
+#[path = "../../upstream/engine/embedded_shown.rs"]
+pub mod embedded_shown;
+#[path = "../../upstream/engine/hangul.rs"]
+pub mod hangul;
+#[path = "../../upstream/engine/kanji_initials.rs"]
+pub mod kanji_initials;
+#[path = "../../upstream/engine/lane_offer.rs"]
+pub mod lane_offer;
+#[path = "../../upstream/engine/pinyin.rs"]
+pub mod pinyin;
+#[path = "../../upstream/engine/zh_pairs.rs"]
+pub mod zh_pairs;
 
-/// Windows 版の embedded・korean_lane (日本語の中の中国語・韓国語) の差し替え。iPad 版には無いので、日本語の値段のほかは、英字の打ち分けが問い合わせる所だけを「無い」と答える
-pub mod embedded {
-    pub use super::japanese_cost::japanese_cost;
-    #[cfg(test)]
-    pub(crate) use super::japanese_cost::set_flat_kana_for_tests;
-}
-/// Windows 版の試験が、見分けのあいだ学習の控えを 1 度だけ読むことを数えるのに呼ぶ
-#[cfg(test)]
-pub mod embedded_shown {
-    pub fn find(_typed: &str, _times: &[u32], _lanes: &[u8], _finishing: bool) {
-        let _learning = super::auto_english::SegmentLearning::new();
-    }
-}
-pub mod korean_lane {
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub enum Lane {
-        Korean,
-        Chinese,
-    }
-    pub fn chinese_first() -> bool {
-        false
+/// Windows 版の korean_lane (中国語・韓国語を使うか) の差し替え
+pub mod korean_lane;
+
+/// Windows 版の alt_input の差し替え。iPad 版ではこの道を通らない
+pub mod alt_input {
+    pub fn set_aside_text() -> Option<String> {
+        None
     }
 }
 

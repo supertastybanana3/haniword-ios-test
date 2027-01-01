@@ -552,8 +552,8 @@ final class InputManager {
     /// - strength: 確定の仕方 (候補を叩いた・空白で選んだ＝ふつう、ライブ変換が自分で確定した頭の文節＝弱め、選び直し＝強め。HaniWordLearningLift)
     /// - Returns: 学習に書いたか
     @MainActor @discardableResult private func updateLearningData(_ candidate: Candidate, strength: HaniWordLearningLift.Strength = .normal) -> Bool {
-        // HaniWord: 覚えない欄 (ユーザー名・ワンタイムコード・カードの番号など、HaniWordFieldPolicy) では何も覚えない
-        guard HaniWordFieldPolicy.currentFieldLearns else {
+        // HaniWord: 覚えない欄 (ユーザー名・ワンタイムコード・カードの番号など、HaniWordFieldPolicy) では何も覚えない。中国語・韓国語の試し書きの間も
+        guard HaniWordFieldPolicy.currentFieldLearns, !self.autoEnglish.lanesOn else {
             self.kanaKanjiConverter.updateLearningData(HaniWordLearningGuard.notLearned(candidate))
             return false
         }
@@ -671,7 +671,8 @@ final class InputManager {
             // 確定した字はまだ文書に入っていないので、キャレットの前の文字列に足して渡す
             let textBefore = composingText.isEmpty ? self.getSurroundingText().leftText + candidate.text : nil
             // HaniWord: 覚えない欄 (ユーザー名・ワンタイムコードなど) では、英字の打ち分けの学習も書かない
-            HaniWordAutoEnglish.setPrivateField(!HaniWordFieldPolicy.currentFieldLearns)
+            self.updateLanesTrial(composingText: composingText)
+            HaniWordAutoEnglish.setPrivateField(!HaniWordFieldPolicy.currentFieldLearns || self.autoEnglish.lanesOn)
             self.autoEnglish.willInput(keyText, inputStyle: inputStyle, composingText: composingText, textBefore: textBefore)
         }
         composingText.insertAtCursorPosition(text, inputStyle: inputStyle)
@@ -948,7 +949,8 @@ final class InputManager {
         if autoEnglishOn {
             let textBefore = self.composingText.isEmpty ? self.getSurroundingText().leftText : nil
             // HaniWord: 覚えない欄 (ユーザー名・ワンタイムコードなど) では、英字の打ち分けの学習も書かない
-            HaniWordAutoEnglish.setPrivateField(!HaniWordFieldPolicy.currentFieldLearns)
+            self.updateLanesTrial(composingText: self.composingText)
+            HaniWordAutoEnglish.setPrivateField(!HaniWordFieldPolicy.currentFieldLearns || self.autoEnglish.lanesOn)
             self.autoEnglish.willInput(keyText, inputStyle: inputStyle, composingText: self.composingText, textBefore: textBefore)
         }
         self.composingText.insertAtCursorPosition(text, inputStyle: inputStyle)
@@ -1517,6 +1519,24 @@ final class InputManager {
         return HaniWordAutoEnglish.numberContinues(reading: reading, charBefore: self.autoEnglish.charBefore)
     }
 
+    private static let lanesChineseMemoryMB = 80
+    private var lanesChinese = true
+
+    /// HaniWord: 入力を始めるとき、アプリの「中国語・韓国語を試す」の画面が出ているかを見る。出ている間だけ、中国語・韓国語を見分ける
+    @MainActor private func updateLanesTrial(composingText: ComposingText) {
+        guard composingText.isEmpty else {
+            return
+        }
+        let on = HaniWordLanesTrial.isActive(in: SharedStore.userDefaults)
+        if on, !self.autoEnglish.lanesOn {
+            // 中国語の表は、読む間だけ余分にメモリを使う。残りが少なければ韓国語だけにする
+            let left = HaniWordAIStatus.availableMemoryMB()
+            self.lanesChinese = left < 0 || left >= Self.lanesChineseMemoryMB
+            HaniWordAIStatus.log("lanes on chinese=\(self.lanesChinese) memory_left=\(left)MB")
+        }
+        self.autoEnglish.setLanes(korean: on, chinese: on && self.lanesChinese, composingText: composingText)
+    }
+
     /// HaniWord: 次候補 (Space) で打ち終えるとき、打ち終えたときの区切りで英字を入れ直す (きょうはとだy → きょうはtoday)。
     /// 入れ直したら変換し直して true
     @MainActor func finishAutoEnglish() -> Bool {
@@ -1890,6 +1910,10 @@ final class InputManager {
         // HaniWord: 1 番の候補がキーボードで打って出せる記号だけ (スライドの記号・ローマ字の z の組み合わせの記号) の表記で、同じ読みの語の候補があれば、
         // 頭の文節の候補の後ろへ (かっこ → () を 1 番にしない。打って出せない記号 (× ○ など) と、語の候補が無い読みはそのまま)
         conversion.mainResults = HaniWordCandidates.demotingTypableSymbols(conversion.mainResults, reading: inputData.convertTarget, symbols: Self.typableSymbolCharacters)
+        // HaniWord: 中国語・韓国語の試し書きの間は、その言語の候補を (ふだんは何もしない)
+        if self.keyboardLanguage == .ja_JP {
+            self.autoEnglish.insertLaneCandidates(&conversion.mainResults, composingText: inputData)
+        }
         var results = conversion
         if !useAI {
             self.draftResults = results.mainResults
@@ -2275,7 +2299,7 @@ extension InputManager {
     /// atSpace: 次候補 (空白) のときか。手が止まったとき (false) は、打ちかけの所を替える・そこに足す替え方を外す
     @MainActor func applyTypoCandidate(atSpace: Bool = false) {
         guard Self.typoCandidatesEnabled, !self.isSelected, self.keyboardLanguage == .ja_JP, HaniWordAutoEnglish.isEnabled,
-              self.autoEnglish.valid, !self.composingText.isEmpty, self.composingText.isAtEndIndex else {
+              self.autoEnglish.valid, self.autoEnglish.lanes == nil, !self.composingText.isEmpty, self.composingText.isAtEndIndex else {
             return
         }
         let typed = self.autoEnglish.typed
