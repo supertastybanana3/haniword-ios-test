@@ -11,7 +11,7 @@ public enum HaniWordMistapUndo {
     static let tapTolerance: TimeInterval = 1
 
     /// 削除キーの左右の端から外れてもよい幅 (pt)
-    static let sideMargin = 6.0
+    static let sideMargin: CGFloat = 6
 
     /// 候補を押した位置 (窓の座標)
     public struct Tap: Sendable, Equatable {
@@ -29,16 +29,22 @@ public enum HaniWordMistapUndo {
         guard deleteKey.width > 1, deleteKey.height > 1, location.x.isFinite, location.y.isFinite else {
             return false
         }
-        return location.x >= deleteKey.minX - self.sideMargin && location.x <= deleteKey.maxX + self.sideMargin && location.y < deleteKey.midY
+        let left: CGFloat = deleteKey.minX - Self.sideMargin
+        let right: CGFloat = deleteKey.maxX + Self.sideMargin
+        return location.x >= left && location.x <= right && location.y < deleteKey.midY
     }
 
     /// 削除キーを押したとき、1 字消すかわりに直前の確定を取り消すか
     public static func shouldUndo(tap: Tap?, deleteKey: CGRect?, committedAt: Date, now: Date) -> Bool {
-        guard let tap, let deleteKey, self.isAboveDeleteKey(tap.location, deleteKey: deleteKey) else {
+        guard let tap, let deleteKey else {
             return false
         }
-        let elapsed = now.timeIntervalSince(committedAt)
-        return elapsed >= 0 && elapsed <= self.window && abs(tap.at.timeIntervalSince(committedAt)) <= self.tapTolerance
+        guard Self.isAboveDeleteKey(tap.location, deleteKey: deleteKey) else {
+            return false
+        }
+        let elapsed: TimeInterval = now.timeIntervalSince(committedAt)
+        let gap: TimeInterval = abs(tap.at.timeIntervalSince(committedAt))
+        return elapsed >= 0 && elapsed <= Self.window && gap <= Self.tapTolerance
     }
 }
 
