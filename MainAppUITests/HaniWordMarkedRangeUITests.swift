@@ -673,8 +673,10 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
             log(scenario, "\(label)_typed", typed)
             snapshot("\(scenario)_\(label)_typed")
             XCTAssertNotNil(typed.marked, "\(label): 入力中にならない \(typed.raw)")
-            // 候補の列の真ん中 (キーボードの上端と 1 段目の上端の間)
-            let barY = (typed.keyboard.minY + q.y - (a.y - q.y) / 2) / 2
+            // 候補の字の高さ。列は 1 段目のすぐ上にあり、その上にはツールバーがある
+            let first = app.descendants(matching: .any).matching(identifier: "keyboard-candidate-0").firstMatch
+            let barY = first.exists ? first.frame.midY : q.y - (a.y - q.y) / 2 - 21
+            log(scenario, "\(label)_bar y=\(barY)", typed)
             tap(app, CGPoint(x: x, y: barY))
             let committed = state(app)
             log(scenario, "\(label)_committed", committed)

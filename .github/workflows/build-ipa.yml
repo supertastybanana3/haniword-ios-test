@@ -837,9 +837,11 @@ jobs:
           mkdir -p snapshots
           ONLY=""
           for name in ${FREEZE_ONLY:-HaniWordStaleDrawingTests HaniWordSelectionCostTests}; do ONLY="$ONLY -only-testing:azooKeyTests/$name"; done
+          EXCLUDED="DicdataStoreTests.swift ConverterTests.swift"
+          case " $FREEZE_ONLY " in *" InputManagerTests "*) ;; *) EXCLUDED="$EXCLUDED InputManagerTests.swift" ;; esac
           TEST_RUNNER_SNAPSHOT_DIR="$PWD/snapshots" xcodebuild test -project azooKey.xcodeproj -scheme azooKeyTests \
             -configuration Release ENABLE_TESTABILITY=YES ARCHS=arm64 \
-            EXCLUDED_SOURCE_FILE_NAMES="DicdataStoreTests.swift ConverterTests.swift InputManagerTests.swift" \
+            EXCLUDED_SOURCE_FILE_NAMES="$EXCLUDED" \
             -destination "platform=iOS Simulator,id=$UDID" \
             SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HANIWORD_DRAW_COUNT' \
             $ONLY \
@@ -847,6 +849,8 @@ jobs:
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= > freeze_test.log 2>&1
           status=$?
           grep -E "HANIWORD_FREEZE|HANIWORD_SELECT|HANIWORD_REFINE|error:|Test Case|\*\* (TEST|BUILD)" freeze_test.log | head -300
+          # 1 本も動いていないのに成功と出ることがある
+          if [ $status -eq 0 ] && ! grep -q "Test Case .* passed" freeze_test.log; then echo "動いた試験が 0 本"; status=1; fi
           ls -la snapshots
           exit $status
 
