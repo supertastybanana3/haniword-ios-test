@@ -791,8 +791,10 @@ public final class DicdataStore {
         // 抑えるのは、辞書の語を助詞・助動詞でつないだ要素 (文節のつながりの学習。isComposedOfDictionaryWords) だけ。
         // 内容語だけを並べた要素 (利用者が新しく作った語。markNewLearnedWords がユーザ辞書の印を付けるもの) は今の点のまま:
         // 切り分けた道の値は語の数だけ低く、そこまで下げると格子から外れて (shouldBeRemoved)、作った語が候補に出なくなる
+        // ただし、左の語に付く語 (接尾の名詞) から始まる要素は、新しく作った語ではなく、前の確定の終わりとつないだだけの物なので抑える
+        let suffixed = Set(elements.lazy.filter { $0.element.metadata.contains(.isLearned) && Self.startsWithSuffix($0.element) }.map { $0.element.ruby + "\t" + $0.element.word })
         Self.capLearnedValues(&elements) { ruby, word in
-            self.isComposedOfDictionaryWords(ruby: ruby, word: word, state: state)
+            suffixed.contains(ruby + "\t" + word) || self.isComposedOfDictionaryWords(ruby: ruby, word: word, state: state)
                 ? self.composedDictionaryValue(ruby: ruby, word: word, state: state)
                 : nil
         }
@@ -828,13 +830,20 @@ public final class DicdataStore {
             let units = HaniWordLearningLift.units(fromLearnedValue: Float(learned), rubyCount: element.ruby.count)
             let lift = HaniWordLearningLift.lift(units: units)
             let capped = min(learned, base + PValue(lift))
-            let exact = min(learned, base + PValue(max(lift, HaniWordLearningLift.exactLift)))
+            // 左の語に付く語から始まる要素は、その読みだけを打って選んだ物ではないので、同じ読みの打ち直しでも持ち上げない
+            let exact = twins[key] == nil && Self.startsWithSuffix(element) ? capped : min(learned, base + PValue(max(lift, HaniWordLearningLift.exactLift)))
             HaniWordLearningLift.noteWithheld(key: key, amount: Float(exact - capped), isDangling: HaniWordLearningLift.isDanglingForm(element))
             HaniWordLearningLift.noteDanglingLift(element, amount: Float(capped - base))
             if capped < learned {
                 elements[i].element = element.adjustedData(capped - learned)
             }
         }
+    }
+
+    /// 左の語に付く語 (名詞の接尾。「式」「校」など) から始まる要素か。接尾の語は 1 語では覚えない (needWValueMemory) ので、学習の要素でこの形なのは、
+    /// 前の確定の終わりの語と次に確定した語をつないだ物だけ (「卒業式」のあとに「会場」を確定すると「式会場」)。左に語が無い所では使わない
+    static func startsWithSuffix(_ element: DicdataElement) -> Bool {
+        1297 ... 1305 ~= element.lcid
     }
 
     /// 切り分けた道の値の覚え ((読み<TAB>表記) → 値。切り分けられないものは nil)
@@ -963,6 +972,7 @@ public final class DicdataStore {
         }
         for i in dicdata.indices where dicdata[i].element.metadata.contains(.isLearned) && dicdata[i].element.ruby.count >= 3
             && !known.contains(dicdata[i].element.ruby + "\t" + dicdata[i].element.word)
+            && !Self.startsWithSuffix(dicdata[i].element)
             && (Self.markComposedLearnedWords || !self.isComposedOfDictionaryWords(ruby: dicdata[i].element.ruby, word: dicdata[i].element.word, state: state)) {
             dicdata[i].element.metadata.insert(.isFromUserDictionary)
         }
@@ -1129,12 +1139,12 @@ public final class DicdataStore {
             // HaniWord (iPad): 後ろに た・ない・ば などが要る形の学習の語 (「咲いた」を選んだときの「咲い」) は、辞書の語と同じく予測に出さない
             // (続く語とつないだ「咲いた」は今までどおり出る)
             result.append(contentsOf: self.getDicdataFromLoudstxt3(identifier: "memory", indices: Set(consume memoryDictIndices), state: state)
-                .filter { !HaniWordLearningLift.isDanglingForm($0) })
+                .filter { !HaniWordLearningLift.isDanglingForm($0) && !(Self.startsWithSuffix($0) && $0.ruby.count <= count) })
             // まだ保存していない覚えの引き方は、読みがちょうど同じ語も返す。文の終わりの文節の予測では、保存したあとの覚え (上の "memory") と同じく
             // 打った読みより長い語だけにする (ちょうど同じ語は格子に入っている。ここから出すと、capLearnedValues の上限を通らない点になり、
             // 「護ろう」を 1 回選んだあと、保存するまで「もうまもろう」の 1 番目が「もう護ろう」になっていた)
             result.append(contentsOf: self.filterLearned(state.learningMemoryManager.temporaryPrefixMatch(charIDs: charIDs), state: state)
-                .filter { !HaniWordLearningLift.isDanglingForm($0) && (includeExactMatch || includeUnsavedExactMatch || $0.ruby.count > count) })
+                .filter { !HaniWordLearningLift.isDanglingForm($0) && ($0.ruby.count > count || ((includeExactMatch || includeUnsavedExactMatch) && !Self.startsWithSuffix($0))) })
         }
         // HaniWord (iPad): 顔文字の予測も、格子と同じく値を大きく下げる (HaniWordKaomoji)
         if HaniWordKaomoji.isEnabled {

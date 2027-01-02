@@ -112,6 +112,46 @@ final class HaniWordLearningConversionTests: XCTestCase {
         XCTAssertTrue(learnedTargetAppears(converter.requestCandidates(composing(reading), options: options(memory: dir))))
     }
 
+    /// 左の語に付く語 (接尾の名詞の「心」) で終わる確定のすぐあとに「感染」を確定すると、つないだ「心感染」も覚える。
+    /// これは利用者が選んだ 1 語ではないので、同じ読みの「しんかんせん」を打ったときに、辞書の語「新幹線」を追い越さない
+    func testLearnedElementStartingWithSuffixDoesNotOvertakeDictionaryWord() throws {
+        let dir = try self.temporaryDirectory("HaniWordSuffixedElement")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        HaniWordLearningLift.clearWithheld()
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        func candidate(_ words: [(word: String, ruby: String, cid: Int)]) -> Candidate {
+            Candidate(
+                text: words.map(\.word).joined(),
+                value: -20,
+                composingCount: .surfaceCount(words.map(\.ruby.count).reduce(0, +)),
+                lastMid: MIDData.一般.mid,
+                data: words.map { DicdataElement(word: $0.word, ruby: $0.ruby, cid: $0.cid, mid: MIDData.一般.mid, value: -10) }
+            )
+        }
+        func results(_ reading: String, prediction: ConvertRequestOptions.PredictionMode = .disabled) -> [Candidate] {
+            let results = converter.requestCandidates(composing(reading), options: options(memory: dir, prediction: prediction)).mainResults
+            converter.stopComposition()
+            return HaniWordLearningLift.promotingExactLearned(results, reading: reading)
+        }
+        XCTAssertEqual(results("しんかんせん").first?.text, "新幹線")
+        converter.updateLearningData(candidate([("研究", "ケンキュウ", CIDData.一般名詞.cid), ("心", "シン", 1298)]))
+        converter.updateLearningData(candidate([("感染", "カンセン", CIDData.一般名詞.cid)]))
+        converter.stopComposition()
+
+        let learned = converter.haniwordStoredWords(options: options(memory: dir)).learned
+        XCTAssertTrue(learned.contains { $0.word == "心感染" && $0.ruby == "シンカンセン" }, "\(learned.map(\.word))")
+        XCTAssertEqual(results("しんかんせん", prediction: .disabled).first?.text, "新幹線")
+        XCTAssertEqual(results("しんかんせんが", prediction: .disabled).first?.text, "新幹線が")
+        // 予測を混ぜると 1 番は続きの語 (新幹線の など) になりうるので、頭の字だけを見る
+        for reading in ["しんかんせん", "しんかんせんが"] {
+            XCTAssertEqual(results(reading, prediction: .autoMix).first?.text.hasPrefix("新幹線"), true, reading)
+        }
+        // 利用者が新しく作った語の印 (AI で優先する) も付けない。字は一覧に残す
+        let elements = results("しんかんせん").flatMap(\.data).filter { $0.word == "心感染" }
+        XCTAssertFalse(elements.isEmpty)
+        XCTAssertTrue(elements.allSatisfy { !$0.metadata.contains(.isFromUserDictionary) })
+    }
+
     /// 「咲いた」を覚えたあとに「さい」だけを打っても、後ろに た が要る「咲い」は 1 番目に来ない (何回覚えても)。「さいた」の一覧は今までどおり。
     /// 「掘った」は、覚えた「掘っ」が予測の候補として出て 1 番目に来ていた組
     func testLearnedStemDoesNotTakeTheShortReading() throws {
