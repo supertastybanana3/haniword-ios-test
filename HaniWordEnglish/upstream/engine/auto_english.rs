@@ -7672,14 +7672,31 @@ pub fn kana_runs(tokens: &[Token]) -> (Vec<(String, TokenKind)>, bool) {
     (runs, !separators.is_empty())
 }
 
-/// 2026-10-28 (試験中): ローマ字の母音の抜け (souiuktodesu の k = そういうことです) を直す候補。
+/// 打ち終えた区切り (segment_finishing) を、打った列が同じあいだ使い回す (2027-01-02。変換した時の綴りの直しが、同じ列を 3 回区切り直していた)。
+/// 打った列が替わったら区切り直すので、前の列の区切りは返らない
+#[derive(Default)]
+pub struct FinishedRun {
+    typed: String,
+    tokens: Vec<Token>,
+}
+
+impl FinishedRun {
+    pub fn tokens(&mut self, typed: &str) -> &[Token] {
+        if self.typed != typed {
+            self.tokens = segment_finishing(typed);
+            self.typed = typed.to_string();
+        }
+        &self.tokens
+    }
+}
+
+/// 2026-10-28 (試験中): ローマ字の母音の抜け (souiuktodesu の k = そういうことです) を直す候補。tokens は打った列の区切り (打ち終えたなら segment_finishing)。
 /// 打った文字の列に母音を補う位置 (バイト) と母音の組を返す。どれを選ぶか (選ばないか) は変換サーバーの採点 (ScoreReadings) で決める (composition.rs の repair_typos。測りは vowel_repair_probe)。
 /// 直すのはローマ字として読めない子音 1 字 (so|u|i|u|k|to の k) だけ。英字にした語 (英単語の表の kid・表に無い語の規則の語) は、
 /// 打ったとおりが英単語や名前のことがあるので直さない (英語の自動判別とぶつけない。10-28 の決定)。打っている途中の末尾の子音は打ちかけなので直さない。
 /// 前後はかな (読めるローマ字) か並びの端のときだけ (読めない字の並び dmm・npm は名前や略語とみて直さない)。補う所が 3 か所以上ある入力も直さない
-pub fn vowel_repairs(typed: &str, finishing: bool) -> Vec<(usize, char)> {
-    let tokens = if finishing { segment_finishing(typed) } else { segment(typed) };
-    let stray = |j: usize| stray_consonant(&tokens, j);
+pub fn vowel_repairs(tokens: &[Token], finishing: bool) -> Vec<(usize, char)> {
+    let stray = |j: usize| stray_consonant(tokens, j);
     let kana = |j: usize| tokens[j].kind == TokenKind::Romaji && !stray(j);
     let mut out: Vec<(usize, char)> = vec![];
     let mut at = 0;
@@ -7726,16 +7743,33 @@ pub fn english_repair_margin() -> f32 {
     *MARGIN.get_or_init(|| test_env("AZK_VOWEL_IN_ENGLISH_MARGIN").and_then(|v| v.parse().ok()).unwrap_or(10.0))
 }
 
+/// 英字の区切りの中の候補を作る時間の上限 (1 回の Space で)
+pub const ENGLISH_REPAIR_LIMIT: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// 英字の区切りの中の候補を作るとき、その前後のローマ字を何音まで区切り直すか (片側)。2027-01-02: 前は隣の英字・記号までの全部で、切れ目の無い長い文では
+/// 候補 1 つごとに文の全体を区切り直していた
+const ENGLISH_REPAIR_NEAR: usize = 8;
+
+/// 英字の区切り k を直すときに区切り直す範囲 (区切りの番号。後ろは含まない)。前後の小文字のローマ字を ENGLISH_REPAIR_NEAR 音ずつまで。隣の英字の区切り・記号・数字は越えない
+fn english_repair_range(tokens: &[Token], k: usize) -> (usize, usize) {
+    let kana = |t: &&Token| t.kind == TokenKind::Romaji && t.raw.bytes().all(|b| b.is_ascii_lowercase());
+    let before = tokens[..k].iter().rev().take(ENGLISH_REPAIR_NEAR).take_while(kana).count();
+    let after = tokens[k + 1..].iter().take(ENGLISH_REPAIR_NEAR).take_while(kana).count();
+    (k - before, k + 1 + after)
+}
+
 /// 2026-11-04 (仕事 20): 母音の抜けで、抜けた所の子音が隣の英字とつながって英字の区切りになった所 (watsh + iha = わたしは・
 /// lobbym + dottara = lobby もどったら・thumbnailchottotenukikam = thumbnail ちょっと手抜きかも)。vowel_repairs は読めない子音 1 字の
 /// ローマ字しか見ず、10-30 の例文の測りでは母音の抜けの 66% がこの形で直らなかった (英語の判定と母音の直しが、読めない子音の並びという同じ手がかりを取り合う)。
 /// 小文字だけで英単語の表のどれにも無い英字の区切りごとに、中の子音のすぐ後ろ (次が子音か区切りの終わり) に母音を 1 字足して打ち終えたときの区切りをやり直し、
 /// その区切りの字が全部読めるローマ字か表の英単語になる足し方のうち、表に無い英字の字数がいちばん少ないもの (同じ数なら全部) を 1 組にする。
-/// 区切り直すのは前後のローマ字の区切りまでで、回数は 1 回の Space で 120 回まで (超えたら、そこまでの組だけ)
+/// 区切り直すのは前後のローマ字 8 音ずつまでで (english_repair_range)、回数は 1 回の Space で 120 回まで (超えたら、そこまでの組だけ)。
+/// 2027-01-02: 時間にも上限 (limit) を置く。間に英単語の無い長い列では 1 回の区切り直しが長く、80 字で合わせて 6.8 秒かかることがあった。超えたら None (この入力の母音は直さない)
 /// (組の中は (打った列の中の位置 (バイト。母音を入れる所), 母音))。2 字以上足さないと読めない並び (kbctl・npm) は組にならない。
 /// 大文字を含む区切り (Shift を押した) と表の語 (英単語・社名・表記直しの表・覚えた語) は英語のまま。足すと表の英単語が区切りから消える足し方も採らない。
-/// どれを選ぶか (選ばないか) は変換サーバーの採点で決める (composition.rs の repair_typos。差は english_repair_margin)
-pub fn vowel_repairs_in_english(typed: &str) -> Vec<Vec<(usize, char)>> {
+/// どれを選ぶか (選ばないか) は変換サーバーの採点で決める (composition.rs の repair_typos。差は english_repair_margin)。tokens は typed を打ち終えた区切り
+pub fn vowel_repairs_in_english(typed: &str, tokens: &[Token], limit: std::time::Duration) -> Option<Vec<Vec<(usize, char)>>> {
+    let started = std::time::Instant::now();
     let lower = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_lowercase());
     let known = known_repair_word;
     // 表に無い小文字の英字と、読めない子音 1 字のローマ字の字数 (足したあと、子音がローマ字の側に 1 字で残る足し方 (tnki → t + niki) を数えるため)
@@ -7746,10 +7780,9 @@ pub fn vowel_repairs_in_english(typed: &str) -> Vec<Vec<(usize, char)>> {
         words.sort_unstable();
         words
     };
-    let tokens = segment_finishing(typed);
     let mut starts = Vec::with_capacity(tokens.len() + 1);
     let mut at = 0;
-    for t in &tokens {
+    for t in tokens {
         starts.push(at);
         at += t.raw.len();
     }
@@ -7765,11 +7798,8 @@ pub fn vowel_repairs_in_english(typed: &str) -> Vec<Vec<(usize, char)>> {
         let run_hi = (starts[k]..bytes.len()).find(|&j| !bytes[j].is_ascii_alphabetic()).unwrap_or(bytes.len());
         let quoted = |open: &str, close: &str| typed[..run_lo].ends_with(open) && typed[run_hi..].starts_with(close);
         if [("「", "」"), ("『", "』"), ("[", "]"), ("(", ")"), ("（", "）"), ("\"", "\""), ("'", "'")].iter().any(|(o, c)| quoted(o, c)) { continue; }
-        // 区切り直すのは、この区切りと前後のローマ字の区切り (隣の英字の区切り・記号・数字の手前まで) だけ (行の全体を何十回も区切り直すと長い文で遅い)
-        let mut lo = k;
-        while lo > 0 && tokens[lo - 1].kind == TokenKind::Romaji && lower(&tokens[lo - 1].raw) { lo -= 1; }
-        let mut hi = k + 1;
-        while hi < tokens.len() && tokens[hi].kind == TokenKind::Romaji && lower(&tokens[hi].raw) { hi += 1; }
+        // 区切り直すのは、この区切りと、すぐ前後のローマ字だけ (行の全体を何十回も区切り直すと長い文で遅い)
+        let (lo, hi) = english_repair_range(tokens, k);
         let window = &typed[starts[lo]..starts[hi]];
         let base = segment_finishing(window);
         let (before, kept) = (unknown(&base), english(&base));
@@ -7782,6 +7812,7 @@ pub fn vowel_repairs_in_english(typed: &str) -> Vec<Vec<(usize, char)>> {
             for v in ['a', 'i', 'u', 'e', 'o'] {
                 tries += 1;
                 if tries > 120 { break 'tokens; }
+                if started.elapsed() > limit { return None; }
                 let mut candidate = window.to_string();
                 candidate.insert(offset + p, v);
                 let after = segment_finishing(&candidate);
@@ -7794,14 +7825,13 @@ pub fn vowel_repairs_in_english(typed: &str) -> Vec<Vec<(usize, char)>> {
         }
         if !group.is_empty() { groups.push(group); }
     }
-    groups
+    Some(groups)
 }
 
 /// 2026-10-30: 母音を 1 つ多く打った所の候補 (motsuu = もつう の 2 つめの u)。打ち終えたときの区切りで、母音 1 字だけのローマ字の音のうち、
 /// すぐ前がローマ字の音で母音で終わるもの (英字の語の中・直後と、並びの頭は除く)。打った列の中の位置 (バイト。その母音)。
 /// どれを抜くか (抜かないか) は変換サーバーの採点で決める (composition.rs の repair_typos)
-pub fn excess_vowel_spots(typed: &str) -> Vec<usize> {
-    let tokens = segment_finishing(typed);
+pub fn excess_vowel_spots(tokens: &[Token]) -> Vec<usize> {
     let mut out = vec![];
     let mut at = 0;
     for (k, token) in tokens.iter().enumerate() {
@@ -9026,7 +9056,7 @@ mod tests {
     #[test]
     fn vowel_repairs_skip_english_and_clusters() {
         set_test_words(&["google", "test", "hello", "windows", "home", "game", "sushi", "python", "ken", "anki", "shop", "check", "think", "github", "youtube", "type", "main", "push", "chat", "two", "able", "tests", "login"]);
-        let spots = |raw: &str, finishing: bool| vowel_repairs(raw, finishing).iter().map(|&(p, v)| format!("{p}{v}")).collect::<Vec<_>>().join(" ");
+        let spots = |raw: &str, finishing: bool| vowel_repairs(&if finishing { segment_finishing(raw) } else { segment(raw) }, finishing).iter().map(|&(p, v)| format!("{p}{v}")).collect::<Vec<_>>().join(" ");
         assert_eq!(spots("souiuktodesu", true), "6a 6i 6u 6e 6o");
         // 打っている途中の末尾は打ちかけ。打ち終えたら直す候補
         assert_eq!(spots("souiuk", false), "");
@@ -9057,7 +9087,7 @@ mod tests {
     #[test]
     fn vowel_repairs_inside_unknown_lowercase_english() {
         set_test_words(&["google", "test", "hello", "windows", "home", "game", "sushi", "python", "ken", "anki", "shop", "check", "think", "github", "youtube", "type", "main", "push", "chat", "two", "able", "tests", "login"]);
-        let groups = |raw: &str| vowel_repairs_in_english(raw).iter()
+        let groups = |raw: &str| vowel_repairs_in_english(raw, &segment_finishing(raw), std::time::Duration::MAX).unwrap().iter()
             .map(|g| g.iter().map(|&(p, v)| format!("{p}{v}")).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>();
         let finishing = |raw: &str| { FINISHING.set(true); let shown = show(raw); FINISHING.set(false); shown };
         // t のあとに母音を足すと全部読める (watashiha・watishiha …)。どれにするかは採点で決める
@@ -9068,6 +9098,9 @@ mod tests {
         // 表の英単語 (github) はそのままで、後ろの表に無い区切り (mad) だけ
         assert_eq!(finishing("githubmadtoretenai"), "[github][mad]toretenai");
         assert_eq!(groups("githubmadtoretenai"), vec!["9a 9i 9u 9e 9o"]);
+        // 時間の上限を超えたら、途中までの組も返さない。見る並びが無ければ時間に関係なく空
+        assert_eq!(vowel_repairs_in_english("watshiha", &segment_finishing("watshiha"), std::time::Duration::ZERO), None);
+        assert_eq!(vowel_repairs_in_english("korehatestdesu", &segment_finishing("korehatestdesu"), std::time::Duration::ZERO), Some(vec![]));
         // 表の語・大文字を含む語・1 字足しても読めない並び・読めない子音 1 字のローマ字 (vowel_repairs が見る) は組にしない
         // 括弧で挟まれた英字の並び (「crista」・[cristae]) も直さない
         for raw in ["korehatestdesu", "Watshiha", "kbctlwotsukau", "souiuktodesu", "kono「crista」toha", "kono[cristae]toha"] {
@@ -9500,10 +9533,10 @@ mod tests {
         // 矢印は 1 つの区切り (z だけが読めない子音として残らない。母音の抜けの直しの候補にしない)
         let tokens = segment_with("migizl", STANDARD);
         assert_eq!(tokens.last().map(|t| (t.raw.as_str(), t.kind.clone())), Some(("zl", TokenKind::Romaji)));
-        assert_eq!(vowel_repairs("migizlsusumu", true), vec![]);
-        assert_eq!(vowel_repairs("migizkmodoru", true), vec![]);
+        assert_eq!(vowel_repairs(&segment_finishing("migizlsusumu"), true), vec![]);
+        assert_eq!(vowel_repairs(&segment_finishing("migizkmodoru"), true), vec![]);
         // 矢印の 2 字目が後ろの母音と音になる形 (zk + u) は、z のあとの母音の抜けの候補を今までどおり出す
-        assert_eq!(vowel_repairs("mikazkuda", true).iter().map(|&(at, _)| at).collect::<HashSet<_>>(), [5].into_iter().collect());
+        assert_eq!(vowel_repairs(&segment_finishing("mikazkuda"), true).iter().map(|&(at, _)| at).collect::<HashSet<_>>(), [5].into_iter().collect());
         // どれかの表の語がその z を含むとき (z で終わる語 + は行・か行、z をまたぐ語) は矢印の綴りにしない (固有名詞の表は区切りの値に入らない)
         set_test_english_names(&["Sanchez", "Suzhou", "Kinzhal"]);
         for raw in ["sanchezha", "sanchezkara", "konosanchezha", "suzhou", "suzhouni", "kinzhalwo"] {
@@ -10568,15 +10601,51 @@ mod tests {
         assert_eq!(show_with("GPT4o", STANDARD), "[GPT]4o");
     }
 
+    /// 2027-01-02: 打ち終えた区切りの使い回しは、打った列が同じあいだだけ。替わったら新しい列の区切りになる
+    #[test]
+    fn a_finished_run_follows_the_typed_keys() {
+        set_test_words(&["google", "test", "hello", "windows", "home", "game", "sushi", "python", "ken", "anki", "shop", "check", "think", "github", "youtube", "type", "main", "push", "chat", "two", "able", "tests", "login"]);
+        let mut run = FinishedRun::default();
+        assert!(run.tokens("").is_empty());
+        for typed in ["kitttehatnki", "kittehatnki", "kittehatnki", "kittehatanki", "githubnuma", "kittehatnki", ""] {
+            assert_eq!(run.tokens(typed), segment_finishing(typed).as_slice(), "{typed}");
+            assert_eq!(run.tokens(typed).iter().map(|t| t.raw.as_str()).collect::<String>(), typed);
+        }
+    }
+
+    /// 2027-01-02: 英字の区切りの中の母音を補うとき、区切り直すのは前後 8 音ずつまで。長い文の中でも、その近くだけのときと同じ候補が出る
+    #[test]
+    fn vowel_repairs_in_english_look_near_the_spot() {
+        set_test_words(&["google", "test", "hello", "windows", "home", "game", "sushi", "python", "ken", "anki", "shop", "check", "think", "github", "youtube", "type", "main", "push", "chat", "two", "able", "tests", "login"]);
+        let groups = |raw: &str, shift: usize| vowel_repairs_in_english(raw, &segment_finishing(raw), std::time::Duration::MAX).unwrap().into_iter()
+            .map(|group| group.into_iter().map(|(at, vowel)| (at - shift, vowel)).collect::<Vec<_>>()).collect::<Vec<_>>();
+        let (head, tail) = ("numanonegiwo".repeat(4), "numanonegiwo".repeat(4));
+        let (near, long) = ("negihatnkidesu", format!("{head}negihatnkidesu{tail}"));
+        assert_eq!(groups(near, 0).len(), 1);
+        assert_eq!(groups(&long, head.len()), groups(near, 0));
+        let range = |raw: &str| {
+            let tokens = segment_finishing(raw);
+            let k = tokens.iter().position(|t| t.kind == TokenKind::English && !known_repair_word(&t.raw)).unwrap();
+            let (lo, hi) = english_repair_range(&tokens, k);
+            (k - lo, hi - k - 1, tokens.len())
+        };
+        let (before, after, all) = range(&long);
+        assert_eq!((before, after), (8, 8));
+        assert!(all > 40, "{all}");
+        // 英単語・記号の手前で止まる
+        assert!(range(&format!("{head}githubnegihatnkidesu")).0 < 8);
+        assert!(range(&format!("negihatnkide,{tail}")).1 < 8);
+    }
+
     /// 2026-10-30: 母音を 1 つ多く打った所の候補は、かなの後ろの母音 1 字の音だけ (英字の語の中・直後・並びの頭は除く)
     #[test]
     fn excess_vowel_spots_are_vowels_after_kana() {
         set_english_sentence(false);
-        assert_eq!(excess_vowel_spots("motsuuutsukushii"), vec![5, 6, 15]);
-        assert_eq!(excess_vowel_spots("aoi"), vec![1, 2]);
-        assert_eq!(excess_vowel_spots("kakikukeko"), Vec::<usize>::new());
+        assert_eq!(excess_vowel_spots(&segment_finishing("motsuuutsukushii")), vec![5, 6, 15]);
+        assert_eq!(excess_vowel_spots(&segment_finishing("aoi")), vec![1, 2]);
+        assert_eq!(excess_vowel_spots(&segment_finishing("kakikukeko")), Vec::<usize>::new());
         if is_word("github") {
-            assert!(excess_vowel_spots("githubeiriguchi").iter().all(|&at| at > 6), "{:?}", excess_vowel_spots("githubeiriguchi"));
+            assert!(excess_vowel_spots(&segment_finishing("githubeiriguchi")).iter().all(|&at| at > 6), "{:?}", excess_vowel_spots(&segment_finishing("githubeiriguchi")));
         }
     }
 
@@ -11794,9 +11863,9 @@ mod probe_tests {
         let mut out = String::new();
         for raw in std::fs::read_to_string(&path).unwrap().lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
             let raw = raw.split('\t').next().unwrap();
-            let repairs: Vec<String> = vowel_repairs(raw, true).iter().map(|(p, v)| format!("{p}:{v}")).collect();
+            let repairs: Vec<String> = vowel_repairs(&segment_finishing(raw), true).iter().map(|(p, v)| format!("{p}:{v}")).collect();
             let started = std::time::Instant::now();
-            let groups = vowel_repairs_in_english(raw);
+            let groups = vowel_repairs_in_english(raw, &segment_finishing(raw), std::time::Duration::MAX).unwrap();
             let micros = started.elapsed().as_micros();
             let groups: Vec<String> = groups.iter().map(|g| g.iter().map(|(p, v)| format!("{p}:{v}")).collect::<Vec<_>>().join(" ")).collect();
             out.push_str(&format!("{raw}\t{}\t{}\t{micros}\n", repairs.join(" "), groups.join(";")));
