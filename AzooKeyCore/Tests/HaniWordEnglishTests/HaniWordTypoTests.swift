@@ -188,6 +188,24 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertLessThan(others.count, results.count)
         XCTAssertTrue(others.allSatisfy { HaniWordCandidates.reading(of: $0) == "アサガオガニワニサク" && $0.text != chosen.text })
         XCTAssertEqual(Set(others.map(\.text)).count, others.count)
+        // 直した読みの AI の変換が来たら、それを 1 番目に、辞書の 1 番目とほかの変換をそのうしろに
+        let alternative = HaniWordTypoAlternative(typed: "asagaoganiwanisaku", index: 4, from: "p", to: "o", spatial: 0, readableGain: 1)
+        var choice = HaniWordTypoChoice(alternative: alternative, candidate: chosen, gain: 20, conversionGain: 20)
+        choice.others = others
+        choice.unrefined = composing
+        func made(_ words: [(String, String)]) -> Candidate {
+            Candidate(text: words.map(\.0).joined(), value: 0, composingCount: .inputCount(1), lastMid: 0,
+                      data: words.map { DicdataElement(word: $0.0, ruby: $0.1, cid: 0, mid: 0, value: 0) })
+        }
+        let ai = made([("朝顔が庭に", "アサガオガニワニ"), ("咲く", "サク")])
+        let refined = HaniWordTypo.refining(choice, results: [made([("朝顔", "アサガオ")]), ai], reading: composing.convertTarget)
+        XCTAssertEqual(refined.candidate.text, "朝顔が庭に咲く")
+        XCTAssertEqual(refined.others.map(\.text), [chosen.text] + others.map(\.text))
+        XCTAssertNil(refined.unrefined)
+        // AI の答えの読みが違えば、辞書の変換のまま
+        let kept = HaniWordTypo.refining(choice, results: [made([("朝顔", "アサガオ")])], reading: composing.convertTarget)
+        XCTAssertEqual(kept.candidate.text, chosen.text)
+        XCTAssertEqual(kept.others.map(\.text), others.map(\.text))
         print("HANIWORD_OTHERS \(chosen.text): \(others.map(\.text).joined(separator: "｜"))")
     }
 

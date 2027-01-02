@@ -234,6 +234,8 @@ public struct HaniWordTypoChoice: Sendable {
     public var runnerUp: (alternative: HaniWordTypoAlternative, candidate: Candidate)?
     /// 自信が強いとき、直した読み全体のほかの変換 (同音語・かな・カタカナ)。候補の一覧を、打ち間違えた読みの候補の代わりにこれで作る
     public var others: [Candidate] = []
+    /// 自信が強いとき、まだ AI で変換していない直した入力 (変換したら nil)
+    public var unrefined: ComposingText?
 }
 
 public enum HaniWordTypo {
@@ -956,6 +958,19 @@ public enum HaniWordTypo {
         }
         let rest = others.isEmpty ? candidates : candidates.filter { $0.text == typedKeys }
         return head + rest.filter { candidate in !head.contains { $0.text == candidate.text } }
+    }
+
+    /// 直しの候補を、直した読みを AI で変換した一覧 results の 1 番目に替える (辞書だけの変換は 庭に咲く を 庭に昨 にすることがある)。
+    /// 辞書の 1 番目とほかの変換は、AI の一覧のうしろに残す
+    public static func refining(_ choice: HaniWordTypoChoice, results: [Candidate], reading: String) -> HaniWordTypoChoice {
+        var choice = choice
+        choice.unrefined = nil
+        guard let best = HaniWordCandidates.firstExactReading(results, reading: reading) else {
+            return choice
+        }
+        choice.others = Self.otherConversions(results + [choice.candidate] + choice.others, reading: reading, chosen: best)
+        choice.candidate = best
+        return choice
     }
 
     /// 直した列の変換の一覧 results のうち、読み全体 reading の変換で、直し chosen と字の違う物 (一覧の順のまま)

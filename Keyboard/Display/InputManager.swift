@@ -2424,7 +2424,9 @@ extension InputManager {
         }
         // 手が止まったときに打ちかけの所を外して調べた列は、次候補のときに外さずに調べ直す
         if self.typoCheckedTyped == typed, !(atSpace && self.typoCheckLimited) {
-            if let typo = self.typoChoice {
+            if let typo = self.typoChoice, atSpace, typo.choice.unrefined != nil {
+                self.refineTypo(typo.choice, typed: typed, atSpace: true)
+            } else if let typo = self.typoChoice {
                 self.mergeTypo(typo.candidate, update: true, live: !atSpace)
             }
             return
@@ -2516,15 +2518,72 @@ extension InputManager {
         debug("HaniWord typo: \(alternatives.count) alternatives in \(Int(Date().timeIntervalSince(started) * 1000)) ms, chose \(choice != nil)")
         if let chosen = choice, chosen.confident, let list = converted[chosen.alternative.typed] {
             choice?.others = HaniWordTypo.otherConversions(list.results, reading: list.reading, chosen: chosen.candidate)
+            // 打っている間に清書しない長さの読みは、直しも辞書の変換のまま出す
+            if !self.keptTyped.contains(typed), !HaniWordLiveStaging.isShort(list.reading) {
+                choice?.unrefined = composer?(chosen.alternative.typed) ?? HaniWordTypo.composing(chosen.alternative.typed)
+            }
         }
         if let choice {
-            self.showTypo(choice, typed: typed, live: !atSpace)
+            self.refineTypo(choice, typed: typed, atSpace: atSpace)
         }
         // 読めない字が残っていれば、打ち間違いが 2 つある形も続けて比べる (手が止まったときだけ。次候補では待たせない)
         // 1 か所の直しの自信が強ければ、それで決まり (2 つの形の方がよく見えた列でも、正しいのは 1 か所の方だった)
         if !atSpace, choice?.confident != true {
             self.searchTwoTypos(typed: typed, touches: touches, model: model, knownLatin: knownLatin, one: choice)
         }
+    }
+
+    /// 直しを一覧に入れる。自信が強くて 1 番目に出す直しは、その前に、直した読みを AI でも変換する (設定で AI を使うとき)。
+    /// 手が止まったときは別の糸で変換し (清書と同じ。次の字を打ったらやめる)、次候補のときは答えを待つ
+    @MainActor private func refineTypo(_ choice: HaniWordTypoChoice, typed: String, atSpace: Bool) {
+        @KeyboardSetting(.zenzaiEnable) var zenzaiOn
+        guard let input = choice.unrefined, zenzaiOn, self.zenzaiUsable() else {
+            self.showTypo(choice, typed: typed, live: !atSpace)
+            return
+        }
+        var options = self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: true)
+        options.typoCorrectionMode = .disabled
+        options.requireJapanesePrediction = .disabled
+        options.requireEnglishPrediction = .disabled
+        self.kanaKanjiConverter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: self.getSurroundingText().leftText))
+        guard !atSpace, Self.refinesInBackground else {
+            let results = self.kanaKanjiConverter.requestCandidates(input, options: options).mainResults
+            self.showRefinedTypo(choice, results: results, input: input, typed: typed, live: !atSpace)
+            return
+        }
+        // 答えが来る前に次候補・確定になっても、直しがあることは分かるようにしておく (一覧にはまだ入れない)
+        self.typoChoice = (typed: typed, choice: choice, candidate: choice.candidate)
+        self.kanaKanjiConverter.prepareForBackgroundRequest(input, options: options)
+        nonisolated(unsafe) let converter = self.kanaKanjiConverter
+        let snapshot = self.composingText
+        let request = options
+        let cancellation = HaniWordConversionCancellation()
+        self.converterWork.start({
+            converter.requestCandidatesInBackground(input, options: request, cancellation: cancellation)
+        }, stop: {
+            cancellation.cancel()
+        }, heldWhile: { [weak self] in
+            self?.candidateScroll.isHeld == true
+        }, apply: { [weak self] conversion in
+            guard let self, let conversion, self.composingText == snapshot, self.autoEnglish.typed == typed, !self.isSelected else {
+                return
+            }
+            if self.hostClearedField(at: "typo3") {
+                self.discardCompositionAfterHostClear()
+                return
+            }
+            self.showRefinedTypo(choice, results: conversion.mainResults, input: input, typed: typed, live: true)
+        })
+    }
+
+    @MainActor private func showRefinedTypo(_ choice: HaniWordTypoChoice, results: [Candidate], input: ComposingText, typed: String, live: Bool) {
+        // 変換器の格子を今の入力に戻す (applyTypoCandidate と同じ)
+        _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false))
+        // 辞書の変換の直しをもう 1 番目に出していたら、入れる前の一覧に入れ直す
+        if Self.typoLeadingCandidate != nil {
+            self.shownResults = self.typoPlainResults
+        }
+        self.showTypo(HaniWordTypo.refining(choice, results: results, reading: input.convertTarget), typed: typed, live: live)
     }
 
     @MainActor private func showTypo(_ choice: HaniWordTypoChoice, typed: String, live: Bool = true) {
@@ -2629,7 +2688,10 @@ extension InputManager {
     /// 打ち間違いの直しを一覧に混ぜる。自信が強ければ 1 番目 (打ったとおりの字は 2 番目)、そうでなければ 2 番目。
     /// live: 1 番目に出すとき、ライブ変換の入力欄の字も合わせるか (空白のときは、すぐ候補を選ぶので合わせない)
     @MainActor func mergeTypo(_ candidate: Candidate, update: Bool, live: Bool = true) {
-        self.typoPlainResults = self.shownResults
+        // もう 1 番目に入れてある一覧は、入れる前の一覧として控えない
+        if self.shownResults.first?.text != candidate.text {
+            self.typoPlainResults = self.shownResults
+        }
         if let typo = self.typoChoice, typo.candidate == candidate, typo.choice.confident, !self.keptTyped.contains(typo.typed) {
             self.leadWithTypo(typo.choice, candidate: candidate, update: update, live: live)
             return
