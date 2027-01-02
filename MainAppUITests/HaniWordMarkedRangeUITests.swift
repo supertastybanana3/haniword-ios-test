@@ -650,6 +650,82 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         app.terminate()
     }
 
+    /// 同じことを SwiftUI の欄で。アプリはつないだ変数を空にし、画面の字はそのあとで変わる
+    func test16_SwiftUIHostClear() {
+        let scenario = "host_clear_swiftui"
+        var app = launch(mode: "swiftui", cursor: 0, live: true, document: "")
+        var found = ensureHaniWordKeyboard(app, scenario: scenario)
+        if found == nil {
+            app.terminate()
+            addKeyboardInSettings(scenario: scenario)
+            app = launch(mode: "swiftui", cursor: 0, live: true, document: "")
+            found = ensureHaniWordKeyboard(app, scenario: scenario)
+        }
+        guard let keys = found else {
+            snapshot("\(scenario)_nokeyboard")
+            XCTFail("\(scenario): HaniWord のキーボードに切り替えられない")
+            return
+        }
+        for (label, wait) in [("after_refine", 1.2), ("before_refine", 0.05)] {
+            typeWord(app, .haniword(keys), "yuuyakenosora")
+            Thread.sleep(forTimeInterval: wait)
+            log(scenario, "\(label)_typed", state(app))
+            app.buttons["probe-send"].tap()
+            let cleared = stableState(app)
+            log(scenario, "\(label)_sent", cleared)
+            snapshot("\(scenario)_\(label)_sent")
+            XCTAssertEqual(cleared.text, "", "\(scenario) \(label): 送信のあとに欄に字が残った \(cleared.raw)")
+            typeWord(app, .haniword(keys), "a")
+            let next = stableState(app)
+            log(scenario, "\(label)_next", next)
+            snapshot("\(scenario)_\(label)_next")
+            XCTAssertEqual(next.text, "あ", "\(scenario) \(label): 次の 1 字で前の字が戻った \(next.raw)")
+            // 次の段のために、打った 1 字も送信で消す
+            app.buttons["probe-send"].tap()
+            _ = stableState(app)
+        }
+        log(scenario, "history", ProbeState(history(app)))
+        app.terminate()
+    }
+
+    /// 上の行に字がある欄 (SwiftUI)
+    func test17_SwiftUIHostClearSecondLine() {
+        let scenario = "host_clear_swiftui2"
+        var app = launch(mode: "swiftui", cursor: 7, live: true, document: "きょうの予定\n")
+        var found = ensureHaniWordKeyboard(app, scenario: scenario)
+        if found == nil {
+            app.terminate()
+            addKeyboardInSettings(scenario: scenario)
+            app = launch(mode: "swiftui", cursor: 7, live: true, document: "きょうの予定\n")
+            found = ensureHaniWordKeyboard(app, scenario: scenario)
+        }
+        guard let keys = found else {
+            snapshot("\(scenario)_nokeyboard")
+            XCTFail("\(scenario): HaniWord のキーボードに切り替えられない")
+            return
+        }
+        for (label, wait) in [("after_refine", 1.2), ("before_refine", 0.05)] {
+            typeWord(app, .haniword(keys), "yuuyakenosora")
+            Thread.sleep(forTimeInterval: wait)
+            log(scenario, "\(label)_typed", state(app))
+            app.buttons["probe-send"].tap()
+            let cleared = stableState(app)
+            log(scenario, "\(label)_sent", cleared)
+            snapshot("\(scenario)_\(label)_sent")
+            XCTAssertEqual(cleared.text, "", "\(scenario) \(label): 送信のあとに欄に字が残った \(cleared.raw)")
+            typeWord(app, .haniword(keys), "a")
+            let next = stableState(app)
+            log(scenario, "\(label)_next", next)
+            snapshot("\(scenario)_\(label)_next")
+            XCTAssertEqual(next.text, "あ", "\(scenario) \(label): 次の 1 字で前の字が戻った \(next.raw)")
+            // 次の段のために、打った 1 字も送信で消す
+            app.buttons["probe-send"].tap()
+            _ = stableState(app)
+        }
+        log(scenario, "history", ProbeState(history(app)))
+        app.terminate()
+    }
+
     /// 上の行に字がある欄で、送信のすぐあとにキーボードの字が遅れて届いても、空の欄にその字だけが残らない
     func test15_UIKitHostClearLateText() {
         let scenario = "host_clear_late"

@@ -103,11 +103,19 @@ struct HaniWordTextProbeView: UIViewControllerRepresentable {
 }
 
 /// SwiftUI の複数行の欄 (よくある作りの入力欄の代わり)
+@MainActor private final class HaniWordProbeSwiftUIModel: ObservableObject {
+    @Published var text: String
+
+    init(text: String) {
+        self.text = text
+    }
+}
+
 private struct HaniWordProbeSwiftUIField: View {
-    @State var text: String
+    @ObservedObject var model: HaniWordProbeSwiftUIModel
 
     var body: some View {
-        TextField("", text: $text, axis: .vertical)
+        TextField("", text: $model.text, axis: .vertical)
             .font(.system(size: 24))
             .lineLimit(1...6)
             .padding(8)
@@ -125,6 +133,7 @@ final class HaniWordTextProbeViewController: UIViewController, UITextViewDelegat
     private let historyLabel = UILabel()
     private var textView: UITextView?
     private var hosting: UIHostingController<HaniWordProbeSwiftUIField>?
+    private lazy var swiftUIModel = HaniWordProbeSwiftUIModel(text: initialText)
     /// Web の欄 (web: contenteditable・webtextarea: textarea)。文書・選択・合成 (composition) は JavaScript から読む
     private var webView: WKWebView?
     private var webState: [String: Any] = [:]
@@ -148,7 +157,7 @@ final class HaniWordTextProbeViewController: UIViewController, UITextViewDelegat
         view.backgroundColor = .systemBackground
         let field: UIView
         if mode == "swiftui" {
-            let hosting = UIHostingController(rootView: HaniWordProbeSwiftUIField(text: initialText))
+            let hosting = UIHostingController(rootView: HaniWordProbeSwiftUIField(model: swiftUIModel))
             addChild(hosting)
             hosting.didMove(toParent: self)
             self.hosting = hosting
@@ -280,6 +289,9 @@ final class HaniWordTextProbeViewController: UIViewController, UITextViewDelegat
     @objc private func sendAndClear() {
         if let textView {
             textView.text = ""
+        } else if hosting != nil {
+            // SwiftUI のアプリの送信は、欄でなく、つないだ変数を空にする
+            swiftUIModel.text = ""
         } else if let input = findInput() as? UITextField {
             input.text = ""
         }
