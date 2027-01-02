@@ -95,6 +95,8 @@ final class InputManager {
     private var typoCheckLimited = false
     /// 候補欄に今出している一覧 (打ち間違いの候補を混ぜる元)
     private var shownResults: [Candidate] = []
+    /// 一覧の 1 番目に、入力欄の字に合わせて足した字 (最後の 1 字の語をひらがなにした形)。足していなければ nil
+    private var softenedFirst: String?
     /// 利用者の打鍵への合わせ: 確定したがまだ消されていない打鍵 (次の入力が始まったら足す)
     private var pendingAdaptation: [(key: Character, touch: HaniWordTouchPoint, landscape: Bool)] = []
     /// 同じく、確定した打鍵の間の時間 (ms, 左右の手をまたぐか)
@@ -1665,6 +1667,11 @@ final class InputManager {
         self.setResult(stage: .draft)
     }
 
+    /// HaniWord: 候補の一覧の 1 番目が、入力欄の字に合わせて足した物 (最後の 1 字をひらがなにした形) か。次候補はこれを飛ばして選び始める
+    @MainActor var startsSelectionAfterFirst: Bool {
+        self.softenedFirst != nil && self.shownResults.first?.text == self.softenedFirst
+    }
+
     /// HaniWord: 次候補 (空白) を初めて押したとき、まだ AI で変換していなければ変換する。長い入力は AI の変換を 1 番目に (清書)、
     /// 6 字までの短い入力は見えている辞書の変換を 1 番目に残して AI の変換を 2 番目に混ぜる (Windows 版の live_short_dictionary)
     @MainActor func prepareCandidatesForSelection() {
@@ -1999,6 +2006,7 @@ final class InputManager {
             self.autoEnglish.insertLaneCandidates(&conversion.mainResults, composingText: inputData)
         }
         var results = conversion
+        self.softenedFirst = nil
         if !useAI {
             self.draftResults = results.mainResults
         }
@@ -2009,11 +2017,17 @@ final class InputManager {
                 let liveConversionText: String
                 if staged && stage == .draft, let draft = self.draftKeepingRefinedFront(inputData, options: options) {
                     // HaniWord: 清書した前のほうは残し、後ろだけ辞書で
-                    liveConversionText = self.liveConversionManager.setDraft(draft, convertTarget: inputData.convertTarget, firstClauseCandidates: results.firstClauseResults)
+                    liveConversionText = self.liveConversionManager.setDraft(draft, convertTarget: inputData.convertTarget, firstClauseCandidates: results.firstClauseResults, candidates: results.mainResults)
                     // HaniWord: 候補の一覧の 1 番目も、入力欄に見せた字に合わせる (清書が済むまで食い違って見えていた)
                     results.mainResults = HaniWordLiveStaging.placingLiveFirst(results.mainResults, live: self.liveConversionManager.lastUsedCandidate ?? draft)
                 } else {
                     liveConversionText = self.liveConversionManager.updateWithNewResults(inputData, results.mainResults, firstClauseResults: results.firstClauseResults, convertTargetCursorPosition: inputData.convertTargetCursorPosition, convertTarget: inputData.convertTarget)
+                    // HaniWord: 最後の 1 字を入力欄でだけひらがなにしたとき (一覧の 1 番目は 青空絵、入力欄は 青空え) も、一覧の 1 番目を入力欄の字に合わせる。
+                    // 次候補を初めて押したときは、もとの 1 番目 (青空絵) から選び始める (押す回数は増やさない)
+                    if let live = self.liveConversionManager.lastUsedCandidate, let original = self.liveConversionManager.textBeforeSoftening, results.mainResults.first?.text == original {
+                        results.mainResults = HaniWordLiveStaging.placingLiveFirst(results.mainResults, live: live)
+                        self.softenedFirst = live.text
+                    }
                 }
                 if staged && stage == .refine {
                     // HaniWord: 清書した前のほう (最後の文節を除く) を覚える

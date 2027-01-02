@@ -22,6 +22,25 @@ final class HaniWordLiveStagingTests: XCTestCase {
         XCTAssertEqual(HaniWordLiveStaging.placingLiveFirst([], live: candidate("紙")).map(\.text), ["紙"])
     }
 
+    /// 1 字ずつのカタカナの語の並び (エ + モ) の最後の 1 字だけを、入力欄でひらがなにしない (前は 青空エも と出て、一覧の 1 番目の 青空エモ とも
+    /// 食い違った)。ひらがなにした形で終わる候補があれば (ケーキと)・すぐ前がカタカナでなければ (青空え) 今までどおり直す
+    func testLastKatakanaIsKeptUnlessTheListHasTheHiragana() {
+        func candidate(_ words: [(String, String)]) -> Candidate {
+            let data = words.map { DicdataElement(word: $0.0, ruby: $0.1, cid: 0, mid: 0, value: 0) }
+            return Candidate(text: words.map(\.0).joined(), value: 0, composingCount: .inputCount(1), lastMid: 0, data: data)
+        }
+        func keeps(_ shown: Candidate, _ others: [Candidate]) -> Bool {
+            HaniWordLiveStaging.keepsLastKatakana(shown.data, candidates: [shown] + others)
+        }
+        let sky = ("青空", "アオゾラ"), cake = ("ケーキ", "ケーキ")
+        XCTAssertTrue(keeps(candidate([sky, ("エ", "エ"), ("モ", "モ")]), [candidate([sky, ("えも", "エモ")])]))
+        XCTAssertTrue(keeps(candidate([("エ", "エ"), ("モ", "モ")]), []))
+        XCTAssertFalse(keeps(candidate([cake, ("ト", "ト")]), [candidate([cake, ("と", "ト")])]))
+        XCTAssertFalse(keeps(candidate([sky, ("エ", "エ")]), [candidate([sky, ("絵", "エ")])]))
+        XCTAssertFalse(keeps(candidate([sky, ("絵", "エ")]), []))
+        XCTAssertFalse(keeps(candidate([]), []))
+    }
+
     /// 手が止まって清書した前のほうの最後の語が、続きの語の切れ端だったら、清書を残すのはその語の前まで (前は切れ端が残って ビタ民 になった)
     func testRefinedFrontGivesWayToAWordThatCrossesItsEnd() throws {
         func candidate(_ words: [(String, String)]) -> Candidate {

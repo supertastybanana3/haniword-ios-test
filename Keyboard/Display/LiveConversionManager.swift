@@ -22,6 +22,8 @@ final class LiveConversionManager {
     private(set) var isFirstClauseCompletion: Bool = false
     // 現在ディスプレイに表示されている候補
     private(set) var lastUsedCandidate: Candidate?
+    /// HaniWord: 最後の 1 字の語を入力欄でだけひらがなにしたとき (青空絵 → 青空え)、もとの候補の字。直していなければ nil
+    private(set) var textBeforeSoftening: String?
     private var headClauseCandidateHistories: [[Candidate]] = []
     /// HaniWord: 打ちかけのローマ字が無かった最後の打鍵の (読み, ライブ変換で出した候補)。打ちかけの字があるあいだは、これに字を付けて出す
     private var lastSettledLiveConversion: (reading: String, candidate: Candidate)?
@@ -37,6 +39,7 @@ final class LiveConversionManager {
     @MainActor func stopComposition() {
         self.lastSettledLiveConversion = nil
         self.lastUsedCandidate = nil
+        self.textBeforeSoftening = nil
         @KeyboardSetting(.liveConversion) var enabled
         self.enabled = enabled
         self.headClauseCandidateHistories = []
@@ -89,7 +92,9 @@ final class LiveConversionManager {
         } else {
             candidate = .init(text: convertTarget, value: 0, composingCount: .inputCount(composingText.input.count), lastMid: MIDData.一般.mid, data: [.init(ruby: convertTarget.toKatakana(), cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: 0)])
         }
-        self.adjustCandidate(candidate: &candidate)
+        let textBeforeSoftening = candidate.text
+        self.adjustCandidate(candidate: &candidate, candidates: candidates)
+        self.textBeforeSoftening = candidate.text == textBeforeSoftening ? nil : textBeforeSoftening
         debug("Live Conversion:", candidate)
         if pendingTail.isEmpty {
             self.lastSettledLiveConversion = convertTargetCursorPosition > 0 ? (convertTarget, candidate) : nil
@@ -106,9 +111,10 @@ final class LiveConversionManager {
     }
 
     /// HaniWord: 仮表示の候補をそのまま出す (清書した前のほうを残した候補)。打ちかけの子音を付けるときの元としても覚える
-    func setDraft(_ candidate: Candidate, convertTarget: String, firstClauseCandidates: [Candidate]) -> String {
+    func setDraft(_ candidate: Candidate, convertTarget: String, firstClauseCandidates: [Candidate], candidates: [Candidate]) -> String {
         var candidate = candidate
-        self.adjustCandidate(candidate: &candidate)
+        self.adjustCandidate(candidate: &candidate, candidates: candidates)
+        self.textBeforeSoftening = nil
         self.lastSettledLiveConversion = (convertTarget, candidate)
         self.setLastUsedCandidate(candidate, firstClauseCandidates: firstClauseCandidates)
         return candidate.text
@@ -140,7 +146,7 @@ final class LiveConversionManager {
             base = settled.candidate
         } else if let found = candidates.first(where: { $0.data.map(\.ruby).joined() == reading.toKatakana() && !HaniWordKaomoji.containsKaomoji($0) }) {
             var found = found
-            self.adjustCandidate(candidate: &found)
+            self.adjustCandidate(candidate: &found, candidates: candidates)
             base = found
         } else {
             base = .init(text: reading, value: 0, composingCount: .surfaceCount(reading.count), lastMid: MIDData.一般.mid, data: [.init(word: reading, ruby: reading.toKatakana(), cid: CIDData.一般名詞.cid, mid: MIDData.一般.mid, value: 0)])
@@ -190,8 +196,9 @@ final class LiveConversionManager {
     }
 
     /// 条件に応じてCandidateを微調整するための関数
-    func adjustCandidate(candidate: inout Candidate) {
-        if let last = candidate.data.last, last.ruby.count < 2 {
+    /// HaniWord: カタカナの続き (エ + モ) の最後の 1 字は、ひらがなにした形が候補の一覧 candidates にあるときだけ直す
+    func adjustCandidate(candidate: inout Candidate, candidates: [Candidate]) {
+        if let last = candidate.data.last, last.ruby.count < 2, !HaniWordLiveStaging.keepsLastKatakana(candidate.data, candidates: candidates) {
             let ruby_hira = last.ruby.toHiragana()
             let newElement = DicdataElement(word: ruby_hira, ruby: last.ruby, lcid: last.lcid, rcid: last.rcid, mid: last.mid, value: last.adjustedData(0).value(), adjust: last.adjust)
             var newCandidate = Candidate(text: candidate.data.dropLast().map {$0.word}.joined() + ruby_hira, value: candidate.value, composingCount: candidate.composingCount, lastMid: candidate.lastMid, data: candidate.data.dropLast() + [newElement])

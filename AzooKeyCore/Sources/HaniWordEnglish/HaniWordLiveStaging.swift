@@ -117,6 +117,25 @@ public enum HaniWordLiveStaging {
         return placed
     }
 
+    /// 入力欄に見せるとき、最後の 1 字の語 (カタカナ) をひらがなに直さず、そのまま残すか。
+    /// 1 字ずつのカタカナの語がつながった並び (エ + モ) の最後だけを直すと、候補の一覧のどこにも無い字 (エも) が入力欄に出て、
+    /// 一覧の 1 番目 (エモ) とも食い違う。すぐ前もカタカナなら、直した形で終わる候補 (ケーキ + ト に対する ケーキと) が
+    /// 一覧にあるときだけ直す
+    public static func keepsLastKatakana(_ data: [DicdataElement], candidates: [Candidate]) -> Bool {
+        guard let last = data.last, HaniWordKatakanaNoun.isKatakana(last.word) else {
+            return false
+        }
+        let front = data.dropLast().map(\.word).joined()
+        let run = String(front.reversed().prefix { HaniWordKatakanaNoun.isKatakana(String($0)) }.reversed())
+        guard !run.isEmpty else {
+            return false
+        }
+        let softened = run + String(String.UnicodeScalarView(last.word.unicodeScalars.map { scalar in
+            (0x30A1...0x30F6).contains(scalar.value) ? Unicode.Scalar(scalar.value - 0x60) ?? scalar : scalar
+        }))
+        return !candidates.contains { $0.text.hasSuffix(softened) }
+    }
+
     /// 短い入力の次候補: 見えている辞書の変換を 1 番目に残し、AI の変換の 1 番目を 2 番目に混ぜる (違うときだけ。Windows 版の offer_ai_beside_dictionary)
     public static func mixAIBesideDictionary(_ dictionary: [Candidate], ai: Candidate?) -> [Candidate] {
         guard let ai, let first = dictionary.first, first.text != ai.text else {

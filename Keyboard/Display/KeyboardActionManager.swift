@@ -461,6 +461,10 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
                 self.inputManager.prepareCandidatesForSelection()
                 // HaniWord: 隣のキーの打ち間違いの候補を、選ぶ前に混ぜる (手が止まる前に押したとき)
                 self.inputManager.applyTypoCandidateNow()
+                // HaniWord: 一覧の 1 番目が入力欄と同じ字を足した物なら、その次から選び始める (押しても字が替わらない 1 回を作らない)
+                if self.inputManager.startsSelectionAfterFirst {
+                    variableStates.resultModel.setSelectionRequest(.first)
+                }
             }
             variableStates.resultModel.setSelectionRequest(selection)
         case let .moveTab(type):

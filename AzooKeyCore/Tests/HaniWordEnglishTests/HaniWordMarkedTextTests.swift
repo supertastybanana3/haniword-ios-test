@@ -17,6 +17,27 @@ import UIKit
 import XCTest
 
 @MainActor final class HaniWordMarkedTextTests: XCTestCase {
+    /// 最後の 1 字の語を入力欄でだけひらがなにしたかを、もとの字で覚える (一覧の 1 番目を入力欄の字に合わせるのに使う)。カタカナの続きの最後は直さない
+    @MainActor func testSofteningOfTheLastLetterIsRemembered() {
+        func candidate(_ words: [(String, String)]) -> Candidate {
+            let data = words.map { DicdataElement(word: $0.0, ruby: $0.1, cid: 0, mid: 0, value: 0) }
+            return Candidate(text: words.map(\.0).joined(), value: 0, composingCount: .inputCount(1), lastMid: 0, data: data)
+        }
+        let live = LiveConversionManager(enabled: true)
+        func shown(_ reading: String, _ list: [Candidate]) -> [String?] {
+            var input = ComposingText()
+            input.insertAtCursorPosition(reading, inputStyle: .direct)
+            let text = live.updateWithNewResults(input, list, firstClauseResults: [], convertTargetCursorPosition: input.convertTargetCursorPosition, convertTarget: input.convertTarget)
+            return [text, live.textBeforeSoftening]
+        }
+        let sky = ("青空", "アオゾラ"), cake = ("ケーキ", "ケーキ")
+        XCTAssertEqual(shown("あおぞらえ", [candidate([sky, ("絵", "エ")]), candidate([sky, ("エ", "エ")])]), ["青空え", "青空絵"])
+        XCTAssertEqual(shown("あおぞらえも", [candidate([sky, ("エ", "エ"), ("モ", "モ")]), candidate([sky, ("えも", "エモ")])]), ["青空エモ", nil])
+        XCTAssertEqual(shown("けーきと", [candidate([cake, ("ト", "ト")]), candidate([cake, ("と", "ト")])]), ["ケーキと", "ケーキト"])
+        XCTAssertEqual(shown("けーきと", [candidate([cake, ("と", "ト")])]), ["ケーキと", nil])
+        XCTAssertEqual(live.setDraft(candidate([sky, ("エ", "エ"), ("モ", "モ")]), convertTarget: "あおぞらえも", firstClauseCandidates: [], candidates: [candidate([sky, ("えも", "エモ")])]), "青空エモ")
+    }
+
     /// 日本語と英字の両方の、打ちかけのローマ字が末尾に残る打ち方
     static let sequences = [
         "kak", "kakuk", "sitak", "ohayouk", "watashih", "watashiha", "kyouh", "kyouhatod", "sikenn", "kanj", "arigatougozaimasu",
@@ -189,7 +210,7 @@ import XCTest
                 let anchoredResults = converter.requestCandidates(anchored, options: dictionaryOptions).mainResults
                 if let best = HaniWordCandidates.firstExactReading(anchoredResults, reading: anchored.convertTarget),
                    let joined = HaniWordLiveStaging.composite(front: front, joined: best, inputCount: input.input.count) {
-                    text = live.setDraft(joined, convertTarget: input.convertTarget, firstClauseCandidates: [])
+                    text = live.setDraft(joined, convertTarget: input.convertTarget, firstClauseCandidates: [], candidates: results)
                 }
             }
             let shown = text ?? live.updateWithNewResults(input, results, firstClauseResults: [], convertTargetCursorPosition: input.convertTargetCursorPosition, convertTarget: input.convertTarget)
