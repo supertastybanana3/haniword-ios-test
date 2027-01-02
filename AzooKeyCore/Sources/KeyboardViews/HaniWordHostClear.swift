@@ -15,4 +15,16 @@ public enum HaniWordHostClear {
         }
         return left.isEmpty && center.isEmpty && right.isEmpty
     }
+
+    /// アプリが欄を空にしたすぐあとに、自分の下線の字 (手が止まったあとの清書など) が遅れて届いて、空の欄にそれだけが残ったとみるか。
+    /// 欄には字があるので hasText は真のままで、isHostCleared では見分けられない。替わる前にほかの字があり、今は左・中・右が空なのに hasText が真で、
+    /// 自分で下線の字を書いた直後 (leftoverWindow まで) のときだけ真。前もあとも空の欄では、自分の書き込みの知らせと見分けられないので何もしない
+    public static let leftoverWindow = 1_000
+    public static func isLeftoverAfterHostClear(hasOwnMarkedText: Bool, hasTextNow: Bool?, millisecondsSinceOwnWrite: Int?, hadOtherText: Bool,
+                                                left: String, center: String, right: String) -> Bool {
+        guard hasOwnMarkedText, hasTextNow == true, hadOtherText, let elapsed = millisecondsSinceOwnWrite, elapsed <= self.leftoverWindow else {
+            return false
+        }
+        return left.isEmpty && center.isEmpty && right.isEmpty
+    }
 }

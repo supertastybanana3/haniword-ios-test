@@ -650,6 +650,39 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         app.terminate()
     }
 
+    /// 上の行に字がある欄で、送信のすぐあとにキーボードの字が遅れて届いても、空の欄にその字だけが残らない
+    func test15_UIKitHostClearLateText() {
+        let scenario = "host_clear_late"
+        let document = "きょうの予定\n"
+        let cursor = (document as NSString).length
+        var app = launch(mode: "uikit", cursor: cursor, live: true, document: document)
+        var found = ensureHaniWordKeyboard(app, scenario: scenario)
+        if found == nil {
+            app.terminate()
+            addKeyboardInSettings(scenario: scenario)
+            app = launch(mode: "uikit", cursor: cursor, live: true, document: document)
+            found = ensureHaniWordKeyboard(app, scenario: scenario)
+        }
+        guard let keys = found else {
+            snapshot("\(scenario)_nokeyboard")
+            XCTFail("\(scenario): HaniWord のキーボードに切り替えられない")
+            return
+        }
+        typeWord(app, .haniword(keys), "yuuyakenosora")
+        log(scenario, "typed", state(app))
+        app.buttons["probe-send-late"].tap()
+        let cleared = stableState(app)
+        log(scenario, "sent", cleared)
+        snapshot("\(scenario)_sent")
+        log(scenario, "history", ProbeState(history(app)))
+        XCTAssertEqual(cleared.text, "", "\(scenario): 送信のあとに欄に字が残った \(cleared.raw)")
+        typeWord(app, .haniword(keys), "a")
+        let next = stableState(app)
+        log(scenario, "next", next)
+        XCTAssertEqual(next.text, "あ", "\(scenario): 次の 1 字で前の字が戻った \(next.raw)")
+        app.terminate()
+    }
+
     /// 削除キーの真上の候補を押して確定した直後に削除キーを押すと、1 字消えるのでなく、確定する前の入力中に戻る。
     /// 左の候補を押したあとの削除キーは、ふつうに 1 字消す
     func test14_DeleteAfterCandidateAboveIt() {

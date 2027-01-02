@@ -472,6 +472,18 @@ final public class DisplayedTextManager {
         self.displayedLiveConversionText = nil
     }
 
+    /// HaniWord: アプリが欄を空にしたあとに遅れて届いた自分の下線の字を、確定せずに消す (HaniWordHostClear.isLeftoverAfterHostClear のときだけ)。
+    /// このまま入力を終えると、下線を外す所で残った字が確定してしまう
+    @MainActor
+    public func removeLeftoverMarkedText() {
+        guard self.isMarkedTextEnabled, self.hasOwnMarkedText else {
+            return
+        }
+        self.composingText = .init()
+        self.displayedLiveConversionText = nil
+        self.updateMarkedText()
+    }
+
     /// HaniWord: 今見せている下線の字 (ライブ変換の字か、入力中の読み)
     @MainActor
     public var shownMarkedText: String {

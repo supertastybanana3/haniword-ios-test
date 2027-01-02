@@ -115,6 +115,25 @@ final class DisplayedTextManagerTests: XCTestCase {
         XCTAssertEqual(mockProxy.utf16MarkedRange, NSRange(location: NSString(string: "あいうえお順").length, length: NSString(string: "さ").length))
     }
 
+    /// 送信のあとに残った自分の下線の字は、確定せずに消え、入力中の状態も空になる
+    @MainActor
+    func testRemoveLeftoverMarkedText() throws {
+        let manager = DisplayedTextManager(isLiveConversionEnabled: true, isMarkedTextEnabled: true)
+        let mockProxy = MockTextDocumentProxy()
+        manager.setTextDocumentProxy(.mainProxy(mockProxy))
+        var composingText = ComposingText()
+        composingText.insertAtCursorPosition("あいうえお", inputStyle: .direct)
+        manager.updateComposingText(composingText: composingText, newLiveConversionText: nil)
+        XCTAssertTrue(mockProxy.hasText)
+
+        manager.removeLeftoverMarkedText()
+        manager.stopComposition()
+
+        XCTAssertFalse(mockProxy.hasText)
+        XCTAssertFalse(manager.hasOwnMarkedText)
+        XCTAssertTrue(manager.composingText.isEmpty)
+    }
+
     @MainActor
     func testCompleteAndContinueInputConsumesCombinedExpectedEditWithMarkedText() throws {
         let manager = DisplayedTextManager(isLiveConversionEnabled: false, isMarkedTextEnabled: true)

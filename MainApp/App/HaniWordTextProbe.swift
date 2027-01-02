@@ -190,7 +190,12 @@ final class HaniWordTextProbeViewController: UIViewController, UITextViewDelegat
         sendButton.setTitle("send", for: .normal)
         sendButton.accessibilityIdentifier = "probe-send"
         sendButton.addTarget(self, action: #selector(sendAndClear), for: .touchUpInside)
-        let buttons = UIStackView(arrangedSubviews: [moveButton, resignButton, sendButton, UIView()])
+        // 送信で欄を空にした直後に、キーボードの側の書き込み (手が止まったあとの清書) が遅れて届いた形の真似
+        let sendLateButton = UIButton(type: .system)
+        sendLateButton.setTitle("send-late", for: .normal)
+        sendLateButton.accessibilityIdentifier = "probe-send-late"
+        sendLateButton.addTarget(self, action: #selector(sendThenLateMarkedText), for: .touchUpInside)
+        let buttons = UIStackView(arrangedSubviews: [moveButton, resignButton, sendButton, sendLateButton, UIView()])
         buttons.axis = .horizontal
         buttons.spacing = 24
         let stack = UIStackView(arrangedSubviews: [field, buttons, stateLabel, historyLabel])
@@ -278,6 +283,16 @@ final class HaniWordTextProbeViewController: UIViewController, UITextViewDelegat
         } else if let input = findInput() as? UITextField {
             input.text = ""
         }
+    }
+
+    /// 欄を空にし、同じ手の中で、直前まで出ていた下線の字をもう 1 度下線の字として置く (UITextView の欄だけ)
+    @objc private func sendThenLateMarkedText() {
+        guard let textView, let range = textView.markedTextRange, let marked = textView.text(in: range) else {
+            sendAndClear()
+            return
+        }
+        textView.text = ""
+        textView.setMarkedText(marked, selectedRange: NSRange(location: (marked as NSString).length, length: 0))
     }
 
     @objc private func resign() {

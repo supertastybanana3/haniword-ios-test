@@ -40,4 +40,27 @@ final class HaniWordHostClearTests: XCTestCase {
         XCTAssertFalse(self.cleared(after: true, now: false, right: "a"))
         XCTAssertFalse(self.cleared(own: false, after: true, now: false))
     }
+
+    private func leftover(own: Bool = true, now: Bool? = true, elapsed: Int? = 100, other: Bool = true, left: String = "", center: String = "", right: String = "") -> Bool {
+        HaniWordHostClear.isLeftoverAfterHostClear(hasOwnMarkedText: own, hasTextNow: now, millisecondsSinceOwnWrite: elapsed, hadOtherText: other, left: left, center: center, right: right)
+    }
+
+    /// ほかの字があった欄が空になり、書いたばかりの自分の下線の字だけが残った → 消す
+    func testLateMarkedTextAfterHostClearIsLeftover() {
+        XCTAssertTrue(self.leftover())
+        XCTAssertTrue(self.leftover(elapsed: HaniWordHostClear.leftoverWindow))
+    }
+
+    /// 欄が本当に空・書いてから時間がたった・前から空の欄・ほかの字が残っている・自分の下線の字が無い → 消さない
+    func testOthersAreNotLeftover() {
+        XCTAssertFalse(self.leftover(now: false))
+        XCTAssertFalse(self.leftover(now: nil))
+        XCTAssertFalse(self.leftover(elapsed: HaniWordHostClear.leftoverWindow + 1))
+        XCTAssertFalse(self.leftover(elapsed: nil))
+        XCTAssertFalse(self.leftover(other: false))
+        XCTAssertFalse(self.leftover(left: "a"))
+        XCTAssertFalse(self.leftover(center: "a"))
+        XCTAssertFalse(self.leftover(right: "a"))
+        XCTAssertFalse(self.leftover(own: false))
+    }
 }
