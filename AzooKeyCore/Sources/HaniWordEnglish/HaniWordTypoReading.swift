@@ -39,9 +39,13 @@ public enum HaniWordTypoReading {
 
     /// 読む AI に渡す替え方の数 (見込みの点で絞る)
     public static let evaluated = 16
-    /// 選ぶ線。英字の語を含む入力では、表に無い英単語を日本語の打ち間違いと見やすいので高くする
-    static let line = 9.2
-    static let latinLine = 10.1
+    /// 打ったとおりの読みを 1 度読ませたときの見込みの点が、どの替え方でもこれに届かなければ、替え方ごとの計算に進まない
+    /// (正しく打った入力の 8 割ほどがここで終わり、正しい直しはほとんど減らない)
+    public static let floor = 0.0
+    /// 選ぶ線。正しく打った日本語 (958 行) を 1 つも替えず、表に無い名前を混ぜた行 (1,334 行) で替えるのが 2 行までになる値に 1 を足した。
+    /// 英字の語を含む入力では、表に無い英単語を丸ごと日本語の打ち間違いと見やすいので高くする
+    static let line = 12.3
+    static let latinLine = 15.0
     static let lead = 4.0
     /// 読む AI に渡す打った列の長さ。短い列は手がかりが足りない
     public static let typedRange = 5 ... 32

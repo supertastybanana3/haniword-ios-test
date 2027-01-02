@@ -16,11 +16,13 @@ public struct HaniWordReadingAlternative: Sendable, Equatable {
 extension KanaKanjiConverter {
     /// HaniWord: 替えた読みのそれぞれが、打った読み typed よりどれだけ自然か (zenz が読みを 1 字ずつ書く対数確率の和の差)。
     /// 起きやすさと自然さの見込みで limit 個に絞って計算し、絞った物の番号と差を返す。AI を使わない設定・モデルが無い・途中でやめたときは nil。
+    /// 打った読みを 1 度読ませたときの見込みが、どれも floor に届かなければ、残りを計算せずに空で返す。
     /// 変換の覚え (格子・前の答え) には触らない
     public func readingGains(
         typed: String,
         alternatives: [HaniWordReadingAlternative],
         limit: Int = 16,
+        floor: Double = -.infinity,
         options: ConvertRequestOptions,
         cancellation: HaniWordConversionCancellation? = nil
     ) -> [(index: Int, gain: Double)]? {
@@ -33,6 +35,7 @@ extension KanaKanjiConverter {
             typed: typed,
             alternatives: alternatives.map { ($0.reading, $0.prior) },
             limit: limit,
+            floor: floor,
             cancellation: cancellation
         )
         return cancellation?.isCancelled == true ? nil : gains?.map { ($0.index, Double($0.gain)) }

@@ -119,4 +119,20 @@ final class HaniWordBackgroundRequestTests: XCTestCase {
         thread.start()
         XCTAssertEqual(done.wait(timeout: .now() + 20), .success)
     }
+
+    /// 替えた読みの自然さは、AI を使わない設定・比べる物が無い・やめる印が付いているときは返さず、変換の覚えも替えない
+    func testReadingGainsNeedsTheModel() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        var typed = ComposingText()
+        typed.insertAtCursorPosition("kuruma", inputStyle: .roman2kana)
+        let options = self.options(english: false)
+        let before = converter.requestCandidates(typed, options: options).mainResults.map(\.text)
+        let alternatives = [HaniWordReadingAlternative(reading: "くるみ", prior: -1)]
+        XCTAssertNil(converter.readingGains(typed: "くるま", alternatives: alternatives, options: options))
+        XCTAssertNil(converter.readingGains(typed: "くるま", alternatives: [], options: options))
+        let cancellation = HaniWordConversionCancellation()
+        cancellation.cancel()
+        XCTAssertNil(converter.readingGains(typed: "くるま", alternatives: alternatives, options: options, cancellation: cancellation))
+        XCTAssertEqual(converter.requestCandidates(typed, options: options).mainResults.map(\.text), before)
+    }
 }

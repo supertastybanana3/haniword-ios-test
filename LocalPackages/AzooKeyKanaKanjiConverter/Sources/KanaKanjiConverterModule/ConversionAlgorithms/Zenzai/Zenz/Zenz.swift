@@ -138,6 +138,7 @@ package final class Zenz {
         typed: String,
         alternatives: [(reading: String, prior: Double)],
         limit: Int,
+        floor: Double,
         cancellation: HaniWordConversionCancellation? = nil
     ) -> [(index: Int, gain: Float)]? {
         self.inferenceLock.withLock {
@@ -152,7 +153,8 @@ package final class Zenz {
                     promptTokens: zenzContext.encode(ZenzPromptBuilder.typoCorrectionPromptPrefix(leftSideContext: leftSideContext), addBOS: false),
                     typed: encoded(typed),
                     alternatives: alternatives.map { (encoded($0.reading), $0.prior) },
-                    limit: limit
+                    limit: limit,
+                    floor: floor
                 )
             }
         }

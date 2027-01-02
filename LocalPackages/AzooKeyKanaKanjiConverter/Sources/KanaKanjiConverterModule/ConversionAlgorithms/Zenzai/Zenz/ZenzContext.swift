@@ -760,7 +760,8 @@ final class ZenzContext {
         promptTokens: [llama_token],
         typed: [llama_token],
         alternatives: [(tokens: [llama_token], prior: Double)],
-        limit: Int
+        limit: Int,
+        floor: Double
     ) -> [(index: Int, gain: Float)]? {
         guard !promptTokens.isEmpty, typed.count >= 2, limit > 0, !alternatives.isEmpty,
               let logits = self.evaluationLogits(tokens: promptTokens + typed.dropLast(), startOffset: promptTokens.count - 1) else {
@@ -776,6 +777,10 @@ final class ZenzContext {
             // 同じ位置の点どうしの差なので、正規化の分は打ち消し合う
             let row = logits + shared * vocabSize
             return (index, alternatives[index].prior + Double(row[Int(tokens[shared])] - row[Int(typed[shared])]))
+        }
+        // いちばん見込みのある替え方でもここに届かなければ、残りは計算しない (正しく打った入力の多くはここで終わる)
+        guard ranked.contains(where: { $0.score >= floor }) else {
+            return []
         }
         let kept = ranked.sorted { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }.prefix(limit).map(\.index)
         guard !kept.isEmpty,

@@ -2616,7 +2616,7 @@ extension InputManager {
         nonisolated(unsafe) let converter = self.kanaKanjiConverter
         let request = options
         let search: @Sendable (HaniWordConversionCancellation?) -> (chosen: HaniWordTypoReading.Choice, input: ComposingText, results: [Candidate])? = { cancellation in
-            guard let gains = converter.readingGains(typed: reading, alternatives: alternatives, limit: HaniWordTypoReading.evaluated, options: request, cancellation: cancellation),
+            guard let gains = converter.readingGains(typed: reading, alternatives: alternatives, limit: HaniWordTypoReading.evaluated, floor: HaniWordTypoReading.floor, options: request, cancellation: cancellation),
                   let chosen = HaniWordTypoReading.choose(entries, gains: gains, containsLatin: containsLatin),
                   let index = entries.firstIndex(of: chosen.entry),
                   let conversion = converter.requestCandidatesInBackground(inputs[index], options: request, cancellation: cancellation) else {
