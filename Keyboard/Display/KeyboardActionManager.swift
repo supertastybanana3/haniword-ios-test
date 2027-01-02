@@ -1009,18 +1009,6 @@ final class KeyboardActionManager: UserActionManager, @unchecked Sendable {
             debug("in live conversion, user did change something: \((a_left, a_center, a_right)) \((b_left, b_center, b_right))")
             if a_wholeText.isEmpty {
                 debug("it seems that the action is submission. just ignore it.")
-                // HaniWord: 送信のすぐあとに清書の字が遅れて届いていると、空の欄にその字だけが残る。入力を終える所で確定してしまう前に消す (HaniWordHostClear)
-                let leftover = HaniWordHostClear.isLeftoverAfterHostClear(
-                    hasOwnMarkedText: displayedTextManager.hasOwnMarkedText,
-                    hasTextNow: displayedTextManager.proxyHasText,
-                    millisecondsSinceOwnWrite: displayedTextManager.millisecondsSinceOwnMarkedWrite,
-                    hadOtherText: !(b_left + b_center + b_right).isEmpty,
-                    left: a_left, center: a_center, right: a_right
-                )
-                HaniWordHostEventLog.note("path=submission leftover=\(leftover) sinceWrite=\(displayedTextManager.millisecondsSinceOwnMarkedWrite ?? -1)")
-                if leftover {
-                    displayedTextManager.removeLeftoverMarkedText()
-                }
                 // 何もしない方が良い
                 self.inputManager.stopComposition()
                 return
