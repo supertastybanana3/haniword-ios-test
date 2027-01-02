@@ -87,7 +87,31 @@ public enum HaniWordTypoReading {
         }
     }
 
-    /// 比べる替え方の全部: 隣のキーへの置き換え・2 字の入れ替え・1 字の打ち忘れ。読めない字が増える物と、最後の n の場所が動く物は出さない
+    /// この字数までの英単語は、打ち間違いの字がたまたま表の語になっただけのこと (kiatkaze の at) が多いので、中の字も替えて比べる
+    static let shortWord = 3
+
+    /// 打ったとおりに残す字の印 protected から、shortWord 字までの語の印を外す
+    static func relaxing(_ protected: [Bool]) -> [Bool] {
+        var result = protected
+        var index = 0
+        while index < result.count {
+            guard protected[index] else {
+                index += 1
+                continue
+            }
+            let end = protected[index...].firstIndex(of: false) ?? protected.count
+            if end - index <= Self.shortWord {
+                for i in index ..< end {
+                    result[i] = false
+                }
+            }
+            index = end
+        }
+        return result
+    }
+
+    /// 比べる替え方の全部: 隣のキーへの置き換え・2 字の入れ替え・1 字の打ち忘れ。読めない字が増える物と、最後の n の場所が動く物は出さない。
+    /// 起きやすい順に並べる (途中でやめても、起きやすい物は比べられる)
     public static func alternatives(typed: String, touches: [HaniWordTouchPoint?], model: HaniWordSpatialModel, times: [Date?] = [], timing: HaniWordKeyTiming? = nil,
                                     protected: [Bool]? = nil, pendingTail: String = "", omissions: Bool = true) -> [HaniWordTypoAlternative] {
         var list = HaniWordTypo.alternatives(typed: typed, touches: touches, model: model, limit: .max, times: times, timing: timing, punctuation: true)
@@ -95,16 +119,20 @@ public enum HaniWordTypoReading {
             list += Self.omissions(typed)
         }
         if let protected {
-            list = HaniWordTypo.excludingProtected(list, original: typed, protected: protected)
+            list = HaniWordTypo.excludingProtected(list, original: typed, protected: Self.relaxing(protected))
         }
         list = HaniWordTypo.excludingPendingTail(list, typedCount: typed.count, tail: pendingTail)
         let trailing = typed.hasSuffix("n")
         return list.filter { alternative in
             alternative.readableGain >= 0 && !(trailing && alternative.kind != .substitution && !alternative.typed.hasSuffix("n"))
-        }
+        }.enumerated().sorted { lhs, rhs in
+            let a = lhs.element.spatial + lhs.element.timing
+            let b = rhs.element.spatial + rhs.element.timing
+            return a != b ? a > b : lhs.offset < rhs.offset
+        }.map(\.element)
     }
 
-    /// 1 字の打ち忘れ: 子音が続く所に母音を、母音が続く所に子音を足した列。読めない字が残る列では、読めない字が減る物だけ
+    /// 1 字の打ち忘れ: 子音の後ろに母音を、母音が続く所に子音を足した列。読めない字が残る列では、読めない字が減る物だけ
     static func omissions(_ typed: String) -> [HaniWordTypoAlternative] {
         let characters = Array(typed)
         let vowels: [Character] = ["a", "i", "u", "e", "o"]
@@ -139,6 +167,9 @@ public enum HaniWordTypoReading {
                 for head in heads where !(head == "y" && (c == "i" || c == "e")) && !(head == "w" && c != "a" && c != "o") {
                     add(head, at: index)
                 }
+            case (false, true):
+                // 母音が続く所の 1 つ目を打ち忘れると、残りも読める (koujou → kujou)
+                vowels.filter { $0 != c }.forEach { add($0, at: index) }
             default:
                 continue
             }

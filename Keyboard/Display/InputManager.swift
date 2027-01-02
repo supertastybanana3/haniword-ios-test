@@ -2561,7 +2561,9 @@ extension InputManager {
         }
         var list = HaniWordTypoReading.EntryList(original: self.composingText.convertTarget)
         guard !atSpace, Self.refinesInBackground else {
-            for candidate in candidates {
+            // 次候補を待たせすぎない (起きやすい順に並んでいるので、残りは比べない)
+            let started = Date()
+            for candidate in candidates where Date().timeIntervalSince(started) < Self.typoComposingLimit {
                 list.add(candidate, input: composer?(candidate.typed) ?? HaniWordTypo.composing(candidate.typed))
             }
             return self.startReadingSearch(list, typed: typed, composer: composer, one: one, atSpace: atSpace, otherwise: otherwise)
@@ -2593,6 +2595,9 @@ extension InputManager {
         }
         return true
     }
+
+    /// 次候補のとき、替えた列の入力を組み立てる時間の上限
+    static let typoComposingLimit: TimeInterval = 0.1
 
     /// 次候補のとき、読みの自然さの計算を待つ時間の上限
     static let typoReadingLimit: TimeInterval = 0.4

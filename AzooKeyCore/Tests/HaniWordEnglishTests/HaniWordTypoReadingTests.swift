@@ -33,6 +33,7 @@ final class HaniWordTypoReadingTests: XCTestCase {
         XCTAssertTrue(self.readings("hikuoki").contains("ひこうき"))
         XCTAssertTrue(self.readings("enptu").contains("えんぴつ"))
         XCTAssertTrue(self.readings("kaaduke").contains("かたづけ"))
+        XCTAssertTrue(self.readings("kujou").contains("こうじょう"))
     }
 
     func testOmissions() {
@@ -40,14 +41,33 @@ final class HaniWordTypoReadingTests: XCTestCase {
         // 子音が続く所に母音を足す。読めない字が減らない物は出さない
         XCTAssertEqual(typed("enptu"), ["enpatu", "enpitu", "enputu", "enpetu", "enpotu"])
         // 母音が続く所に子音を足す (や行は あ・う・お の前、わ行は あ・お の前だけ)
-        XCTAssertEqual(typed("kai").count, 12)
+        XCTAssertEqual(typed("kai").filter { $0.hasPrefix("ka") }.count, 12)
+        // 子音の後ろには、次の母音と違う母音を足す
+        XCTAssertEqual(typed("ku"), ["kau", "kiu", "keu", "kou"])
         XCTAssertTrue(typed("kau").contains("kayu"))
         XCTAssertFalse(typed("kau").contains("kawu"))
         // っ の重なり・tch は打ち忘れではない
-        XCTAssertEqual(typed("kitte"), [])
-        XCTAssertEqual(typed("matcha"), [])
+        XCTAssertFalse(typed("kitte").contains { $0.contains("tat") || $0.contains("tut") })
+        XCTAssertFalse(typed("matcha").contains { $0.contains("tac") || $0.contains("tuc") })
         // 読めるローマ字の中の子音の続き (しゃ など) には、足しても読めない字が減らないが、読める列なら出す
         XCTAssertTrue(typed("sha").contains("suha"))
+    }
+
+    func testShortWordsAreComparedAndOrderIsByLikelihood() {
+        XCTAssertEqual(HaniWordTypoReading.relaxing([false, true, true, true, false, true, true, true, true]), [false, false, false, false, false, true, true, true, true])
+        XCTAssertEqual(HaniWordTypoReading.relaxing([true, true]), [false, false])
+        XCTAssertEqual(HaniWordTypoReading.relaxing([]), [])
+        // kiatkaze の at が英単語に見えても、2 字の順を比べる。長い語の中は替えない
+        let typed = "kiatkaze"
+        let touches = self.center(typed)
+        let word = { (range: Range<Int>) in typed.indices.enumerated().map { range.contains($0.offset) } }
+        let short = HaniWordTypoReading.alternatives(typed: typed, touches: touches, model: self.model, protected: word(2 ..< 4))
+        XCTAssertTrue(short.contains { $0.typed == "kitakaze" })
+        let long = HaniWordTypoReading.alternatives(typed: typed, touches: touches, model: self.model, protected: word(0 ..< 4))
+        XCTAssertFalse(long.contains { $0.typed == "kitakaze" })
+        // 途中でやめても起きやすい物が残るように並ぶ
+        let weights = short.map { $0.spatial + $0.timing }
+        XCTAssertEqual(weights, weights.sorted(by: >))
     }
 
     func testDoubleNAndTrailingNAreNotMade() {
