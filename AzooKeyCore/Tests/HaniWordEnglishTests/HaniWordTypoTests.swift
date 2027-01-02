@@ -168,6 +168,27 @@ final class HaniWordTypoTests: XCTestCase {
         XCTAssertEqual(merged?.map(\.text), ["直し", "打ったとおり", "別の直し", "続きの長い候補", "ほか"])
         XCTAssertEqual(HaniWordTypo.mergeFirst(list, typo: item("直し"), typed: nil, runnerUp: nil)?.map(\.text), ["直し", "続きの長い候補", "打ったとおり", "ほか"])
         XCTAssertNil(HaniWordTypo.mergeFirst(list, typo: item("続きの長い候補"), typed: nil, runnerUp: nil))
+        // 直した読みのほかの変換があれば、打ち間違えた読みの候補の代わりにそれを並べ、打ったとおりの字と打った英字だけを残す
+        let keys = ["続きの長い候補", "打ったとおり", "ほか", "ktp"].map(item)
+        let corrected = HaniWordTypo.mergeFirst(keys, typo: item("直し"), typed: item("打ったとおり"), runnerUp: item("別の直し"),
+                                                others: ["同音", "打ったとおり", "なおし"].map(item), typedKeys: "ktp")
+        XCTAssertEqual(corrected?.map(\.text), ["直し", "打ったとおり", "同音", "なおし", "ktp"])
+    }
+
+    /// 自信が強い直しのとき、候補の一覧に並べるのは直した読み全体の変換だけ (打ち間違えた読み・読みの途中まで・続きの予測は入れない)
+    func testOtherConversionsKeepTheCorrectedReading() {
+        let converter = KanaKanjiConverter.withDefaultDictionary()
+        let composing = HaniWordTypo.composing("asagaoganiwanisaku")
+        let results = converter.requestCandidates(composing, options: Self.options()).mainResults
+        guard let chosen = HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) else {
+            return XCTFail("変換が無い")
+        }
+        let others = HaniWordTypo.otherConversions(results, reading: composing.convertTarget, chosen: chosen)
+        XCTAssertFalse(others.isEmpty)
+        XCTAssertLessThan(others.count, results.count)
+        XCTAssertTrue(others.allSatisfy { HaniWordCandidates.reading(of: $0) == "アサガオガニワニサク" && $0.text != chosen.text })
+        XCTAssertEqual(Set(others.map(\.text)).count, others.count)
+        print("HANIWORD_OTHERS \(chosen.text): \(others.map(\.text).joined(separator: "｜"))")
     }
 
     func testTypoCandidatesWithConverter() {

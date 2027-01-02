@@ -2313,7 +2313,9 @@ extension InputManager {
         let intervals = HaniWordKeyTiming.intervals(typed: self.autoEnglish.typed, times: self.typoTimes)
         var usedTypo = false
         var usedDouble = false
-        if let typo = self.typoChoice, candidate == typo.candidate, self.autoEnglish.typed == typo.typed {
+        // 直した読みのほかの変換 (同音語など) を選んだときも、直しを使ったのと同じに扱う
+        let usesCorrectedReading = self.typoChoice.map { candidate == $0.candidate || $0.choice.others.contains(candidate) } ?? false
+        if let typo = self.typoChoice, usesCorrectedReading, self.autoEnglish.typed == typo.typed {
             usedTypo = true
             self.autoEnglish.overrideTyped(typo.choice.alternative.typed)
             // 入れ替えの型は、どの打鍵もそのキーを押していたので、打鍵への合わせは打った列のまま
@@ -2329,8 +2331,8 @@ extension InputManager {
             }
         }
         // 1 番目に出した直し: 使われたら、確定の取り消しに備えて打った列を控える。ほかの候補で全部を確定したら、その列ではもう 1 番目にしない
-        if let leading = Self.typoLeadingCandidate, let typo = self.typoChoice, byUser, consumesAll {
-            self.committedLeadingTyped = candidate == leading ? typo.typed : nil
+        if Self.typoLeadingCandidate != nil, let typo = self.typoChoice, byUser, consumesAll {
+            self.committedLeadingTyped = usesCorrectedReading ? typo.typed : nil
             if !usedTypo {
                 self.keepTyped(typo.typed)
             }
@@ -2490,10 +2492,13 @@ extension InputManager {
             composedInputs[keys] = composed
             return composed
         } : nil
+        // 替えた列ごとの変換の一覧 (自信が強いときに、直した読みの候補だけを並べるのに使う)
+        var converted: [String: (reading: String, results: [Candidate])] = [:]
         let convert: (String) -> Candidate? = { keys in
             // ふつうの入力と同じ形で入力中の字にする (- のキーは ー。英字の語を含む入力は英字の打ち分けに通す)
             let composing = composer?(keys) ?? HaniWordTypo.composing(keys)
             let results = self.kanaKanjiConverter.requestCandidates(composing, options: options).mainResults
+            converted[keys] = (composing.convertTarget, results)
             return HaniWordCandidates.firstExactReading(results, reading: composing.convertTarget) ?? results.first
         }
         // 調べる時間は 150ms まで (読みの近い替え方から順に調べ、過ぎたら残りはやめる)
@@ -2509,6 +2514,9 @@ extension InputManager {
         // 変換器の格子を今の入力に戻す (頭の文節だけを確定するときに、変換器が今の入力の格子を使う)
         _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false))
         debug("HaniWord typo: \(alternatives.count) alternatives in \(Int(Date().timeIntervalSince(started) * 1000)) ms, chose \(choice != nil)")
+        if let chosen = choice, chosen.confident, let list = converted[chosen.alternative.typed] {
+            choice?.others = HaniWordTypo.otherConversions(list.results, reading: list.reading, chosen: chosen.candidate)
+        }
         if let choice {
             self.showTypo(choice, typed: typed, live: !atSpace)
         }
@@ -2524,6 +2532,9 @@ extension InputManager {
         candidate.composingCount = .inputCount(self.composingText.input.count)
         var choice = choice
         choice.runnerUp?.candidate.composingCount = candidate.composingCount
+        for index in choice.others.indices {
+            choice.others[index].composingCount = candidate.composingCount
+        }
         self.typoChoice = (typed: typed, choice: choice, candidate: candidate)
         self.mergeTypo(candidate, update: true, live: live)
     }
@@ -2640,10 +2651,12 @@ extension InputManager {
 
     @MainActor private func leadWithTypo(_ choice: HaniWordTypoChoice, candidate: Candidate, update: Bool, live: Bool) {
         let typed = HaniWordCandidates.firstExactReading(self.shownResults, reading: self.composingText.convertTarget)
-        guard let merged = HaniWordTypo.mergeFirst(self.shownResults, typo: candidate, typed: typed, runnerUp: choice.runnerUp?.candidate) else {
+        guard let merged = HaniWordTypo.mergeFirst(self.shownResults, typo: candidate, typed: typed, runnerUp: choice.runnerUp?.candidate,
+                                                    others: choice.others, typedKeys: self.autoEnglish.typed) else {
             return
         }
-        Self.typoMarkedCandidates = [candidate] + (choice.runnerUp.map { [$0.candidate] } ?? [])
+        // 直した読みのほかの変換には印を付けない (次候補で順に選べる)
+        Self.typoMarkedCandidates = [candidate] + (choice.others.isEmpty ? choice.runnerUp.map { [$0.candidate] } ?? [] : [])
         Self.typoLeadingCandidate = candidate
         self.shownResults = merged
         // 入力欄の字と候補の 1 番目を食い違わせない

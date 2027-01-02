@@ -232,6 +232,8 @@ public struct HaniWordTypoChoice: Sendable {
     public var confident = false
     /// 次によい替え方 (混ぜる線を越えた、字の違う物)
     public var runnerUp: (alternative: HaniWordTypoAlternative, candidate: Candidate)?
+    /// 自信が強いとき、直した読み全体のほかの変換 (同音語・かな・カタカナ)。候補の一覧を、打ち間違えた読みの候補の代わりにこれで作る
+    public var others: [Candidate] = []
 }
 
 public enum HaniWordTypo {
@@ -937,16 +939,32 @@ public enum HaniWordTypo {
 
     /// 自信の強い直しを混ぜる: 1 番目に直し、2 番目に打ったとおりの字 (typed。無ければ今の 1 番目)、3 番目に次によい直し。
     /// 直しがもう 1 番目なら混ぜない (nil)
-    public static func mergeFirst(_ candidates: [Candidate], typo: Candidate, typed: Candidate?, runnerUp: Candidate?) -> [Candidate]? {
+    ///
+    /// 直した読みのほかの変換 others があれば、打ち間違えた読みの候補と次によい直しの代わりに、それを並べる。残すのは、直しが外れたときの
+    /// ための打ったとおりの字 (2 番目) と、打った英字 typedKeys そのまま (最後。知らない英単語を打っていたとき)
+    public static func mergeFirst(_ candidates: [Candidate], typo: Candidate, typed: Candidate?, runnerUp: Candidate?, others: [Candidate] = [], typedKeys: String = "") -> [Candidate]? {
         guard let first = candidates.first, first.text != typo.text else {
             return nil
         }
         let second = typed ?? first
         var head = [typo, second]
-        if let runnerUp, !head.contains(where: { $0.text == runnerUp.text }) {
+        if let runnerUp, others.isEmpty, !head.contains(where: { $0.text == runnerUp.text }) {
             head.append(runnerUp)
         }
-        return head + candidates.filter { candidate in !head.contains { $0.text == candidate.text } }
+        for other in others where !head.contains(where: { $0.text == other.text }) {
+            head.append(other)
+        }
+        let rest = others.isEmpty ? candidates : candidates.filter { $0.text == typedKeys }
+        return head + rest.filter { candidate in !head.contains { $0.text == candidate.text } }
+    }
+
+    /// 直した列の変換の一覧 results のうち、読み全体 reading の変換で、直し chosen と字の違う物 (一覧の順のまま)
+    public static func otherConversions(_ results: [Candidate], reading: String, chosen: Candidate) -> [Candidate] {
+        let reading = HaniWordCandidates.katakana(reading)
+        var seen: Set<String> = [chosen.text]
+        return results.filter { candidate in
+            HaniWordCandidates.reading(of: candidate) == reading && !HaniWordKaomoji.containsKaomoji(candidate) && seen.insert(candidate.text).inserted
+        }
     }
 }
 
