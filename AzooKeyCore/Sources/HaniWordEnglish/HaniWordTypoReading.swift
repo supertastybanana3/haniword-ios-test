@@ -19,10 +19,11 @@ public enum HaniWordTypoReading {
 
     /// 選んだ替え方
     public struct Choice: Sendable, Equatable {
-        public init(entry: Entry, score: Double, lead: Double) {
+        public init(entry: Entry, score: Double, lead: Double, confident: Bool) {
             self.entry = entry
             self.score = score
             self.lead = lead
+            self.confident = confident
         }
 
         public var entry: Entry
@@ -30,10 +31,12 @@ public enum HaniWordTypoReading {
         public var score: Double
         /// 読みの違う 2 番目との差
         public var lead: Double
+        /// 1 番目に出すか。false なら、打ったとおりの変換を 1 番目に残して 2 番目に出す
+        public var confident: Bool
 
-        /// 替えた読みの変換 candidate を 1 番目に出す直し
+        /// 替えた読みの変換 candidate を出す直し
         public func typo(_ candidate: Candidate) -> HaniWordTypoChoice {
-            HaniWordTypoChoice(alternative: self.entry.alternative, candidate: candidate, gain: self.score, conversionGain: 0, confident: true)
+            HaniWordTypoChoice(alternative: self.entry.alternative, candidate: candidate, gain: self.score, conversionGain: 0, confident: self.confident)
         }
     }
 
@@ -42,11 +45,15 @@ public enum HaniWordTypoReading {
     /// 打ったとおりの読みを 1 度読ませたときの見込みの点が、どの替え方でもこれに届かなければ、替え方ごとの計算に進まない
     /// (正しく打った入力の 8 割ほどがここで終わり、正しい直しはほとんど減らない)
     public static let floor = 0.0
-    /// 選ぶ線。正しく打った日本語 (958 行) を 1 つも替えず、表に無い名前を混ぜた行 (1,334 行) で替えるのが 2 行までになる値に 1 を足した。
+    /// 1 番目に出す線。正しく打った日本語 (958 行) を 1 つも替えず、表に無い名前を混ぜた行 (1,334 行) で替えるのが 2 行までになる値に 1 を足した。
     /// 英字の語を含む入力では、表に無い英単語を丸ごと日本語の打ち間違いと見やすいので高くする
     static let line = 12.3
     static let latinLine = 15.0
     static let lead = 4.0
+    /// 1 番目に出すほどではないが、2 番目に添える線。正しく打った日本語で余計に添えるのが 0.5%、表に無い名前を混ぜた行で 2% になる値
+    static let secondLine = 6.0
+    static let secondLatinLine = 10.5
+    static let secondLead = 2.0
     /// 読む AI に渡す打った列の長さ。短い列は手がかりが足りない
     public static let typedRange = 5 ... 32
 
@@ -139,7 +146,7 @@ public enum HaniWordTypoReading {
         return result
     }
 
-    /// 読みの自然さの差 gains (entries の番号と差) から、十分よい 1 つ。無ければ nil
+    /// 読みの自然さの差 gains (entries の番号と差) から、いちばんよい 1 つ。十分よければ 1 番目に出す物 (confident)、2 番目に添える線にも届かなければ nil
     public static func choose(_ entries: [Entry], gains: [(index: Int, gain: Double)], containsLatin: Bool) -> Choice? {
         var scored: [(index: Int, score: Double)] = []
         for (index, gain) in gains where entries.indices.contains(index) && gain.isFinite {
@@ -149,11 +156,15 @@ public enum HaniWordTypoReading {
         scored.sort { lhs, rhs in
             lhs.score != rhs.score ? lhs.score > rhs.score : lhs.index < rhs.index
         }
-        guard let best = scored.first, best.score >= (containsLatin ? Self.latinLine : Self.line) else {
+        guard let best = scored.first, best.score >= (containsLatin ? Self.secondLatinLine : Self.secondLine) else {
             return nil
         }
         let lead = scored.dropFirst().first.map { best.score - $0.score } ?? .infinity
-        return lead >= Self.lead ? Choice(entry: entries[best.index], score: best.score, lead: lead) : nil
+        guard lead >= Self.secondLead else {
+            return nil
+        }
+        let confident = best.score >= (containsLatin ? Self.latinLine : Self.line) && lead >= Self.lead
+        return Choice(entry: entries[best.index], score: best.score, lead: lead, confident: confident)
     }
 
     /// 選んだ読みの変換 candidate を直しとして出してよいか: 読みが替えた列そのもので、読めない英字が残らない

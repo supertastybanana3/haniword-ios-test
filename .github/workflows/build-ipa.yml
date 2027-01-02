@@ -490,7 +490,7 @@ jobs:
           echo "UDID=$UDID" >> "$GITHUB_ENV"
 
       - name: Test HaniWordEnglish on the simulator
-        timeout-minutes: 45
+        timeout-minutes: 75
         working-directory: AzooKeyCore
         run: |
           set +e

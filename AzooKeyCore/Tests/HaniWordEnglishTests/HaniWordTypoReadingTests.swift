@@ -80,15 +80,31 @@ final class HaniWordTypoReadingTests: XCTestCase {
         let entries = [self.entry("a", spatial: -2), self.entry("b", spatial: -1), self.entry("c", spatial: -6)]
         let line = HaniWordTypoReading.line
         let lead = HaniWordTypoReading.lead
+        func confident(_ gains: [(index: Int, gain: Double)], latin: Bool = false) -> Bool? {
+            HaniWordTypoReading.choose(entries, gains: gains, containsLatin: latin)?.confident
+        }
         // 差と位置の点の和で比べる
         XCTAssertEqual(HaniWordTypoReading.choose(entries, gains: [(0, line + 2), (1, 0), (2, -3)], containsLatin: false)?.entry, entries[0])
-        XCTAssertNil(HaniWordTypoReading.choose(entries, gains: [(0, line + 1.9), (1, 0)], containsLatin: false))
-        // 2 番目と近ければ選ばない
-        XCTAssertNil(HaniWordTypoReading.choose(entries, gains: [(0, line + 2), (1, line + 1 - lead + 0.1)], containsLatin: false))
-        XCTAssertNotNil(HaniWordTypoReading.choose(entries, gains: [(0, line + 2), (1, line + 1 - lead)], containsLatin: false))
+        XCTAssertEqual(confident([(0, line + 2), (1, 0), (2, -3)]), true)
+        // 線に届かなければ、1 番目でなく 2 番目に添える
+        XCTAssertEqual(confident([(0, line + 1.9), (1, 0)]), false)
+        // 2 番目と近いときも同じ
+        XCTAssertEqual(confident([(0, line + 2), (1, line + 1 - lead + 0.1)]), false)
+        XCTAssertEqual(confident([(0, line + 2), (1, line + 1 - lead)]), true)
         // 英字の語を含む入力は線が高い
-        XCTAssertNil(HaniWordTypoReading.choose(entries, gains: [(0, line + 2)], containsLatin: true))
-        XCTAssertNotNil(HaniWordTypoReading.choose(entries, gains: [(0, HaniWordTypoReading.latinLine + 2)], containsLatin: true))
+        XCTAssertEqual(confident([(0, line + 2)], latin: true), false)
+        XCTAssertEqual(confident([(0, HaniWordTypoReading.latinLine + 2)], latin: true), true)
+    }
+
+    func testChooseReturnsNothingBelowTheSecondLine() {
+        let entries = [self.entry("a", spatial: -2), self.entry("b", spatial: -1)]
+        let line = HaniWordTypoReading.secondLine + 2
+        XCTAssertEqual(HaniWordTypoReading.choose(entries, gains: [(0, line)], containsLatin: false)?.confident, false)
+        XCTAssertNil(HaniWordTypoReading.choose(entries, gains: [(0, line - 0.1)], containsLatin: false))
+        // 2 番目とほとんど同じなら、どちらとも言えない
+        XCTAssertNil(HaniWordTypoReading.choose(entries, gains: [(0, line), (1, line - 1.5)], containsLatin: false))
+        XCTAssertNil(HaniWordTypoReading.choose(entries, gains: [(0, line)], containsLatin: true))
+        XCTAssertEqual(HaniWordTypoReading.choose(entries, gains: [(0, HaniWordTypoReading.secondLatinLine + 2)], containsLatin: true)?.confident, false)
         // 計算できなかった物・番号の外れた物は使わない
         XCTAssertNil(HaniWordTypoReading.choose(entries, gains: [(0, .nan), (7, 99)], containsLatin: false))
         XCTAssertNil(HaniWordTypoReading.choose(entries, gains: [], containsLatin: false))

@@ -2547,7 +2547,7 @@ extension InputManager {
         }
     }
 
-    /// 替え方を広く出し、読みの自然さ (HaniWordTypoReading) で十分よい 1 つがあれば、その読みを AI で変換して 1 番目に出す。
+    /// 替え方を広く出し、読みの自然さ (HaniWordTypoReading) でよい 1 つがあれば、その読みを AI で変換して 1 番目 (自信が強くなければ 2 番目) に出す。
     /// 手が止まったときは別の糸で計算し (次の字を打ったらやめる)、次候補のときは答えを待つ。無ければ otherwise を呼ぶ。調べない列なら false
     @MainActor private func searchByReading(typed: String, touches: [HaniWordTouchPoint?], model: HaniWordSpatialModel, times: [Date?], timing: HaniWordKeyTiming?, knownLatin: [Bool]?,
                                             pendingTail: String, composer: ((String) -> ComposingText)?, one: HaniWordTypoChoice?, atSpace: Bool, otherwise: @escaping @MainActor () -> Void) -> Bool {
@@ -2597,7 +2597,7 @@ extension InputManager {
     /// 次候補のとき、読みの自然さの計算を待つ時間の上限
     static let typoReadingLimit: TimeInterval = 0.4
 
-    /// 集めた替え方 list の読みの自然さを計算し、十分よい 1 つを AI で変換して 1 番目に出す。比べる物が無ければ false
+    /// 集めた替え方 list の読みの自然さを計算し、よい 1 つを AI で変換して 1 番目か 2 番目に出す。比べる物が無ければ false
     @MainActor private func startReadingSearch(_ list: HaniWordTypoReading.EntryList, typed: String, composer: ((String) -> ComposingText)?, one: HaniWordTypoChoice?, atSpace: Bool,
                                                otherwise: @escaping @MainActor () -> Void) -> Bool {
         let entries = list.entries
