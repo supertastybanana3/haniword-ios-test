@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Sources/HaniWordEnglish/HaniWordTypoReading.swift

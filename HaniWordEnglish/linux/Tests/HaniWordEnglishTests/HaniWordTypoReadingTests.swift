@@ -1,0 +1,1 @@
+../../../../AzooKeyCore/Tests/HaniWordEnglishTests/HaniWordTypoReadingTests.swift

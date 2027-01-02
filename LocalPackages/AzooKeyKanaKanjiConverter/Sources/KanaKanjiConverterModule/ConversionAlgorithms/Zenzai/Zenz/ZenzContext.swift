@@ -753,6 +753,38 @@ final class ZenzContext {
         return maximum + logf(sum)
     }
 
+    /// HaniWord: 打った読み typed を 1 か所替えた読み alternatives が、打った読みよりどれだけ自然か (zenz が次のかなを選ぶ対数確率の和の差)。
+    /// 打った読みを 1 度だけ読ませ、替え方ごとの「最初に変わる字」の点の差と prior (押した位置から見た替えやすさ) の和で limit 個に絞り、
+    /// 残りを sequenceLogProbabilities でまとめて計算する。どの列も同じ終わりの印で終わること。返すのは絞った物の番号と差
+    func readingGains(
+        promptTokens: [llama_token],
+        typed: [llama_token],
+        alternatives: [(tokens: [llama_token], prior: Double)],
+        limit: Int
+    ) -> [(index: Int, gain: Float)]? {
+        guard !promptTokens.isEmpty, typed.count >= 2, limit > 0, !alternatives.isEmpty,
+              let logits = self.evaluationLogits(tokens: promptTokens + typed.dropLast(), startOffset: promptTokens.count - 1) else {
+            return nil
+        }
+        let vocabSize = self.vocabSize
+        let ranked = alternatives.indices.compactMap { index -> (index: Int, score: Double)? in
+            let tokens = alternatives[index].tokens
+            let shared = typed.commonPrefix(with: tokens).count
+            guard shared < typed.count, shared < tokens.count else {
+                return nil
+            }
+            // 同じ位置の点どうしの差なので、正規化の分は打ち消し合う
+            let row = logits + shared * vocabSize
+            return (index, alternatives[index].prior + Double(row[Int(tokens[shared])] - row[Int(typed[shared])]))
+        }
+        let kept = ranked.sorted { $0.score != $1.score ? $0.score > $1.score : $0.index < $1.index }.prefix(limit).map(\.index)
+        guard !kept.isEmpty,
+              let scores = self.sequenceLogProbabilities(promptTokens: promptTokens, candidates: [typed] + kept.map { alternatives[$0].tokens }) else {
+            return nil
+        }
+        return zip(kept, scores.dropFirst()).map { ($0, $1 - scores[0]) }
+    }
+
     var vocabSize: Int {
         Int(llama_vocab_n_tokens(self.sharedModel.vocab))
     }

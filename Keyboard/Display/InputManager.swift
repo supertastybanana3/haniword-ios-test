@@ -93,6 +93,8 @@ final class InputManager {
     private var leftWordDecisionMemo: [String: Bool] = [:]
     /// HaniWord: 最後の打ち間違いの調べが、手が止まったときに打ちかけの所の替え方を外して調べた物か (次候補のときは外さずに調べ直す)
     private var typoCheckLimited = false
+    /// 読みの自然さの調べ (searchByReading) の途中か。途中で次候補を押したら、次候補の側で調べ直す
+    private var typoReadingPending = false
     /// 候補欄に今出している一覧 (打ち間違いの候補を混ぜる元)
     private var shownResults: [Candidate] = []
     /// 一覧の 1 番目に、入力欄の字に合わせて足した字 (最後の 1 字の語をひらがなにした形)。足していなければ nil
@@ -2423,7 +2425,8 @@ extension InputManager {
             return
         }
         // 手が止まったときに打ちかけの所を外して調べた列は、次候補のときに外さずに調べ直す
-        if self.typoCheckedTyped == typed, !(atSpace && self.typoCheckLimited) {
+        // (読みの自然さの調べが途中だったときも)
+        if self.typoCheckedTyped == typed, !(atSpace && (self.typoCheckLimited || self.typoReadingPending)) {
             if let typo = self.typoChoice, atSpace, typo.choice.unrefined != nil {
                 self.refineTypo(typo.choice, typed: typed, atSpace: true)
             } else if let typo = self.typoChoice {
@@ -2432,6 +2435,7 @@ extension InputManager {
             return
         }
         self.typoCheckedTyped = typed
+        self.typoReadingPending = false
         self.typoChoice = nil
         // HaniWord: 手が止まったときは、打ちかけの所 (最後の、まだかなにならない子音のまとまり) を替える・そこに足す替え方を作らない
         // (打っている途中の …nik を …にい に崩す直を出さない。1 打抜けの調べ 2 の決まりで選んだ形 P)。次候補のときは今までどおり
@@ -2526,11 +2530,151 @@ extension InputManager {
         if let choice {
             self.refineTypo(choice, typed: typed, atSpace: atSpace)
         }
-        // 読めない字が残っていれば、打ち間違いが 2 つある形も続けて比べる (手が止まったときだけ。次候補では待たせない)
         // 1 か所の直しの自信が強ければ、それで決まり (2 つの形の方がよく見えた列でも、正しいのは 1 か所の方だった)
-        if !atSpace, choice?.confident != true {
-            self.searchTwoTypos(typed: typed, touches: touches, model: model, knownLatin: knownLatin, one: choice)
+        guard choice?.confident != true else {
+            return
         }
+        // 読めない字が残っていれば、打ち間違いが 2 つある形も続けて比べる (手が止まったときだけ。次候補では待たせない)
+        let searchTwo: @MainActor () -> Void = { [weak self] in
+            if !atSpace {
+                self?.searchTwoTypos(typed: typed, touches: touches, model: model, knownLatin: knownLatin, one: choice)
+            }
+        }
+        // 辞書の点で決まらない列 (読めてしまう打ち間違い・入れ替わり・打ち忘れ) は、読みの自然さでも比べる
+        if !self.searchByReading(typed: typed, touches: touches, model: model, times: times, timing: timing, knownLatin: knownLatin, pendingTail: pendingTail, composer: composer,
+                                 one: choice, atSpace: atSpace, otherwise: searchTwo) {
+            searchTwo()
+        }
+    }
+
+    /// 替え方を広く出し、読みの自然さ (HaniWordTypoReading) で十分よい 1 つがあれば、その読みを AI で変換して 1 番目に出す。
+    /// 手が止まったときは別の糸で計算し (次の字を打ったらやめる)、次候補のときは答えを待つ。無ければ otherwise を呼ぶ。調べない列なら false
+    @MainActor private func searchByReading(typed: String, touches: [HaniWordTouchPoint?], model: HaniWordSpatialModel, times: [Date?], timing: HaniWordKeyTiming?, knownLatin: [Bool]?,
+                                            pendingTail: String, composer: ((String) -> ComposingText)?, one: HaniWordTypoChoice?, atSpace: Bool, otherwise: @escaping @MainActor () -> Void) -> Bool {
+        @KeyboardSetting(.zenzaiEnable) var zenzaiOn
+        guard zenzaiOn, self.zenzaiUsable(), !self.keptTyped.contains(typed), HaniWordTypoReading.typedRange.contains(typed.count) else {
+            return false
+        }
+        let candidates = HaniWordTypoReading.alternatives(typed: typed, touches: touches, model: model, times: times, timing: timing, protected: knownLatin, pendingTail: pendingTail)
+        guard !candidates.isEmpty else {
+            return false
+        }
+        var list = HaniWordTypoReading.EntryList(original: self.composingText.convertTarget)
+        guard !atSpace, Self.refinesInBackground else {
+            for candidate in candidates {
+                list.add(candidate, input: composer?(candidate.typed) ?? HaniWordTypo.composing(candidate.typed))
+            }
+            return self.startReadingSearch(list, typed: typed, composer: composer, one: one, atSpace: atSpace, otherwise: otherwise)
+        }
+        // 替えた列の入力の組み立ては画面の糸でしかできない (英字の打ち分けが入力の左の字を覚えている) ので、数ミリ秒ごとに打鍵と描画へ譲る
+        let snapshot = self.composingText
+        self.typoReadingPending = true
+        self.typoTwoTask?.cancel()
+        self.typoTwoTask = Task { @MainActor [weak self] in
+            var resumed = Date()
+            for candidate in candidates {
+                if Date().timeIntervalSince(resumed) > 0.004 {
+                    try? await Task.sleep(nanoseconds: 1_000_000)
+                    await self?.candidateScroll.settled()
+                    guard let self, !Task.isCancelled, self.composingText == snapshot, self.autoEnglish.typed == typed, !self.isSelected else {
+                        return
+                    }
+                    resumed = Date()
+                }
+                list.add(candidate, input: composer?(candidate.typed) ?? HaniWordTypo.composing(candidate.typed))
+            }
+            guard let self, !Task.isCancelled, self.composingText == snapshot, self.autoEnglish.typed == typed, !self.isSelected else {
+                return
+            }
+            self.typoReadingPending = false
+            if !self.startReadingSearch(list, typed: typed, composer: composer, one: one, atSpace: atSpace, otherwise: otherwise) {
+                otherwise()
+            }
+        }
+        return true
+    }
+
+    /// 次候補のとき、読みの自然さの計算を待つ時間の上限
+    static let typoReadingLimit: TimeInterval = 0.4
+
+    /// 集めた替え方 list の読みの自然さを計算し、十分よい 1 つを AI で変換して 1 番目に出す。比べる物が無ければ false
+    @MainActor private func startReadingSearch(_ list: HaniWordTypoReading.EntryList, typed: String, composer: ((String) -> ComposingText)?, one: HaniWordTypoChoice?, atSpace: Bool,
+                                               otherwise: @escaping @MainActor () -> Void) -> Bool {
+        let entries = list.entries
+        let inputs = list.inputs
+        guard !entries.isEmpty else {
+            return false
+        }
+        let alternatives = entries.map { HaniWordReadingAlternative(reading: $0.reading, prior: $0.alternative.spatial + $0.alternative.timing) }
+        let reading = self.composingText.convertTarget
+        let containsLatin = self.autoEnglish.englishActive
+        var options = self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: true)
+        options.typoCorrectionMode = .disabled
+        options.requireJapanesePrediction = .disabled
+        options.requireEnglishPrediction = .disabled
+        self.kanaKanjiConverter.updateLeftContext(rcid: HaniWordCandidates.leftContextRcid(leftText: self.getSurroundingText().leftText))
+        nonisolated(unsafe) let converter = self.kanaKanjiConverter
+        let request = options
+        let search: @Sendable (HaniWordConversionCancellation?) -> (chosen: HaniWordTypoReading.Choice, input: ComposingText, results: [Candidate])? = { cancellation in
+            guard let gains = converter.readingGains(typed: reading, alternatives: alternatives, limit: HaniWordTypoReading.evaluated, options: request, cancellation: cancellation),
+                  let chosen = HaniWordTypoReading.choose(entries, gains: gains, containsLatin: containsLatin),
+                  let index = entries.firstIndex(of: chosen.entry),
+                  let conversion = converter.requestCandidatesInBackground(inputs[index], options: request, cancellation: cancellation) else {
+                return nil
+            }
+            return (chosen, inputs[index], conversion.mainResults)
+        }
+        let show: @MainActor ((chosen: HaniWordTypoReading.Choice, input: ComposingText, results: [Candidate])?) -> Void = { [weak self] found in
+            guard let self else {
+                return
+            }
+            guard let found else {
+                otherwise()
+                return
+            }
+            guard let candidate = HaniWordCandidates.firstExactReading(found.results, reading: found.input.convertTarget),
+                  HaniWordTypoReading.accepts(candidate, for: found.chosen, original: typed, composer: composer) else {
+                // 変換器の格子を今の入力に戻す (applyTypoCandidate と同じ)
+                _ = self.kanaKanjiConverter.requestCandidates(self.composingText.prefixToCursorPosition(), options: self.getConvertRequestOptions(inputStylePreference: .roman2kana, useZenzai: false))
+                otherwise()
+                return
+            }
+            // 辞書の点で選んだ直しをもう 2 番目に出していたら、入れる前の一覧に入れ直す
+            if one != nil {
+                self.shownResults = self.typoPlainResults
+            }
+            self.showRefinedTypo(found.chosen.typo(candidate), results: found.results, input: found.input, typed: typed, live: !atSpace)
+        }
+        guard !atSpace, Self.refinesInBackground else {
+            // 次候補を待たせすぎない
+            let limit = HaniWordConversionCancellation()
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + Self.typoReadingLimit) {
+                limit.cancel()
+            }
+            show(search(limit))
+            return true
+        }
+        let snapshot = self.composingText
+        let cancellation = HaniWordConversionCancellation()
+        self.typoReadingPending = true
+        self.converterWork.start({
+            search(cancellation)
+        }, stop: {
+            cancellation.cancel()
+        }, heldWhile: { [weak self] in
+            self?.candidateScroll.isHeld == true
+        }, apply: { [weak self] found in
+            guard let self, self.composingText == snapshot, self.autoEnglish.typed == typed, !self.isSelected else {
+                return
+            }
+            self.typoReadingPending = false
+            if self.hostClearedField(at: "typo4") {
+                self.discardCompositionAfterHostClear()
+                return
+            }
+            show(found)
+        })
+        return true
     }
 
     /// 直しを一覧に入れる。自信が強くて 1 番目に出す直しは、その前に、直した読みを AI でも変換する (設定で AI を使うとき)。

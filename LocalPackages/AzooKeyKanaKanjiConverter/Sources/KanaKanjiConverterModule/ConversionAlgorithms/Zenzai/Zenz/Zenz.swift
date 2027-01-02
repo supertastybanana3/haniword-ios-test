@@ -132,6 +132,32 @@ package final class Zenz {
         }
     }
 
+    /// HaniWord: 打った読み typed を 1 か所替えた読みが、打った読みよりどれだけ自然か (ZenzContext.readingGains)。計算できなければ nil
+    func readingGains(
+        leftSideContext: String,
+        typed: String,
+        alternatives: [(reading: String, prior: Double)],
+        limit: Int,
+        cancellation: HaniWordConversionCancellation? = nil
+    ) -> [(index: Int, gain: Float)]? {
+        self.inferenceLock.withLock {
+            guard let zenzContext else {
+                return nil
+            }
+            // 読みの終わり = 変換の答えの始まりの印。印は 3 つのトークンになるので、頭の 1 つだけを使う
+            let end = zenzContext.encode(ZenzPromptBuilder.outputTag, addBOS: false).prefix(1)
+            let encoded = { (reading: String) in zenzContext.encode(reading.toKatakana(), addBOS: false) + end }
+            return zenzContext.withCancellation(cancellation) {
+                zenzContext.readingGains(
+                    promptTokens: zenzContext.encode(ZenzPromptBuilder.typoCorrectionPromptPrefix(leftSideContext: leftSideContext), addBOS: false),
+                    typed: encoded(typed),
+                    alternatives: alternatives.map { (encoded($0.reading), $0.prior) },
+                    limit: limit
+                )
+            }
+        }
+    }
+
     func predictNextInputText(
         leftSideContext: String,
         composingText: String,
