@@ -582,6 +582,56 @@ final class HaniWordMarkedRangeUITests: XCTestCase {
         app.terminate()
     }
 
+    /// 折り返す長さの文のいちばん前に、英字で始まる語を打つ (下線は打っている分だけに付くはず)
+    private func runHeadEnglish(scenario: String, mode: String) {
+        let document = "かきくけこさしすせそたちつてと。なにぬねのはひふへほまみむめも。らりるれろわをん、あいうえお。"
+        var app = launch(mode: mode, cursor: document.utf16.count, tapOffset: 0, live: true, document: document)
+        var found = ensureHaniWordKeyboard(app, scenario: scenario)
+        if found == nil {
+            app.terminate()
+            addKeyboardInSettings(scenario: scenario)
+            app = launch(mode: mode, cursor: document.utf16.count, tapOffset: 0, live: true, document: document)
+            found = ensureHaniWordKeyboard(app, scenario: scenario)
+        }
+        guard let keys = found else {
+            snapshot("\(scenario)_nokeyboard")
+            XCTFail("\(scenario): HaniWord のキーボードに切り替えられない")
+            return
+        }
+        typeWord(app, .haniword(keys), "neko")
+        pressReturn(app, .haniword(keys))
+        app.buttons["probe-move"].tap()
+        Thread.sleep(forTimeInterval: 0.5)
+        let moved = stableState(app)
+        log(scenario, "moved", moved)
+        let tail = moved.text
+        for (k, part) in ["goog", "le", "h", "a"].enumerated() {
+            typeWord(app, .haniword(keys), part)
+            log(scenario, "typed\(k)-now", state(app))
+            snapshot("\(scenario)_typed\(k)_now")
+            let typed = stableState(app)
+            log(scenario, "typed\(k)", typed)
+            snapshot("\(scenario)_typed\(k)")
+            checkComposing(typed, scenario: scenario, step: "typed\(k)", at: 0, typedMax: 8, trailing: tail)
+        }
+        pressReturn(app, .haniword(keys))
+        let committed = stableState(app)
+        log(scenario, "enter", committed)
+        snapshot("\(scenario)_enter")
+        XCTAssertNil(committed.marked, "\(scenario): 確定したのに下線が残る \(committed.raw)")
+        XCTAssertTrue(committed.text.hasSuffix(tail), "\(scenario): 確定で後ろの字が変わった \(committed.raw)")
+        print("HANIWORD_E2E \(scenario) history \(history(app).replacingOccurrences(of: "\n", with: " | "))")
+        app.terminate()
+    }
+
+    func test18_UIKitHeadEnglish() {
+        runHeadEnglish(scenario: "head_english", mode: "uikit")
+    }
+
+    func test19_UIKitAttributesHeadEnglish() {
+        runHeadEnglish(scenario: "head_english_attr", mode: "uikit_attr")
+    }
+
     /// かなで書いた語の途中に 1 字差し込むと、打っている途中の仮表示はかなのまま (辞書だけの変換。左右の文脈は入力を始めたときに読む)
     func test10_UIKitInsideKanaWord() {
         let scenario = "inside_kana"
